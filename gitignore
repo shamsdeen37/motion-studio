@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# secrets: never commit these (they hold your database URL and admin password)
+.env
+.env.*
+!.env.example
+!env.example
+
+# build output
+dist/
+build/
+
+# logs
+*.log
+npm-debug.log*
+
+# editor / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

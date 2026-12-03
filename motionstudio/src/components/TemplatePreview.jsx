@@ -3,10 +3,10 @@ import { getTemplateBody } from '../templates/catalog';
 import { renderFrame } from '../engine/renderer';
 import { demoSources } from '../demo/demoImages';
 
-const PW = 300; // preview canvas width in px (the card is ~210-260 px wide; this stays sharp on retina and is cheap to draw)
+const PW = 300; // default canvas width in px (cards are ~210-260 px wide; sharp on retina, cheap to draw)
 
 /** Small looping preview of a template with demo photos. Mounted only while a card is hovered; stops and frees everything on unmount. */
-export default function TemplatePreview({ id, onReady }) {
+export default function TemplatePreview({ id, onReady, width = PW, maxLoop = 12 }) {
     const cv = useRef(null);
     useEffect(() => {
         let on = true, raf = 0;
@@ -16,9 +16,9 @@ export default function TemplatePreview({ id, onReady }) {
             await Promise.all(fonts.map(f => document.fonts.load(f))).catch(() => { });
             if (!on) return;
             const c = cv.current, W = tpl.width, H = tpl.height;
-            c.width = PW; c.height = Math.round(PW * (H / W));
+            c.width = width; c.height = Math.round(width * (H / W));
             const ctx = c.getContext('2d'), src = demoSources(tpl.requiredImages, tpl.cutouts ?? 0);
-            const loop = Math.min(tpl.duration, 12); // never longer than 12 s: card previews are a teaser
+            const loop = Math.min(tpl.duration, maxLoop); // card previews are a short teaser
             let t0 = 0; onReady?.();
             const tick = (now) => {
                 t0 ||= now;
@@ -32,5 +32,5 @@ export default function TemplatePreview({ id, onReady }) {
         }).catch(() => { /* preview is optional: keep showing the thumbnail */ });
         return () => { on = false; cancelAnimationFrame(raf); };
     }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-    return <canvas ref={cv} className="thumb-live" width={PW} height={PW}/>;
+    return <canvas ref={cv} className="thumb-live" width={width} height={width}/>;
 }

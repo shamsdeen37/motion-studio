@@ -1,0 +1,57 @@
+// Describes what can be edited for every layer kind. Track names match engine/animation.js exactly.
+const T = (k, l, d, min, max, step) => ({ k, l, d, min, max, step });
+
+export const KINDS = {
+    image: {
+        list: 'imageLayers', label: 'Image', color: '#8B5CF6',
+        tracks: [T('x', 'Position X', 0, -2500, 2500, 1), T('y', 'Position Y', 0, -2500, 2500, 1), T('scale', 'Scale', 1, 0, 5, 0.01), T('rotation', 'Rotation °', 0, -360, 360, 0.5),
+            T('opacity', 'Opacity', 1, 0, 1, 0.01), T('blur', 'Blur px', 0, 0, 80, 0.5), T('echo', 'Echo ghost', 0, 0, 1, 0.01),
+            T('bx', 'Box X', 0, 0, 1, 0.005), T('by', 'Box Y', 0, 0, 1, 0.005), T('bw', 'Box width', 1, 0, 1, 0.005), T('bh', 'Box height', 1, 0, 1, 0.005)],
+    },
+    text: {
+        list: 'textLayers', label: 'Text', color: '#EC4899',
+        tracks: [T('mx', 'Offset X', 0, -2500, 2500, 1), T('my', 'Offset Y', 0, -2500, 2500, 1), T('scale', 'Scale', 1, 0, 5, 0.01), T('rot', 'Rotation °', 0, -360, 360, 0.5), T('opacity', 'Opacity', 1, 0, 1, 0.01)],
+    },
+    line: {
+        list: 'lineLayers', label: 'Line', color: '#22d3ee',
+        tracks: [T('head', 'Draw head', 1, 0, 1, 0.01), T('tail', 'Draw tail', 0, 0, 1, 0.01), T('opacity', 'Opacity', 1, 0, 1, 0.01)],
+    },
+    sticker: {
+        list: 'stickerLayers', label: 'Sticker', color: '#f59e0b',
+        tracks: [T('mx', 'Offset X', 0, -2500, 2500, 1), T('my', 'Offset Y', 0, -2500, 2500, 1), T('scale', 'Scale', 1, 0, 5, 0.01), T('rotation', 'Rotation °', 0, -360, 360, 0.5),
+            T('opacity', 'Opacity', 1, 0, 1, 0.01), T('arrow', 'Arrow slide', 1, 0, 1, 0.01), T('heart', 'Heart size', 1, 0, 2, 0.01)],
+    },
+    effect: { list: 'effects', label: 'Effect', color: '#ef4444', tracks: [] },
+};
+
+// global camera tracks use absolute video time (not layer-relative)
+export const SCENE_TRACKS = [T('z', 'Zoom', 1, 0.2, 3, 0.01), T('x', 'Pan X', 0, -1500, 1500, 1), T('y', 'Pan Y', 0, -1500, 1500, 1)];
+
+const F = (p, l, t, extra = {}) => ({ p, l, t, ...extra });
+export const FONTS = ['', '"Pirata One"', '"Lily Script One"', 'Impact', '"Arial Black"', 'Georgia', '"Courier New"', '"Brush Script MT"'];
+
+export const FIELDS = {
+    text: [F('text', 'Text', 'str'), F('font', 'Font', 'font'), F('size', 'Size', 'num', { min: 10, max: 700, step: 1 }), F('weight', 'Weight', 'num', { min: 100, max: 900, step: 100 }),
+        F('fill', 'Fill colour', 'fill'), F('stroke', 'Outline colour', 'color'), F('strokeW', 'Outline width', 'num', { min: 0, max: 60, step: 0.5 }),
+        F('x', 'Position X', 'num', { min: -500, max: 3000, step: 1 }), F('y', 'Position Y', 'num', { min: -500, max: 3000, step: 1 }),
+        F('rotation', 'Base rotation °', 'num', { min: -180, max: 180, step: 0.5 }), F('skew', 'Skew', 'num', { min: -1, max: 1, step: 0.01 }),
+        F('reveal', 'Reveal', 'select', { options: ['', 'chars', 'fade'] }), F('shake', 'Shake', 'bool'), F('behind', 'Behind people', 'bool'),
+        F('extrude.color', '3D colour', 'color'), F('extrude.depth', '3D depth', 'num', { min: 0, max: 60, step: 1 }),
+        F('shadow.color', 'Shadow colour', 'color'), F('shadow.blur', 'Shadow blur', 'num', { min: 0, max: 60, step: 1 }), F('shadow.dx', 'Shadow X', 'num', { min: -60, max: 60, step: 1 }), F('shadow.dy', 'Shadow Y', 'num', { min: -60, max: 60, step: 1 })],
+    image: [F('slot', 'Photo slot', 'slot'), F('fit', 'Fit', 'select', { options: ['cover', 'contain', 'height'] }), F('anchor', 'Anchor', 'select', { options: ['', 'bottom'] }),
+        F('glow', 'Glow size', 'num', { min: 0, max: 100, step: 1 }), F('glowColor', 'Glow colour', 'color'), F('filter', 'CSS filter', 'str'), F('scene', 'Follows camera', 'bool'), F('noclip', 'No box clip', 'bool')],
+    line: [F('color', 'Colour', 'color'), F('width', 'Width', 'num', { min: 1, max: 40, step: 0.5 }),
+        ...[0, 1, 2].flatMap(i => [F(`path.${i}.0`, `Point ${i + 1} X`, 'num', { min: -0.5, max: 1.5, step: 0.01 }), F(`path.${i}.1`, `Point ${i + 1} Y`, 'num', { min: -0.5, max: 1.5, step: 0.01 })])],
+    sticker: [F('x', 'Position X', 'num', { min: -500, max: 3000, step: 1 }), F('y', 'Position Y', 'num', { min: -500, max: 3000, step: 1 }), F('size', 'Size', 'num', { min: 20, max: 800, step: 1 }), F('angle', 'Base angle °', 'num', { min: -180, max: 180, step: 0.5 })],
+};
+
+export const FX_TYPES = ['flash', 'shake', 'rgb-split', 'glitch', 'whip', 'collapse', 'fade', 'textwall'];
+const FXC = [F('start', 'Start (s)', 'num', { min: 0, max: 600, step: 0.05 }), F('duration', 'Duration (s)', 'num', { min: 0.02, max: 30, step: 0.05 }), F('intensity', 'Intensity', 'num', { min: 0, max: 3, step: 0.05 })];
+export const FX_FIELDS = {
+    flash: [...FXC, F('color', 'Colour', 'color')], shake: FXC, 'rgb-split': FXC, glitch: FXC, collapse: FXC, fade: FXC.slice(0, 2),
+    whip: [...FXC, F('angle', 'Angle °', 'num', { min: -30, max: 30, step: 0.5 }), F('dy', 'Drop px', 'num', { min: -300, max: 300, step: 1 })],
+    textwall: [...FXC.slice(0, 2), F('text', 'Text', 'str'), F('font', 'Font', 'font'), F('size', 'Size', 'num', { min: 80, max: 1200, step: 10 }), F('color', 'Colour', 'color'), F('angle', 'Angle °', 'num', { min: -45, max: 45, step: 1 }), F('blur', 'Blur', 'num', { min: 0, max: 30, step: 1 }), F('travel', 'Travel', 'num', { min: 0, max: 3, step: 0.05 }), F('alpha', 'Opacity', 'num', { min: 0, max: 1, step: 0.05 })],
+};
+
+export const GRADES = [['None', ''], ['Warm', 'contrast(1.05) saturate(1.1) sepia(0.15)'], ['Cool', 'contrast(1.05) saturate(1.05) hue-rotate(-12deg)'], ['Vivid', 'contrast(1.1) saturate(1.4)'], ['Black & white', 'grayscale(1) contrast(1.15)'], ['Faded', 'contrast(0.9) saturate(0.8) brightness(1.08)']];
+export const DEFAULT_NESTED = { extrude: { color: '#000000', depth: 0, dx: -1, dy: 1 }, shadow: { color: '#000000', blur: 0, dx: 0, dy: 0 } };

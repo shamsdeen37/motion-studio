@@ -1,0 +1,105 @@
+const ease = {
+    linear: t => t,
+    easeIn: t => t * t,
+    easeOut: t => 1 - (1 - t) * (1 - t),
+    easeInOut: t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
+    punch: t => 1 - Math.pow(1 - t, 4),
+    // extra curves for the keyframe editor
+    hold: () => 0,
+    back: t => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); },
+    bounce: t => { const n = 7.5625, d = 2.75; if (t < 1 / d) return n * t * t; if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75; if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375; return n * (t -= 2.625 / d) * t + 0.984375; },
+    elastic: t => (t === 0 || t === 1 ? t : Math.pow(2, -10 * t) * Math.sin(((t * 10 - 0.75) * (2 * Math.PI)) / 3) + 1),
+};
+export const EASES = Object.keys(ease);
+export function sample(track, t, fallback) {
+    if (!track || track.length === 0)
+        return fallback;
+    if (t <= track[0].t)
+        return track[0].v;
+    const last = track[track.length - 1];
+    if (t >= last.t)
+        return last.v;
+    for (let i = 0; i < track.length - 1; i++) {
+        const a = track[i], b = track[i + 1];
+        if (t >= a.t && t <= b.t) {
+            const p = (t - a.t) / (b.t - a.t || 1);
+            return a.v + (b.v - a.v) * ease[b.ease ?? 'linear'](p);
+        }
+    }
+    return fallback;
+}
+// Deterministic hash noise: same (seed, n) always yields the same value in [-1,1].
+export function noise(seed, n) {
+    const s = Math.sin(seed * 127.1 + n * 311.7) * 43758.5453;
+    return (s - Math.floor(s)) * 2 - 1;
+}
+/** Pure function of (template, time). Rendering the same time twice yields the same state. */
+export function evaluate(tpl, time) {
+    const images = tpl.imageLayers
+        .filter(l => !l.hidden && time >= l.start && time < l.end)
+        .map(layer => {
+        const lt = time - layer.start;
+        return {
+            layer, x: sample(layer.x, lt, 0), y: sample(layer.y, lt, 0),
+            scale: sample(layer.scale, lt, 1), rotation: sample(layer.rotation, lt, 0),
+            opacity: sample(layer.opacity, lt, 1),
+            bx: sample(layer.bx, lt, 0), by: sample(layer.by, lt, 0), bw: sample(layer.bw, lt, 1), bh: sample(layer.bh, lt, 1),
+            blur: sample(layer.blur, lt, 0), echo: sample(layer.echo, lt, 0),
+        };
+    });
+    const texts = tpl.textLayers
+        .filter(l => !l.hidden && time >= l.start && time < l.end)
+        .map(layer => {
+        const progress = (time - layer.start) / (layer.end - layer.start);
+        const f = Math.floor(time * tpl.fps);
+        const lt = time - layer.start;
+        return {
+            layer, progress, dx: layer.shake ? noise(f, 1) * 8 : 0, dy: layer.shake ? noise(f, 2) * 8 : 0,
+            // optional keyframe tracks (all default to "no change" so older templates render identically)
+            tx: sample(layer.mx, lt, 0), ty: sample(layer.my, lt, 0), scale: sample(layer.scale, lt, 1),
+            rot: sample(layer.rot, lt, 0), opacity: sample(layer.opacity, lt, 1),
+        };
+    });
+    const lines = (tpl.lineLayers ?? [])
+        .filter(l => !l.hidden && time >= l.start && time < l.end)
+        .map(layer => {
+        const lt = time - layer.start;
+        return { layer, head: sample(layer.head, lt, 1), tail: sample(layer.tail, lt, 0), opacity: sample(layer.opacity, lt, 1) };
+    });
+    const stickers = (tpl.stickerLayers ?? [])
+        .filter(l => !l.hidden && time >= l.start && time < l.end)
+        .map(layer => {
+        const lt = time - layer.start;
+        return {
+            layer, x: sample(layer.mx, lt, 0), y: sample(layer.my, lt, 0), scale: sample(layer.scale, lt, 1),
+            rotation: sample(layer.rotation, lt, 0), opacity: sample(layer.opacity, lt, 1), arrow: sample(layer.arrow, lt, 1), heart: sample(layer.heart, lt, 1),
+        };
+    });
+    const effects = [];
+    let camera = { dx: 0, dy: 0, rot: 0, sy: 1 };
+    for (const effect of tpl.effects) {
+        if (effect.hidden)
+            continue;
+        const starts = effect.trigger === 'beat' ? tpl.beats : [effect.start ?? 0];
+        for (const s of starts) {
+            if (time >= s && time < s + effect.duration) {
+                const progress = (time - s) / effect.duration;
+                const intensity = (effect.intensity ?? 1) * (1 - progress);
+                effects.push({ effect, progress, intensity });
+                if (effect.type === 'shake') {
+                    const f = Math.floor(time * tpl.fps);
+                    camera = { ...camera, dx: camera.dx + noise(f, 3) * 30 * intensity, dy: camera.dy + noise(f, 4) * 30 * intensity };
+                }
+                // whip: the whole frame tilts and settles back (leaves black wedges at the corners)
+                if (effect.type === 'whip')
+                    camera = { ...camera, rot: camera.rot + (effect.angle ?? 7) * intensity, dy: camera.dy + (effect.dy ?? 0) * intensity };
+                // collapse: frame squashes to a thin horizontal line (CRT switch-off)
+                if (effect.type === 'collapse')
+                    camera = { ...camera, sy: Math.max(0.012, 1 - Math.pow(progress, 1.5)) };
+            }
+        }
+    }
+    // shared scene camera for layers flagged `scene: true` (zoom + pan about the bottom centre)
+    const scene = { z: sample(tpl.scene?.z, time, 1), x: sample(tpl.scene?.x, time, 0), y: sample(tpl.scene?.y, time, 0) };
+    return { time, images, texts, lines, stickers, effects, camera, scene };
+}

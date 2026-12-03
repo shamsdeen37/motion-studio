@@ -1,0 +1,32 @@
+{
+  "languages": [
+    { "id": "en", "label": "English" },
+    { "id": "ta", "label": "தமிழ்" }
+  ],
+  "categories": [
+    { "id": "festival",  "label": { "en": "Festival",  "ta": "பண்டிகை" }, "colors": ["#f59e0b", "#dc2626"] },
+    { "id": "birthday",  "label": { "en": "Birthday",  "ta": "பிறந்தநாள்" }, "colors": ["#ec4899", "#facc15"] },
+    { "id": "love",      "label": { "en": "Love",      "ta": "காதல்" }, "colors": ["#fb7185", "#be185d"] },
+    { "id": "couple",    "label": { "en": "Couple",    "ta": "ஜோடி" }, "colors": ["#f472b6", "#8b5cf6"] },
+    { "id": "mass",      "label": { "en": "Mass",      "ta": "மாஸ்" }, "colors": ["#8B5CF6", "#EC4899"] },
+    { "id": "attitude",  "label": { "en": "Attitude",  "ta": "ஆட்டிட்யூட்" }, "colors": ["#ef4444", "#7f1d1d"] },
+    { "id": "gym",       "label": { "en": "Gym",       "ta": "ஜிம்" }, "colors": ["#f59e0b", "#ef4444"] },
+    { "id": "cinematic", "label": { "en": "Cinematic", "ta": "சினிமாடிக்" }, "colors": ["#0ea5e9", "#1e293b"] },
+    { "id": "travel",    "label": { "en": "Travel",    "ta": "பயணம்" }, "colors": ["#14b8a6", "#3b82f6"] },
+    { "id": "trending",  "label": { "en": "Trending",  "ta": "டிரெண்டிங்" }, "colors": ["#a855f7", "#22d3ee"] },
+    { "id": "business",  "label": { "en": "Business",  "ta": "வணிகம்" }, "colors": ["#64748b", "#0f172a"] }
+  ],
+  "festivals": [
+    { "id": "pongal",           "label": { "en": "Pongal",            "ta": "பொங்கல்" }, "colors": ["#f59e0b", "#15803d"], "featured": true },
+    { "id": "tamil-new-year",   "label": { "en": "Tamil New Year",    "ta": "தமிழ் புத்தாண்டு" }, "colors": ["#facc15", "#16a34a"] },
+    { "id": "diwali",           "label": { "en": "Diwali",            "ta": "தீபாவளி" }, "colors": ["#f97316", "#7c2d12"] },
+    { "id": "ayudha-pooja",     "label": { "en": "Ayudha Pooja",      "ta": "ஆயுத பூஜை" }, "colors": ["#ef4444", "#f59e0b"] },
+    { "id": "vinayagar",        "label": { "en": "Vinayagar Chathurthi", "ta": "விநாயகர் சதுர்த்தி" }, "colors": ["#fb923c", "#9a3412"] },
+    { "id": "karthigai",        "label": { "en": "Karthigai Deepam",  "ta": "கார்த்திகை தீபம்" }, "colors": ["#fbbf24", "#b45309"] },
+    { "id": "christmas",        "label": { "en": "Christmas",         "ta": "கிறிஸ்துமஸ்" }, "colors": ["#dc2626", "#166534"] },
+    { "id": "new-year",         "label": { "en": "New Year",          "ta": "புத்தாண்டு" }, "colors": ["#6366f1", "#0ea5e9"] },
+    { "id": "ramzan",           "label": { "en": "Ramzan / Eid",      "ta": "ரம்ஜான்" }, "colors": ["#10b981", "#064e3b"] },
+    { "id": "independence-day", "label": { "en": "Independence Day",  "ta": "சுதந்திர தினம்" }, "colors": ["#f97316", "#16a34a"] },
+    { "id": "republic-day",     "label": { "en": "Republic Day",      "ta": "குடியரசு தினம்" }, "colors": ["#f97316", "#1d4ed8"] }
+  ]
+}

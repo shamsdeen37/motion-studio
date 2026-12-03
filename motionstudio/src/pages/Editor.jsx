@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ChevronLeft, Diamond, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Volume2, VolumeX, X } from 'lucide-react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, Diamond, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
+import { getTemplateBody, resetCatalog } from '../templates/catalog';
+import { DKEY, call, hasToken } from './adminApi';
 import { exportMp4 } from '../video/export/exporter';
 import { useSlots } from '../hooks/useSlots';
 import { AdSlot } from '../components/Layout';
@@ -49,7 +51,13 @@ function Splitter({ axis, dir, value, min, max, onChange, className, style, onRe
 
 export default function Editor() {
     const { id } = useParams();
-    const { tpl: base, status } = useTemplateBody(id ?? '');
+    const [sp] = useSearchParams();
+    // ?admin=1 only switches the UI on; the server still checks the login token on every save.
+    return sp.get('admin') === '1' && hasToken() ? <AdminEditor id={id ?? ''} draftKey={sp.get('draft')}/> : <PublicEditor id={id ?? ''}/>;
+}
+
+function PublicEditor({ id }) {
+    const { tpl: base, status } = useTemplateBody(id);
     if (status === 'loading')
         return <div className="prose"><p>Loading template…</p></div>;
     if (!base)
@@ -57,8 +65,25 @@ export default function Editor() {
     return <EditorInner key={base.id} base={base}/>;
 }
 
-function EditorInner({ base }) {
-    const { project: tpl, commit, begin, end, undo, redo, reset, replaceAll, canUndo, canRedo, edited } = useProject(base);
+/** Admin: loads the freshest copy straight from the admin API (never from a cache) and enables "Save to database". */
+function AdminEditor({ id, draftKey }) {
+    const isDraft = id.startsWith('draft-');
+    const [s, set] = useState({ status: 'loading', tpl: null, error: '' });
+    useEffect(() => {
+        let on = true;
+        set({ status: 'loading', tpl: null, error: '' });
+        (isDraft ? getTemplateBody(id) : call(`/admin/templates/${id}`).then(r => r.body))
+            .then(tpl => { const bad = validateTemplate(tpl); if (on) set(bad ? { status: 'error', tpl: null, error: bad } : { status: 'ready', tpl, error: '' }); })
+            .catch(e => on && set({ status: e.status === 404 ? 'missing' : e.status === 401 ? 'auth' : 'error', tpl: null, error: e.message }));
+        return () => { on = false; };
+    }, [id, isDraft]);
+    if (s.status === 'loading') return <div className="prose"><p>Loading template…</p></div>;
+    if (!s.tpl) return <div className="prose"><h1>{s.status === 'auth' ? 'Admin session expired' : s.status === 'missing' ? 'Template not found' : 'Could not load template'}</h1><p>{s.status === 'auth' ? 'Log in again on the admin page, then reopen this template.' : s.error}</p><Link to="/admin" className="btn">Back to admin</Link></div>;
+    return <EditorInner key={s.tpl.id} base={s.tpl} admin={{ mode: !isDraft ? 'live' : draftKey ? 'draft' : 'preview', id, draftKey }}/>;
+}
+
+function EditorInner({ base, admin = null }) {
+    const { project: tpl, commit, begin, end, undo, redo, reset, replaceAll, canUndo, canRedo, edited } = useProject(base, { persist: !admin });
     const { slots, load, loadMany, remove } = useSlots(base.requiredImages + (base.cutouts ?? 0), base.requiredImages);
     const mobile = useMobile();
     const [layout, setLayout] = useState(loadLayout), [sheet, setSheet] = useState(null);
@@ -264,6 +289,35 @@ function EditorInner({ base }) {
         catch (e) { setErr(e.name === 'AbortError' ? 'Export cancelled.' : e.message); }
         setProg(null);
     }
+    // ---- admin only: write the edited template back (live -> database, draft -> the admin's review list)
+    const [saving, setSaving] = useState(false), [savedSig, setSavedSig] = useState(() => JSON.stringify(base));
+    const dirty = !!admin && JSON.stringify(tpl) !== savedSig;
+    useEffect(() => { // don't lose unsaved admin edits to an accidental tab close
+        if (!dirty) return;
+        const f = (e) => { e.preventDefault(); e.returnValue = ''; };
+        window.addEventListener('beforeunload', f);
+        return () => window.removeEventListener('beforeunload', f);
+    }, [dirty]);
+    async function adminSave() {
+        setSaving(true); setErr(null);
+        try {
+            const musicNote = tpl.audio ? ' Note: music files are not stored on the server, so visitors will not hear this music.' : '';
+            if (admin.mode === 'live') {
+                const r = await call(`/admin/templates/${admin.id}`, { method: 'PUT', body: { body: tpl } });
+                resetCatalog(); // this browser forgets its cached copy; visitors pick it up within a few minutes
+                setMsg((r.warnings?.length ? `Saved to the database. Warnings: ${r.warnings.join(' ')}` : 'Saved to the database. Visitors see it within a few minutes.') + musicNote);
+            } else {
+                const list = JSON.parse(sessionStorage.getItem(DKEY) ?? '[]'), d = list.find(x => x.key === admin.draftKey);
+                if (!d) throw new Error('This template is no longer in the admin review list.');
+                let origId = tpl.id; try { origId = JSON.parse(d.text).id ?? origId; } catch { /* keep */ }
+                d.text = JSON.stringify({ ...tpl, id: origId }, null, 2);
+                sessionStorage.setItem(DKEY, JSON.stringify(list));
+                setMsg('Saved to the review list. Go back to Admin and click Upload to publish it.' + musicNote);
+            }
+            setSavedSig(JSON.stringify(tpl));
+        } catch (e) { setMsg(e.status === 401 ? 'Admin session expired. Log in again on the admin page (your edits here are still open).' : `Could not save: ${e.message}`); }
+        setSaving(false);
+    }
     function saveProject() {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([JSON.stringify(tpl, null, 1)], { type: 'application/json' }));
@@ -356,7 +410,7 @@ function EditorInner({ base }) {
 
       <main className="ed-stage">
         <div className="ed-tools">
-          <Link to="/explore" className="btn sm ghost" title="Back to templates"><ChevronLeft size={14}/></Link>
+          <Link to={admin ? '/admin' : '/explore'} className="btn sm ghost" title={admin ? 'Back to admin' : 'Back to templates'}><ChevronLeft size={14}/></Link>
           <button className={'btn sm ghost ed-desk' + (layout.left ? ' lit' : '')} onClick={() => L({ left: !layout.left })} title="Show / hide the media panel"><PanelLeft size={14}/></button>
           <b className="ed-name">{base.name ?? tpl.name}</b>
           <span className="grow"/>
@@ -370,9 +424,11 @@ function EditorInner({ base }) {
           <button className="btn sm ghost ed-desk" onClick={saveProject} title="Save project as JSON"><Save size={14}/></button>
           <button className="btn sm ghost ed-desk" onClick={() => openRef.current?.click()} title="Open project JSON"><FolderOpen size={14}/></button>
           {edited && <button className="btn sm ghost ed-desk" onClick={() => { if (window.confirm('Discard all your edits and restore the original template?')) { reset(); setSelRaw(null); } }}>Reset</button>}
+          {admin && admin.mode !== 'preview' && <button className={'btn sm' + (dirty ? '' : ' ghost')} disabled={saving || !dirty} onClick={adminSave} title={admin.mode === 'live' ? 'Write these changes to the database' : 'Write these changes back to the admin review list'}><Upload size={14}/> {saving ? 'Saving…' : dirty ? (admin.mode === 'live' ? 'Save to database' : 'Save to draft') : 'Saved ✓'}</button>}
           <button className="btn sm" onClick={() => openTab('export')}><Download size={14}/> Export</button>
           <button className={'btn sm ghost ed-desk' + (layout.right ? ' lit' : '')} onClick={() => L({ right: !layout.right })} title="Show / hide the inspector"><PanelRight size={14}/></button>
         </div>
+        {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? `editing the LIVE template “${admin.id}”` : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Photos you add are for previewing only and are never saved.</p>}
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
         <Stage tpl={tpl} sources={sources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick} sel={selOk} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
         <QuickBar project={tpl} sel={selOk} commit={commit} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del}/>

@@ -3,22 +3,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Copy, Eye, Pencil, Star, Trash2, Upload } from 'lucide-react';
 import { labelOf } from '../templates/meta';
 import { resetCatalog, setDraftBody } from '../templates/catalog';
+import { API, DKEY, KEY, call } from './adminApi';
 import { idOf, metaFrom, parseLoose, payloadOf, pretty, sigOf, toDrafts, tryParse, uid } from './adminParse';
 
-const API = (import.meta.env?.VITE_TEMPLATE_API ?? '').replace(/\/$/, '');
-const KEY = 'ms_admin_token', DKEY = 'ms_admin_drafts';
 const OK = '#22c55e', BAD = '#ef4444', WARN = '#f59e0b';
 const box = { padding: 16, border: '1px solid rgba(128,128,128,.3)', borderRadius: 12 };
 const field = { display: 'grid', gap: 4, fontSize: 13 };
 
-async function call(path, { method = 'GET', body } = {}) {
-    const token = sessionStorage.getItem(KEY);
-    const r = await fetch(`${API}${path}`, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
-    const data = await r.json().catch(() => ({}));
-    if (r.status === 401 && token) sessionStorage.removeItem(KEY);
-    if (!r.ok) throw Object.assign(new Error(data.error ?? `Request failed (${r.status})`), { status: r.status });
-    return data;
-}
 const Opts = ({ list, cur, blank }) => (<>{blank != null && <option value="">{blank}</option>}
   {list.map(x => <option key={x.id} value={x.id}>{typeof x.label === 'string' ? x.label : labelOf(x)}</option>)}
   {cur && !list.some(x => x.id === cur) && <option value={cur}>{cur}</option>}</>);
@@ -182,11 +173,11 @@ export default function Admin() {
     const dropDraft = (key) => { setDrafts(ds => ds.filter(d => d.key !== key)); if (cur?.key === key) setCur(null); };
 
     // ---- preview any (even unsaved) template in the real editor; the browser Back button returns here with drafts intact
-    const preview = (it) => {
+    const preview = (it, draftKey) => {
         const [b, err] = tryParse(it.text);
         if (err || !b || typeof b !== 'object') return setNote(`Fix the JSON first: ${err ?? 'not an object'}`, true);
         const id = `draft-${idOf(b.id ?? b.name) || 'preview'}`;
-        setDraftBody(id, { ...b, id }); nav(`/editor/${id}`);
+        setDraftBody(id, { ...b, id }); nav(`/editor/${id}?admin=1${draftKey ? `&draft=${draftKey}` : ''}`);
     };
 
     const saveTax = () => guard(async () => {
@@ -234,7 +225,7 @@ export default function Admin() {
                 {!c ? 'checking…' : !c.ok ? `${c.errors.length} problem${c.errors.length > 1 ? 's' : ''}: ${c.errors[0]}` : idCount[id] > 1 ? 'Same id appears twice in this list — the later one wins' : liveIds.has(id) ? 'Will REPLACE the live template with this id' : 'New template'}
                 {c?.ok && c.warnings?.length ? ` · ⚠ ${c.warnings.length} warning${c.warnings.length > 1 ? 's' : ''}` : ''}</small></div>
             <button className="btn ghost sm" onClick={() => { setCur({ kind: 'draft', key: d.key }); focusEditor(); }}><Pencil size={13}/> Edit</button>
-            <button className="btn ghost sm" onClick={() => preview(d)} title="Open in the real editor, unsaved"><Eye size={13}/> Preview</button>
+            <button className="btn ghost sm" onClick={() => preview(d, d.key)} title="Edit in the real editor; save sends it back to this list"><Eye size={13}/> Visual edit</button>
             <button className="btn ghost sm" onClick={() => dropDraft(d.key)} title="Remove from list"><Trash2 size={13}/></button>
           </div>); })}
       </div>}
@@ -247,7 +238,7 @@ export default function Admin() {
         <h3 style={{ marginTop: 0 }}>{cur.kind === 'draft' ? 'Editing (not saved yet)' : 'Editing live template'} · {tryParse(item.text)[0]?.id ?? curId}</h3>
         <TemplateForm item={item} T={T} idLocked={cur.kind === 'live'} onPatch={(p) => patchItem(cur.kind, curId, p)} actions={<>
           {cur.kind === 'live' && <button className="btn sm" disabled={busy || !item.check?.ok} onClick={saveLive}>Save changes</button>}
-          <button className="btn ghost sm" onClick={() => preview(item)}><Eye size={13}/> Preview in editor</button>
+          <button className="btn ghost sm" onClick={() => preview(item, cur.kind === 'draft' ? cur.key : null)}><Eye size={13}/> {cur.kind === 'draft' ? 'Visual edit' : 'Preview unsaved JSON'}</button>
           <button className="btn ghost sm" onClick={() => setCur(null)}>{cur.kind === 'draft' ? 'Done' : 'Close'}</button>
         </>}/>
         {cur.kind === 'draft' && <p style={{ color: 'var(--m)', fontSize: 13, marginBottom: 0 }}>Changes are kept in this list. Use “Upload … ready” above to publish.</p>}
@@ -261,7 +252,7 @@ export default function Admin() {
           <td style={{ padding: '8px 6px' }}>{t.name}<br/><small style={{ color: 'var(--m)' }}>{t.id}</small></td>
           <td>{t.category}{t.festival ? ` · ${t.festival}` : ''}</td><td>{t.lang}</td><td>{t.duration}s</td><td>{t.requiredImages}</td>
           <td><button className="btn ghost sm" title="Featured (shown first in Trending)" onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button></td>
-          <td style={{ whiteSpace: 'nowrap' }}><Link className="btn ghost sm" to={`/editor/${t.id}`}>Open</Link> <button className="btn ghost sm" onClick={() => openLive(t.id)}><Pencil size={13}/> Edit</button> <button className="btn ghost sm" onClick={() => copyAsDraft(t.id)} title="Copy into the review list as a new template"><Copy size={13}/></button> <button className="btn ghost sm" onClick={() => remove(t.id)} title="Delete"><Trash2 size={13}/></button></td>
+          <td style={{ whiteSpace: 'nowrap' }}><Link className="btn sm" to={`/editor/${t.id}?admin=1`} title="Open in the real editor and save changes to the database">Visual edit</Link> <Link className="btn ghost sm" to={`/editor/${t.id}`} title="Open as a visitor sees it">View</Link> <button className="btn ghost sm" onClick={() => openLive(t.id)} title="Edit details and JSON"><Pencil size={13}/> Details</button> <button className="btn ghost sm" onClick={() => copyAsDraft(t.id)} title="Copy into the review list as a new template"><Copy size={13}/></button> <button className="btn ghost sm" onClick={() => remove(t.id)} title="Delete"><Trash2 size={13}/></button></td>
         </tr>))}</tbody></table></div>
 
       <h3 style={{ marginTop: 28 }}>Categories, festivals &amp; languages</h3>

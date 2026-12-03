@@ -10,3 +10,10 @@
 .pager{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:32px 0 8px;color:var(--m)}
 .pg{min-width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:#fff;cursor:pointer}.pg.on{border-color:var(--p);background:#8b5cf633}
 @media(max-width:700px){.chiprow{flex-direction:column;align-items:flex-start;gap:6px}.chips{max-width:100%}}
+
+/* hover preview on template cards */
+.thumb-preview{position:absolute;inset:0;z-index:0;opacity:0;transition:opacity .2s;background:#000}.thumb-preview.on{opacity:1}
+.thumb-preview .thumb-live{width:100%;height:100%;object-fit:cover;display:block}
+.thumb-preview.on ~ span{opacity:0}.thumb .livetag{position:absolute;top:10px;left:10px;z-index:1;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.06em;background:#8b5cf6;border-radius:99px;padding:3px 8px}
+/* demo photo badge in editor slots */
+.slot .demotag{position:absolute;left:0;right:0;bottom:0;text-align:center;font-style:normal;font-size:9px;font-weight:800;letter-spacing:.08em;background:#000b;color:#fff;padding:2px 0;pointer-events:none}

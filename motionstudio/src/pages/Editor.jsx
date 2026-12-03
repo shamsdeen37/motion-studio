@@ -84,7 +84,7 @@ function AdminEditor({ id, draftKey }) {
 
 function EditorInner({ base, admin = null }) {
     const { project: tpl, commit, begin, end, undo, redo, reset, replaceAll, canUndo, canRedo, edited } = useProject(base, { persist: !admin });
-    const { slots, load, loadMany, remove } = useSlots(base.requiredImages + (base.cutouts ?? 0), base.requiredImages);
+    const { slots, load, loadMany, remove } = useSlots(base.requiredImages + (base.cutouts ?? 0), base.requiredImages, { demo: true }); // empty slots start with built-in demo images (preview only)
     const mobile = useMobile();
     const [layout, setLayout] = useState(loadLayout), [sheet, setSheet] = useState(null);
     const [tab, setTab] = useState('media');
@@ -139,6 +139,7 @@ function EditorInner({ base, admin = null }) {
     }, [tpl.textLayers]);
 
     const sources = useMemo(() => slots.map(s => s?.bitmap), [slots]);
+    const exportSources = useMemo(() => slots.map(s => (s && !s.demo ? s.bitmap : undefined)), [slots]); // demo images are never rendered into an export
     const thumbs = useMemo(() => slots.map(s => s?.url), [slots]);
 
     timeRef.current = time;
@@ -264,10 +265,10 @@ function EditorInner({ base, admin = null }) {
     const addText = () => { let ni = -1; commit(d => { ni = addLayer(d, 'text', +time.toFixed(2)); }); setSel({ kind: 'text', i: ni }); if (mobile) setSheet('right'); };
 
     // ---- photos / cutouts
-    const filled = slots.slice(0, base.requiredImages).filter(Boolean).length, ready = filled === base.requiredImages;
+    const filled = slots.slice(0, base.requiredImages).filter(s => s && !s.demo).length, ready = filled === base.requiredImages;
     const cutBase = base.requiredImages, cutCount = base.cutouts ?? 0;
     async function autoRemove(k) {
-        const src = slots[k]; if (!src) return;
+        const src = slots[k]; if (!src || src.demo) return;
         setBusy(k); setErr(null);
         try {
             const { removeBackground } = await import('@imgly/background-removal');
@@ -275,7 +276,7 @@ function EditorInner({ base, admin = null }) {
         } catch (e) { setErr('Background removal failed: ' + e.message); }
         setBusy(-1);
     }
-    async function autoRemoveAll() { for (let k = 0; k < Math.min(cutCount, cutBase); k++) if (slots[k]) await autoRemove(k); }
+    async function autoRemoveAll() { for (let k = 0; k < Math.min(cutCount, cutBase); k++) if (slots[k] && !slots[k].demo) await autoRemove(k); }
     const drop = (i) => (e) => { e.preventDefault(); setOver(-1); loadMany([...e.dataTransfer.files], i); };
 
     // ---- export / project files
@@ -284,7 +285,7 @@ function EditorInner({ base, admin = null }) {
         try {
             const mix = tpl.audio && audioBuf ? await mixdown(audioBuf, tpl.audio, tpl.duration) : null;
             if (tpl.audio && !audioBuf) setMsg('Exporting without music: the audio file isn’t loaded. Re-add it in the Audio tab.');
-            setUrl(URL.createObjectURL(await exportMp4(tpl, sources, setProg, abort.current.signal, mix, setMsg)));
+            setUrl(URL.createObjectURL(await exportMp4(tpl, exportSources, setProg, abort.current.signal, mix, setMsg)));
         }
         catch (e) { setErr(e.name === 'AbortError' ? 'Export cancelled.' : e.message); }
         setProg(null);
@@ -364,17 +365,17 @@ function EditorInner({ base, admin = null }) {
         {tab === 'media' && <>
           <h4>Photos · {filled}/{base.requiredImages}</h4>
           <div className="ed-slots">{slots.slice(0, base.requiredImages).map((s, i) => (<div key={i} className={'slot' + (over === i ? ' over' : '')} onClick={() => { target.current = i; pick.current?.click(); }} onDragOver={e => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver(-1)} onDrop={drop(i)}>
-              {s ? <><img src={s.url} alt={`Slot ${i + 1}`}/><i onClick={e => { e.stopPropagation(); remove(i); }}><X size={12}/></i></> : <Plus size={16}/>}
+              {s ? <><img src={s.url} alt={`Slot ${i + 1}`}/>{s.demo ? <em className="demotag">DEMO</em> : <i onClick={e => { e.stopPropagation(); remove(i); }}><X size={12}/></i>}</> : <Plus size={16}/>}
             </div>))}</div>
-          <p className="ed-hint">Click a slot to add or replace, or drop several photos on the grid to fill in order.</p>
+          <p className="ed-hint">Demo photos show how the template looks. Click a slot to replace one with yours, or drop several photos on the grid to fill in order.</p>
           {cutCount > 0 && <>
             <h4>Cutouts (optional)</h4>
             <div className="ed-slots">{Array.from({ length: cutCount }, (_, k) => { const c = slots[cutBase + k]; return (
               <div key={k} className="slot" title={`Cutout ${k + 1}`} onClick={() => { cutTarget.current = k; cutPick.current?.click(); }}>
-                {c ? <><img src={c.url} alt="" style={{ objectFit: 'contain', background: '#555' }}/><i onClick={e => { e.stopPropagation(); remove(cutBase + k); }}><X size={12}/></i></> : <span>{busy === k ? '…' : (base.cutoutLabels?.[k] ?? `P${k + 1}`)}</span>}
+                {c ? <><img src={c.url} alt="" style={{ objectFit: 'contain', background: '#555' }}/>{c.demo ? <em className="demotag">DEMO</em> : <i onClick={e => { e.stopPropagation(); remove(cutBase + k); }}><X size={12}/></i>}</> : <span>{busy === k ? '…' : (base.cutoutLabels?.[k] ?? `P${k + 1}`)}</span>}
               </div>); })}</div>
             <p className="ed-hint">Transparent PNGs of the people from photos 1–{Math.min(cutCount, cutBase)}. Best quality: upload your own PNG. Or auto-remove in your browser (downloads a model on first use, slow).</p>
-            <button className="btn ghost sm" disabled={busy >= 0 || !slots[0]} onClick={autoRemoveAll}>{busy >= 0 ? 'Removing…' : 'Auto-remove all'}</button></>}
+            <button className="btn ghost sm" disabled={busy >= 0 || !slots[0] || slots[0].demo} onClick={autoRemoveAll}>{busy >= 0 ? 'Removing…' : 'Auto-remove all'}</button></>}
           <AdSlot label="Below preview"/>
         </>}
 
@@ -399,7 +400,7 @@ function EditorInner({ base, admin = null }) {
         {tab === 'export' && <>
           <h4>Export · {tpl.width}×{tpl.height} · {tpl.fps}fps</h4>
           {!prog && <button className="btn" style={{ width: '100%', justifyContent: 'center' }} disabled={!ready} onClick={doExport}><Download size={16}/> Export MP4</button>}
-          {!ready && !prog && <p className="ed-hint">Add all {base.requiredImages} photos to export.</p>}
+          {!ready && !prog && <p className="ed-hint">Replace all {base.requiredImages} demo photos with yours to export.</p>}
           {prog && <><div className="prog"><div style={{ width: `${(prog.frame / prog.total) * 100}%` }}/></div>
             <p className="ed-hint">{prog.frame}/{prog.total} frames · {Math.round((prog.frame / prog.total) * 100)}%{prog.etaSec != null && ` · ~${Math.ceil(prog.etaSec)}s left`}</p>
             <button className="btn ghost sm" onClick={() => abort.current?.abort()}>Cancel</button></>}
@@ -428,7 +429,7 @@ function EditorInner({ base, admin = null }) {
           <button className="btn sm" onClick={() => openTab('export')}><Download size={14}/> Export</button>
           <button className={'btn sm ghost ed-desk' + (layout.right ? ' lit' : '')} onClick={() => L({ right: !layout.right })} title="Show / hide the inspector"><PanelRight size={14}/></button>
         </div>
-        {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? `editing the LIVE template “${admin.id}”` : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Photos you add are for previewing only and are never saved.</p>}
+        {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? `editing the LIVE template “${admin.id}”` : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
         <Stage tpl={tpl} sources={sources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick} sel={selOk} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
         <QuickBar project={tpl} sel={selOk} commit={commit} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del}/>

@@ -13,7 +13,10 @@ const TRACKS = {
     textLayers: ['mx', 'my', 'scale', 'rot', 'opacity'],
     lineLayers: ['head', 'tail', 'opacity'],
     stickerLayers: ['mx', 'my', 'scale', 'rotation', 'opacity', 'arrow', 'heart'],
+    shapeLayers: ['mx', 'my', 'scale', 'sx', 'sy', 'rot', 'opacity'],
 };
+const SHAPES = ['rect', 'circle', 'triangle', 'diamond', 'star'];
+const BG_TYPES = ['solid', 'linear', 'radial'];
 const MAX_BODY = 400_000; // bytes of JSON per template
 
 /** Hard problems -> errors (template is rejected). Cosmetic problems -> warnings (template is saved). */
@@ -52,6 +55,11 @@ export function lint(b) {
                 if (!(l.size > 0)) errors.push(`${w}: "size" must be > 0.`);
                 if (typeof l.y !== 'number') errors.push(`${w}: "y" (pixels) is required.`);
             }
+            if (list === 'shapeLayers') {
+                if (!SHAPES.includes(l.shape ?? 'rect')) errors.push(`${w}: unknown shape "${l.shape}" (use ${SHAPES.join(', ')}).`);
+                if (!(l.w > 0) || !(l.h > 0)) errors.push(`${w}: "w" and "h" (pixels) must be > 0.`);
+                if (typeof l.x !== 'number' || typeof l.y !== 'number') errors.push(`${w}: "x" and "y" (pixels) are required.`);
+            }
             if (list === 'lineLayers' && !(Array.isArray(l.path) && l.path.length === 3 && l.path.every(p => Array.isArray(p) && p.length === 2))) errors.push(`${w}: "path" must be 3 points [[x,y],[x,y],[x,y]].`);
         });
     }
@@ -64,6 +72,7 @@ export function lint(b) {
         else if (e.start + e.duration > D + 0.01) warnings.push(`${w}: runs past the end of the video.`);
     });
     for (const k of ['z', 'x', 'y']) if (b.scene?.[k] !== undefined) keys('scene', k, b.scene[k]);
+    if (b.background !== undefined && !BG_TYPES.includes(b.background?.type ?? 'radial')) errors.push(`background.type must be one of ${BG_TYPES.join(', ')}.`);
     for (let s = 0; s < b.requiredImages; s++) if (!used.has(s)) warnings.push(`Photo slot ${s} is never used by an image layer.`);
     return { errors, warnings };
 }

@@ -21,6 +21,11 @@ export const KINDS = {
         tracks: [T('mx', 'Offset X', 0, -2500, 2500, 1), T('my', 'Offset Y', 0, -2500, 2500, 1), T('scale', 'Scale', 1, 0, 5, 0.01), T('rotation', 'Rotation °', 0, -360, 360, 0.5),
             T('opacity', 'Opacity', 1, 0, 1, 0.01), T('arrow', 'Arrow slide', 1, 0, 1, 0.01), T('heart', 'Heart size', 1, 0, 2, 0.01)],
     },
+    shape: {
+        list: 'shapeLayers', label: 'Shape', color: '#10b981',
+        tracks: [T('mx', 'Offset X', 0, -2500, 2500, 1), T('my', 'Offset Y', 0, -2500, 2500, 1), T('scale', 'Scale', 1, 0, 8, 0.01), T('sx', 'Stretch X (wipe)', 1, 0, 8, 0.01), T('sy', 'Stretch Y (wipe)', 1, 0, 8, 0.01),
+            T('rot', 'Rotation °', 0, -360, 360, 0.5), T('opacity', 'Opacity', 1, 0, 1, 0.01)],
+    },
     effect: { list: 'effects', label: 'Effect', color: '#ef4444', tracks: [] },
 };
 
@@ -42,6 +47,11 @@ export const FIELDS = {
         F('glow', 'Glow size', 'num', { min: 0, max: 100, step: 1 }), F('glowColor', 'Glow colour', 'color'), F('filter', 'CSS filter', 'str'), F('scene', 'Follows camera', 'bool'), F('noclip', 'No box clip', 'bool')],
     line: [F('color', 'Colour', 'color'), F('width', 'Width', 'num', { min: 1, max: 40, step: 0.5 }),
         ...[0, 1, 2].flatMap(i => [F(`path.${i}.0`, `Point ${i + 1} X`, 'num', { min: -0.5, max: 1.5, step: 0.01 }), F(`path.${i}.1`, `Point ${i + 1} Y`, 'num', { min: -0.5, max: 1.5, step: 0.01 })])],
+    shape: [F('shape', 'Shape', 'select', { options: ['rect', 'circle', 'triangle', 'diamond', 'star'] }), F('x', 'Anchor X', 'num', { min: -500, max: 3000, step: 1 }), F('y', 'Anchor Y', 'num', { min: -500, max: 3000, step: 1 }),
+        F('w', 'Width', 'num', { min: 2, max: 4000, step: 1 }), F('h', 'Height', 'num', { min: 2, max: 4000, step: 1 }), F('radius', 'Corner radius', 'num', { min: 0, max: 1000, step: 1 }),
+        F('anchor', 'Grows from', 'select', { options: ['center', 'left', 'right', 'top', 'bottom'] }), F('fill', 'Fill', 'fill'), F('fillDir', 'Gradient direction', 'select', { options: ['down', 'right'] }),
+        F('stroke', 'Outline colour', 'color'), F('strokeW', 'Outline width', 'num', { min: 0, max: 80, step: 0.5 }), F('rotation', 'Base rotation °', 'num', { min: -180, max: 180, step: 0.5 }), F('behind', 'Behind photos', 'bool'),
+        F('shadow.color', 'Shadow colour', 'color'), F('shadow.blur', 'Shadow blur', 'num', { min: 0, max: 80, step: 1 }), F('shadow.dx', 'Shadow X', 'num', { min: -80, max: 80, step: 1 }), F('shadow.dy', 'Shadow Y', 'num', { min: -80, max: 80, step: 1 })],
     sticker: [F('x', 'Position X', 'num', { min: -500, max: 3000, step: 1 }), F('y', 'Position Y', 'num', { min: -500, max: 3000, step: 1 }), F('size', 'Size', 'num', { min: 20, max: 800, step: 1 }), F('angle', 'Base angle °', 'num', { min: -180, max: 180, step: 0.5 })],
 };
 

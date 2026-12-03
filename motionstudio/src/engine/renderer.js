@@ -49,6 +49,68 @@ function drawHeart(ctx, size, arrow, heart) {
     ctx.restore();
 }
 
+/** Background: solid colour, linear gradient (CSS-style angle: 0 = up, 90 = right, 180 = down) or radial gradient (the original, and the default). */
+function drawBackground(ctx, b, W, H) {
+    if (b.type === 'solid') ctx.fillStyle = b.color ?? '#000000';
+    else if (b.type === 'linear') {
+        const a = ((b.angle ?? 180) * Math.PI) / 180, dx = Math.sin(a), dy = -Math.cos(a), len = Math.abs(W * dx) + Math.abs(H * dy);
+        const g = ctx.createLinearGradient(W / 2 - (dx * len) / 2, H / 2 - (dy * len) / 2, W / 2 + (dx * len) / 2, H / 2 + (dy * len) / 2);
+        g.addColorStop(0, b.from ?? '#000000');
+        if (b.mid) g.addColorStop(0.5, b.mid);
+        g.addColorStop(1, b.to ?? '#000000');
+        ctx.fillStyle = g;
+    } else {
+        const g = ctx.createRadialGradient(W * (b.cx ?? 0.5), H * (b.cy ?? 0.4), 0, W * (b.cx ?? 0.5), H * (b.cy ?? 0.4), H * (b.radius ?? 0.8));
+        g.addColorStop(0, b.inner); g.addColorStop(1, b.outer);
+        ctx.fillStyle = g;
+    }
+    ctx.fillRect(0, 0, W, H);
+}
+
+/** Outline of one shape inside the box (ox, oy, w, h). */
+function shapePath(ctx, type, ox, oy, w, h, r) {
+    const cx = ox + w / 2, cy = oy + h / 2;
+    ctx.beginPath();
+    if (type === 'circle') ctx.ellipse(cx, cy, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+    else if (type === 'triangle') { ctx.moveTo(cx, oy); ctx.lineTo(ox + w, oy + h); ctx.lineTo(ox, oy + h); ctx.closePath(); }
+    else if (type === 'diamond') { ctx.moveTo(cx, oy); ctx.lineTo(ox + w, cy); ctx.lineTo(cx, oy + h); ctx.lineTo(ox, cy); ctx.closePath(); }
+    else if (type === 'star') {
+        for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, k = i % 2 ? 0.45 : 1, x = cx + Math.cos(a) * k * (w / 2), y = cy + Math.sin(a) * k * (h / 2); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+        ctx.closePath();
+    } else {
+        const rr = Math.max(0, Math.min(r ?? 0, Math.abs(w) / 2, Math.abs(h) / 2));
+        if (rr < 0.5) ctx.rect(ox, oy, w, h);
+        else { ctx.moveTo(ox + rr, oy); ctx.arcTo(ox + w, oy, ox + w, oy + h, rr); ctx.arcTo(ox + w, oy + h, ox, oy + h, rr); ctx.arcTo(ox, oy + h, ox, oy, rr); ctx.arcTo(ox, oy, ox + w, oy, rr); ctx.closePath(); }
+    }
+}
+
+/** Motion-graphics shapes. (x, y) is the anchor point; the shape grows from `anchor` (center / left / right / top / bottom). */
+function drawShapes(ctx, shapes, W, H) {
+    for (const s of shapes) {
+        const L = s.layer, w = L.w ?? 100, h = L.h ?? 100, sx = s.scale * s.sx, sy = s.scale * s.sy;
+        if (Math.abs(sx) < 0.002 || Math.abs(sy) < 0.002) continue;
+        const ox = L.anchor === 'left' ? 0 : L.anchor === 'right' ? -w : -w / 2, oy = L.anchor === 'top' ? 0 : L.anchor === 'bottom' ? -h : -h / 2;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, s.opacity));
+        ctx.translate((L.x ?? W / 2) + s.x, (L.y ?? H / 2) + s.y);
+        ctx.rotate((((L.rotation ?? 0) + s.rot) * Math.PI) / 180);
+        ctx.scale(sx, sy);
+        ctx.lineJoin = 'round';
+        shapePath(ctx, L.shape ?? 'rect', ox, oy, w, h, L.radius);
+        if (L.shadow) { ctx.shadowColor = L.shadow.color; ctx.shadowBlur = L.shadow.blur ?? 0; ctx.shadowOffsetX = L.shadow.dx ?? 0; ctx.shadowOffsetY = L.shadow.dy ?? 0; }
+        if (L.fill) {
+            if (Array.isArray(L.fill)) {
+                const g = L.fillDir === 'right' ? ctx.createLinearGradient(ox, 0, ox + w, 0) : ctx.createLinearGradient(0, oy, 0, oy + h);
+                g.addColorStop(0, L.fill[0]); g.addColorStop(1, L.fill[1]);
+                ctx.fillStyle = g;
+            } else ctx.fillStyle = L.fill;
+            ctx.fill();
+        }
+        if ((L.strokeW ?? 0) > 0) { ctx.shadowColor = 'transparent'; ctx.lineWidth = L.strokeW; ctx.strokeStyle = L.stroke ?? '#ffffff'; ctx.stroke(); }
+        ctx.restore();
+    }
+}
+
 /** Draws frame at `time` onto ctx. Shared by preview and export. */
 export function renderFrame(ctx, tpl, images, time) {
     const { width: W, height: H } = tpl;
@@ -62,13 +124,7 @@ export function renderFrame(ctx, tpl, images, time) {
     if (st.camera.sy !== 1) ctx.scale(1, st.camera.sy);
     ctx.translate(-W / 2, -H / 2);
     // optional background
-    if (tpl.background) {
-        const b = tpl.background;
-        const g = ctx.createRadialGradient(W * (b.cx ?? 0.5), H * (b.cy ?? 0.4), 0, W * (b.cx ?? 0.5), H * (b.cy ?? 0.4), H * (b.radius ?? 0.8));
-        g.addColorStop(0, b.inner); g.addColorStop(1, b.outer);
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, W, H);
-    }
+    if (tpl.background) drawBackground(ctx, tpl.background, W, H);
     // big tiled text wall (transition) lives behind the people
     for (const { effect, progress } of st.effects) {
         if (effect.type !== 'textwall') continue;
@@ -88,6 +144,7 @@ export function renderFrame(ctx, tpl, images, time) {
                 ctx.fillText(effect.text, off * (r % 2 ? -1 : 1) + c * tw, r * size * 0.78);
         ctx.restore();
     }
+    drawShapes(ctx, st.shapes.filter(s => s.layer.behind), W, H); // shapes that sit behind the photos
     // text that sits behind the people
     drawTexts(ctx, st.texts.filter(t => t.layer.behind), W);
     const rgb = st.effects.find(e => e.effect.type === 'rgb-split');
@@ -153,6 +210,7 @@ export function renderFrame(ctx, tpl, images, time) {
         drawHeart(ctx, s.layer.size ?? 150, s.arrow, s.heart);
         ctx.restore();
     }
+    drawShapes(ctx, st.shapes.filter(s => !s.layer.behind), W, H); // motion-graphics shapes: above photos, below text
     ctx.restore();
     const f = Math.floor(time * tpl.fps);
     for (const { effect, intensity, progress } of st.effects) {

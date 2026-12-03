@@ -75,6 +75,15 @@ export function evaluate(tpl, time) {
             rotation: sample(layer.rotation, lt, 0), opacity: sample(layer.opacity, lt, 1), arrow: sample(layer.arrow, lt, 1), heart: sample(layer.heart, lt, 1),
         };
     });
+    const shapes = (tpl.shapeLayers ?? [])
+        .filter(l => !l.hidden && time >= l.start && time < l.end)
+        .map(layer => {
+        const lt = time - layer.start;
+        return {
+            layer, x: sample(layer.mx, lt, 0), y: sample(layer.my, lt, 0), scale: sample(layer.scale, lt, 1),
+            sx: sample(layer.sx, lt, 1), sy: sample(layer.sy, lt, 1), rot: sample(layer.rot, lt, 0), opacity: sample(layer.opacity, lt, 1),
+        };
+    });
     const effects = [];
     let camera = { dx: 0, dy: 0, rot: 0, sy: 1 };
     for (const effect of tpl.effects) {
@@ -101,5 +110,5 @@ export function evaluate(tpl, time) {
     }
     // shared scene camera for layers flagged `scene: true` (zoom + pan about the bottom centre)
     const scene = { z: sample(tpl.scene?.z, time, 1), x: sample(tpl.scene?.x, time, 0), y: sample(tpl.scene?.y, time, 0) };
-    return { time, images, texts, lines, stickers, effects, camera, scene };
+    return { time, images, texts, lines, stickers, shapes, effects, camera, scene };
 }

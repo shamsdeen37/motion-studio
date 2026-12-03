@@ -7,6 +7,7 @@ const MAP = {
     image: { x: 'x', y: 'y', scale: 'scale', rot: 'rotation', opacity: 'opacity' },
     text: { x: 'mx', y: 'my', scale: 'scale', rot: 'rot', opacity: 'opacity' },
     sticker: { x: 'mx', y: 'my', scale: 'scale', rot: 'rotation', opacity: 'opacity' },
+    shape: { x: 'mx', y: 'my', scale: 'scale', rot: 'rot', opacity: 'opacity' },
 };
 
 /** Motion presets: each returns keyframes (layer-relative seconds) per logical track. dur = layer length. */
@@ -25,6 +26,11 @@ export const MOTIONS = [
     { id: 'spin-in', name: 'Spin in', make: () => ({ rot: [k(0, -180), k(0.5, 0, 'easeOut')], scale: [k(0, 0), k(0.5, 1, 'easeOut')] }) },
     { id: 'heartbeat', name: 'Heartbeat', make: () => ({ scale: [k(0, 1), k(0.15, 1.15), k(0.3, 1), k(0.45, 1.12), k(0.6, 1)] }) },
     { id: 'rise', name: 'Rise from bottom', kinds: ['image'], make: (W, H) => ({ y: [k(0, H * 0.9), k(0.6, 0, 'easeOut')] }) },
+    // shape-only presets (they animate the stretch tracks directly: grow from the layer's "Grows from" edge)
+    { id: 'wipe-in', name: 'Wipe in (grow wide)', kinds: ['shape'], raw: true, make: () => ({ sx: [k(0, 0), k(0.5, 1, 'punch')] }) },
+    { id: 'wipe-up', name: 'Wipe in (grow tall)', kinds: ['shape'], raw: true, make: () => ({ sy: [k(0, 0), k(0.5, 1, 'punch')] }) },
+    { id: 'wipe-out', name: 'Wipe out', kinds: ['shape'], raw: true, make: (W, H, d) => ({ sx: [k(Math.max(0, d - 0.4), 1), k(d, 0, 'easeIn')] }) },
+    { id: 'pulse', name: 'Pulse', kinds: ['shape'], make: (W, H, d) => ({ scale: [k(0, 1), k(d / 4, 1.12, 'easeInOut'), k(d / 2, 1, 'easeInOut'), k((3 * d) / 4, 1.12, 'easeInOut'), k(d, 1, 'easeInOut')] }) },
     // line-only presets (they animate head/tail directly)
     { id: 'line-draw', name: 'Draw on', kinds: ['line'], raw: true, make: () => ({ head: [k(0, 0), k(0.7, 1, 'easeOut')] }) },
     { id: 'line-sweep', name: 'Sweep through', kinds: ['line'], raw: true, make: (W, H, d) => ({ head: [k(0, 0), k(Math.min(0.8, d), 1, 'easeOut')], tail: [k(0, 0), k(Math.min(0.5, d), 0), k(d, 1, 'easeIn')] }) },
@@ -79,12 +85,35 @@ export const MINIS = [
     { id: 'glitch-title', name: 'Glitch title', desc: 'Shaking title with RGB split and glitch', make: (t, W, H) => ({
         textLayers: [text(t, W, H, { text: 'GLITCH', end: t + 1.6, shake: true, reveal: 'chars', fill: '#ffffff', stroke: '#ff0044', strokeW: 6 })],
         effects: [{ type: 'rgb-split', start: t, duration: 0.3, intensity: 1 }, { type: 'glitch', start: t, duration: 0.3, intensity: 1 }, { type: 'glitch', start: +(t + 0.6).toFixed(2), duration: 0.2, intensity: 1 }] }) },
+    // ---- motion graphics (shapes + text)
+    { id: 'lower-third', name: 'Lower third', desc: 'Colour bar wipes in, name and title slide up, then wipe out', make: (t, W, H) => {
+        const y = Math.round(H * 0.8), x0 = Math.round(W * 0.07), bw = Math.round(W * 0.62), e = t + 4;
+        return {
+            shapeLayers: [
+                { id: uid('shape'), shape: 'rect', anchor: 'left', start: t, end: e, x: x0, y, w: bw, h: Math.round(H * 0.11), radius: 8, fill: ['#8B5CF6', '#EC4899'], fillDir: 'right', sx: [k(0, 0), k(0.55, 1, 'punch'), k(3.55, 1), k(4, 0, 'easeIn')] },
+                { id: uid('shape'), shape: 'rect', anchor: 'left', start: t + 0.1, end: e, x: x0, y: y - Math.round(H * 0.065), w: Math.round(bw * 0.28), h: 6, fill: '#ffffff', sx: [k(0, 0), k(0.5, 1, 'punch'), k(3.4, 1), k(3.9, 0, 'easeIn')] }],
+            textLayers: [
+                text(t + 0.3, W, H, { text: 'YOUR NAME', end: e - 0.3, x: x0 + Math.round(bw / 2), y: y - Math.round(H * 0.012), size: Math.round(H * 0.045), strokeW: 0, rotation: 0, mx: [k(0, -60), k(0.4, 0, 'easeOut')], opacity: [k(0, 0), k(0.3, 1), k(3.1, 1), k(3.4, 0)] }),
+                text(t + 0.45, W, H, { text: 'Title or tagline', end: e - 0.3, x: x0 + Math.round(bw / 2), y: y + Math.round(H * 0.03), size: Math.round(H * 0.026), weight: 500, strokeW: 0, mx: [k(0, -60), k(0.4, 0, 'easeOut')], opacity: [k(0, 0), k(0.3, 1), k(2.95, 1), k(3.25, 0)] })],
+        };
+    } },
+    { id: 'title-card', name: 'Title card', desc: 'Full-screen colour panel wipes up, bold title and underline bar', make: (t, W, H) => ({
+        shapeLayers: [
+            { id: uid('shape'), shape: 'rect', anchor: 'bottom', start: t, end: t + 3, x: W / 2, y: H, w: W, h: H, fill: ['#1e1b4b', '#8B5CF6'], sy: [k(0, 0), k(0.5, 1, 'easeOut'), k(2.5, 1), k(3, 0, 'easeIn')] },
+            { id: uid('shape'), shape: 'rect', start: t + 0.5, end: t + 2.7, x: W / 2, y: H / 2 + Math.round(H * 0.07), w: Math.round(W * 0.5), h: 10, radius: 5, fill: '#ffffff', sx: [k(0, 0), k(0.5, 1, 'punch'), k(1.6, 1), k(2.2, 0, 'easeIn')] }],
+        textLayers: [text(t + 0.4, W, H, { text: 'BIG TITLE', end: t + 2.7, size: Math.round(H * 0.1), scale: [k(0, 0.6), k(0.4, 1, 'back')], opacity: [k(0, 0), k(0.2, 1), k(1.8, 1), k(2.3, 0)] })],
+    }) },
+    { id: 'ring-burst', name: 'Ring burst', desc: 'Three outline rings expand and fade, with a soft flash', make: (t, W, H) => ({
+        shapeLayers: [0, 1, 2].map(i => ({ id: uid('shape'), shape: 'circle', start: +(t + i * 0.18).toFixed(2), end: +(t + i * 0.18 + 1.1).toFixed(2), x: W / 2, y: H / 2, w: Math.round(H * 0.3), h: Math.round(H * 0.3), fill: '', stroke: '#ffffff', strokeW: 10 - i * 2, scale: [k(0, 0.1), k(1.1, 3.2, 'easeOut')], opacity: [k(0, 1), k(1.1, 0, 'easeIn')] })),
+        effects: [{ type: 'flash', start: t, duration: 0.12, color: '#ffffff', intensity: 0.5 }] }) },
+    { id: 'star-pop', name: 'Star pop', desc: 'Five stars pop around the frame and spin away', make: (t, W, H) => ({
+        shapeLayers: [[0.2, 0.25], [0.8, 0.2], [0.12, 0.6], [0.88, 0.55], [0.5, 0.12]].map(([px, py], i) => ({ id: uid('shape'), shape: 'star', start: +(t + i * 0.12).toFixed(2), end: +(t + i * 0.12 + 1.6).toFixed(2), x: Math.round(W * px), y: Math.round(H * py), w: Math.round(H * 0.07), h: Math.round(H * 0.07), fill: ['#fde68a', '#f59e0b'], rot: [k(0, -30), k(1.6, 120, 'easeOut')], scale: [k(0, 0), k(0.3, 1.2, 'easeOut'), k(0.5, 1, 'easeInOut'), k(1.6, 0, 'easeIn')] })) }) },
     { id: 'camera-punch', name: 'Camera punch zoom', desc: 'Quick zoom-in then settle (global camera)', make: () => ({ sceneKeys: { z: [[0.15, 1.25, 'easeOut'], [0.65, 1, 'easeInOut']] } }) },
 ];
 
 /** Merge a mini-template bundle into the project draft. */
 export function insertBundle(draft, b, t) {
-    for (const key of ['textLayers', 'lineLayers', 'stickerLayers', 'imageLayers', 'effects']) {
+    for (const key of ['textLayers', 'lineLayers', 'stickerLayers', 'shapeLayers', 'imageLayers', 'effects']) {
         if (!b[key]) continue;
         draft[key] = draft[key] ?? [];
         for (const l of b[key]) draft[key].push(l);

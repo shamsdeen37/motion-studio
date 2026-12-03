@@ -45,6 +45,14 @@ export function computeFrames(tpl, sources, time, measure) {
         return rectFrame('text', tpl.textLayers.indexOf(L), m, -w / 2, -h / 2, w, h);
     };
 
+    const shapeFrame = (s) => {
+        const L = s.layer, w = L.w ?? 100, h = L.h ?? 100, sx = s.scale * s.sx, sy = s.scale * s.sy;
+        if (Math.abs(sx) < 0.01 || Math.abs(sy) < 0.01) return null; // collapsed to nothing: not selectable
+        const ox = L.anchor === 'left' ? 0 : L.anchor === 'right' ? -w : -w / 2, oy = L.anchor === 'top' ? 0 : L.anchor === 'bottom' ? -h : -h / 2;
+        const m = mul(mul(T((L.x ?? W / 2) + s.x, (L.y ?? H / 2) + s.y), R((L.rotation ?? 0) + s.rot)), S(sx, sy));
+        return rectFrame('shape', tpl.shapeLayers.indexOf(L), m, ox, oy, w, h);
+    };
+    for (const s of st.shapes) if (s.layer.behind) { const f = shapeFrame(s); if (f) frames.push(f); }
     for (const t of st.texts) if (t.layer.behind) frames.push(textFrame(t));
 
     for (const im of st.images) {
@@ -104,6 +112,7 @@ export function computeFrames(tpl, sources, time, measure) {
         frames.push(rectFrame('sticker', tpl.stickerLayers.indexOf(L), m, -75 * u, -70 * u, 150 * u, 108 * u));
     }
 
+    for (const s of st.shapes) if (!s.layer.behind) { const f = shapeFrame(s); if (f) frames.push(f); }
     for (const t of st.texts) if (!t.layer.behind) frames.push(textFrame(t));
     return frames;
 }

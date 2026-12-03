@@ -128,6 +128,12 @@ export default function Inspector({ project, sel, setSel, time, setTime, commit,
     </div>);
 }
 
+const BG_DEFAULTS = {
+    solid: { type: 'solid', color: '#111827' },
+    linear: { type: 'linear', from: '#1e1b4b', to: '#8B5CF6', angle: 180 },
+    radial: { type: 'radial', inner: '#8B5CF6', outer: '#1e1b4b', cx: 0.5, cy: 0.4, radius: 0.8 },
+};
+
 function Global({ project: p, commit, time, setTime, trackKey, setTrackKey, selKey, setSelKey }) {
     const bg = p.background;
     const setP = (path, v) => commit(d => setPath(d, path, v), `g-${path}`);
@@ -136,8 +142,14 @@ function Global({ project: p, commit, time, setTime, trackKey, setTrackKey, selK
         <div className="ed-field"><label>Duration (s)</label><Num v={p.duration} min={1} max={90} step={0.1} onChange={v => setP('duration', Math.max(1, v))} /></div>
         <div className="ed-field"><label>Frame rate</label><select className="in" value={p.fps} onChange={e => setP('fps', +e.target.value)}>{[24, 30, 60].map(f => <option key={f}>{f}</option>)}</select></div>
         <h4>Background</h4>
-        <div className="ed-field"><label>Radial gradient</label><input type="checkbox" checked={!!bg} onChange={e => commit(d => { if (e.target.checked) d.background = { type: 'radial', inner: '#8B5CF6', outer: '#1e1b4b', cx: 0.5, cy: 0.4, radius: 0.8 }; else delete d.background; })} /></div>
-        {bg && <>
+        <div className="ed-field"><label>Type</label><select className="in" value={bg ? (bg.type ?? 'radial') : 'none'} onChange={e => commit(d => { const v = e.target.value; if (v === 'none') delete d.background; else d.background = BG_DEFAULTS[v]; })}>
+            <option value="none">none (black)</option><option value="solid">solid colour</option><option value="linear">linear gradient</option><option value="radial">radial gradient</option></select></div>
+        {bg?.type === 'solid' && <div className="ed-field"><label>Colour</label><input type="color" value={hex(bg.color)} onChange={e => setP('background.color', e.target.value)} /></div>}
+        {bg?.type === 'linear' && <>
+            <div className="ed-field"><label>From</label><input type="color" value={hex(bg.from)} onChange={e => setP('background.from', e.target.value)} /></div>
+            <div className="ed-field"><label>To</label><input type="color" value={hex(bg.to)} onChange={e => setP('background.to', e.target.value)} /></div>
+            <div className="ed-field"><label>Angle °</label><Num v={bg.angle ?? 180} min={0} max={360} step={1} onChange={v => setP('background.angle', v)} /></div></>}
+        {bg && (bg.type ?? 'radial') === 'radial' && <>
             <div className="ed-field"><label>Inner colour</label><input type="color" value={hex(bg.inner)} onChange={e => setP('background.inner', e.target.value)} /></div>
             <div className="ed-field"><label>Outer colour</label><input type="color" value={hex(bg.outer)} onChange={e => setP('background.outer', e.target.value)} /></div>
             <div className="ed-field"><label>Centre X</label><Num v={bg.cx ?? 0.5} min={0} max={1} step={0.01} onChange={v => setP('background.cx', v)} /></div>

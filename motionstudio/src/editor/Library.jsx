@@ -8,7 +8,7 @@ export function LayerList({ project, sel, setSel, time, commit }) {
     const rows = buildRows(project);
     return (<div>
         <div className="ed-chips">
-            {['text', 'image', 'line', 'sticker', 'effect'].map(k => <button key={k} className="cat" onClick={() => commit(d => { const i = addLayer(d, k, +time.toFixed(2)); setSel({ kind: k, i }); })}><Plus size={11} /> {KINDS[k].label}</button>)}
+            {['text', 'shape', 'image', 'line', 'sticker', 'effect'].map(k => <button key={k} className="cat" onClick={() => commit(d => { const i = addLayer(d, k, +time.toFixed(2)); setSel({ kind: k, i }); })}><Plus size={11} /> {KINDS[k].label}</button>)}
         </div>
         <div className="ed-layers">{rows.map(r => (
             <button key={r.kind + r.i} className={'ed-lrow' + (sel && sel.kind === r.kind && sel.i === r.i ? ' on' : '')} onClick={() => setSel({ kind: r.kind, i: r.i })}>
@@ -20,7 +20,7 @@ export function LayerList({ project, sel, setSel, time, commit }) {
 export function PresetPanel({ project, sel, time, commit, setSel, userPresets, setUserPresets }) {
     const [tab, setTab] = useState('mini');
     const t = +time.toFixed(2), W = project.width, H = project.height;
-    const layerKinds = ['image', 'text', 'line', 'sticker'];
+    const layerKinds = ['image', 'text', 'line', 'sticker', 'shape'];
     const target = sel && layerKinds.includes(sel.kind) ? sel : null;
     return (<div>
         <div className="ed-chips">{[['mini', 'Mini templates'], ['motion', 'Motions'], ['fx', 'Effects'], ['mine', 'My presets']].map(([id, n]) => <button key={id} className={'cat' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{n}</button>)}</div>
@@ -44,7 +44,7 @@ export function PresetPanel({ project, sel, time, commit, setSel, userPresets, s
     </div>);
 }
 
-const QUICK = ['pop', 'slide-up', 'fade-in', 'punch', 'drop', 'spin-in', 'rise', 'line-draw', 'line-sweep', 'fade-out'];
+const QUICK = ['pop', 'slide-up', 'fade-in', 'punch', 'drop', 'spin-in', 'rise', 'wipe-in', 'wipe-out', 'line-draw', 'line-sweep', 'fade-out'];
 /** CapCut-style contextual bar under the preview: one-tap animations for the selected element. */
 export function QuickBar({ project, sel, commit, onSplit, onDuplicate, onDelete }) {
     const layer = getLayer(project, sel);

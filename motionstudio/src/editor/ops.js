@@ -12,6 +12,7 @@ export function defaultLayer(kind, t, W, H) {
         case 'line': return { id: uid('line'), start: t, end: t + 1.5, path: [[0.1, 0.7], [0.5, 0.2], [0.9, 0.6]], width: 5, color: '#ffffff', head: [{ t: 0, v: 0 }, { t: 0.7, v: 1, ease: 'easeOut' }] };
         case 'sticker': return { id: uid('heart'), kind: 'heart', start: t, end: t + 1.7, x: W / 2, y: H / 2, size: Math.round(H * 0.16), angle: 0, arrow: [{ t: 0, v: 0 }, { t: 0.6, v: 1, ease: 'easeOut' }], heart: [{ t: 0, v: 0 }, { t: 0.6, v: 0 }, { t: 0.85, v: 1.15, ease: 'punch' }, { t: 1, v: 1 }] };
         case 'image': return { id: uid('img'), slot: 0, start: t, end: t + 2, fit: 'cover', scale: [{ t: 0, v: 1.2 }, { t: 0.4, v: 1, ease: 'punch' }] };
+        case 'shape': return { id: uid('shape'), shape: 'rect', start: t, end: t + 2, x: W / 2, y: H / 2, w: Math.round(W * 0.5), h: Math.round(H * 0.08), radius: 16, fill: '#8B5CF6', strokeW: 0, scale: pop() };
         case 'effect': return { type: 'flash', start: t, duration: 0.15, color: '#ffffff', intensity: 0.9 };
         default: return null;
     }
@@ -33,7 +34,7 @@ export function writeTrack(d, sel, k, keys) {
 /** Rows for the timeline, one per layer. */
 export function buildRows(p) {
     const rows = [{ kind: 'scene', i: 0, label: 'Camera', start: 0, end: p.duration }];
-    for (const kind of ['image', 'text', 'line', 'sticker'])
+    for (const kind of ['image', 'text', 'line', 'sticker', 'shape'])
         (p[KINDS[kind].list] ?? []).forEach((l, i) => rows.push({ kind, i, label: kind === 'text' ? `“${l.text}”` : kind === 'image' ? `Photo ${l.slot + 1}${l.id ? ' · ' + l.id : ''}` : (l.id ?? KINDS[kind].label), start: l.start, end: l.end }));
     (p.effects ?? []).forEach((e, i) => rows.push({ kind: 'effect', i, label: `FX · ${e.type}`, start: e.start ?? 0, end: (e.start ?? 0) + e.duration, beat: e.trigger === 'beat' }));
     return rows;
@@ -85,8 +86,8 @@ export function pasteLayer(d, kind, layer, t) {
 }
 
 // ---------------------------------------------------------------- timeline tracks (CapCut style)
-export const TRACK_ORDER = ['effect', 'text', 'sticker', 'line', 'image']; // top -> bottom (front -> back)
-const TRACK_LABEL = { image: 'Photos', text: 'Text', line: 'Lines', sticker: 'Stickers', effect: 'Effects' };
+export const TRACK_ORDER = ['effect', 'text', 'sticker', 'shape', 'line', 'image']; // top -> bottom (front -> back)
+const TRACK_LABEL = { image: 'Photos', text: 'Text', line: 'Lines', sticker: 'Stickers', shape: 'Shapes', effect: 'Effects' };
 
 const clipsOf = (p, kind) => (p[KINDS[kind].list] ?? []).map((l, i) => {
     if (kind === 'effect') { const s = l.start ?? 0; return { kind, i, start: s, end: s + l.duration, label: l.type, beat: l.trigger === 'beat', hidden: !!l.hidden }; }

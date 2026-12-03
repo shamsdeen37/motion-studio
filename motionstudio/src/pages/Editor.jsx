@@ -187,7 +187,7 @@ function EditorInner({ base, admin = null }) {
             // arrow keys: move the selected element by 1px (Shift = 10px). Honours auto-key like dragging does.
             nudge(dx, dy) {
                 const c = cur(), { tpl: p, time: t, autoKey } = live.current;
-                if (!c || !['text', 'image', 'sticker', 'line'].includes(c.s.kind)) return false;
+                if (!c || !['text', 'image', 'sticker', 'line', 'shape'].includes(c.s.kind)) return false;
                 const snap = JSON.parse(JSON.stringify(c.layer)), lt = clamp(t - c.layer.start, 0, c.layer.end - c.layer.start);
                 commit(d => moveLayer(d[KINDS[c.s.kind].list][c.s.i], c.s.kind, snap, dx, dy, p.width, p.height, { lt, autoKey }), `nudge-${c.s.kind}-${c.s.i}`);
                 return true;

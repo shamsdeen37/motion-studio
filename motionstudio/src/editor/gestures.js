@@ -30,7 +30,7 @@ function putMul(layer, snap, key, r, { lt = 0, autoKey = false } = {}) {
 
 /** opts = { lt, autoKey }: lt is the playhead time inside the layer. */
 export function moveLayer(layer, kind, snap, dx, dy, W, H, opts = {}) {
-    if (kind === 'text' || kind === 'sticker') {
+    if (kind === 'text' || kind === 'sticker' || kind === 'shape') {
         if (opts.autoKey && (animated(snap.mx) || animated(snap.my))) { putAdd(layer, snap, 'mx', dx, opts); putAdd(layer, snap, 'my', dy, opts); } // follows its motion keys
         else { layer.x = r1((snap.x ?? W / 2) + dx); layer.y = r1((snap.y ?? H / 2) + dy); }
     }
@@ -43,10 +43,11 @@ export function scaleLayer(layer, kind, snap, r, opts = {}) {
     if (kind === 'text') layer.size = Math.round(clamp((snap.size ?? 100) * r, 10, 700));
     else if (kind === 'sticker') layer.size = Math.round(clamp((snap.size ?? 150) * r, 20, 800));
     else if (kind === 'image') putMul(layer, snap, 'scale', r, opts);
+    else if (kind === 'shape') { layer.w = Math.round(clamp((snap.w ?? 100) * r, 4, 4000)); layer.h = Math.round(clamp((snap.h ?? 100) * r, 4, 4000)); if (snap.radius) layer.radius = Math.round(snap.radius * r); }
 }
 
 export function rotateLayer(layer, kind, snap, dDeg, opts = {}) {
-    if (kind === 'text') { if (opts.autoKey && animated(snap.rot)) putAdd(layer, snap, 'rot', dDeg, opts); else layer.rotation = r1(normDeg((snap.rotation ?? 0) + dDeg)); }
+    if (kind === 'text' || kind === 'shape') { if (opts.autoKey && animated(snap.rot)) putAdd(layer, snap, 'rot', dDeg, opts); else layer.rotation = r1(normDeg((snap.rotation ?? 0) + dDeg)); }
     else if (kind === 'sticker') { if (opts.autoKey && animated(snap.rotation)) putAdd(layer, snap, 'rotation', dDeg, opts); else layer.angle = r1(normDeg((snap.angle ?? 0) + dDeg)); }
     else if (kind === 'image') putAdd(layer, snap, 'rotation', dDeg, opts);
 }

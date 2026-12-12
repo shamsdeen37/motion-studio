@@ -28,7 +28,7 @@ import { cutToBeats } from '../editor/beatCut';
 import { uid } from '../editor/useProject';
 import { useVideos } from '../video/useVideos';
 import { addVideoLayer } from '../video/videoClips';
-import { Upload as ExportIcon, Wand2 as PresetIcon } from 'lucide-react';
+import { Upload as ExportIcon, Wand2 as PresetIcon, Maximize as BigIcon, Minimize as SmallIcon } from 'lucide-react';
 import FxPanel, { FX_MIME, EFFECTS } from '../editor/FxPanel';
 import { cutsOf, removeTransition, setTransition } from '../editor/cuts';
 import { applyGrade, pairsFor, placeEffect } from '../editor/transitions';
@@ -36,8 +36,8 @@ import { GRADES } from '../editor/schema';
 import '../editor/editor.css';
 
 const TEXT_STYLES = [['Title', 'YOUR TITLE', 0.12], ['Subtitle', 'Your subtitle', 0.06], ['Caption', 'Your caption', 0.038]];
-const LAYOUT_KEY = 'motionstudio:layout';
-const DEFAULT_LAYOUT = { lw: 290, rw: 330, th: 290, left: true, right: true, zoom: 1, autoKey: true };
+const LAYOUT_KEY = 'motionstudio:layout:v2';
+const DEFAULT_LAYOUT = { lw: 300, rw: 280, th: 230, left: true, right: true, zoom: 1, autoKey: true };
 const loadLayout = () => { try { return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') }; } catch { return DEFAULT_LAYOUT; } };
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -516,17 +516,19 @@ function EditorInner({ base, admin = null }) {
         },
     };
     const tabs = [['media', 'Media', ImageIcon], ['text', 'Text', TypeIcon], ['layers', 'Layers', Layers], ['presets', 'Presets', PresetIcon], ['fx', 'Transitions', Sparkles], ['audio', 'Audio', Music], ['export', 'Export', ExportIcon]];
-    const openTab = (id) => { setTab(id); if (mobile) setSheet('left'); else L({ left: true }); };
+    const [big, setBig] = useState(false); // big preview: side panels away, short timeline
+    const closePanel = (side) => { setSheet(null); if (!mobile) L({ [side]: false }); };
+    const openTab = (id) => { setTab(id); setBig(false); if (mobile) setSheet('left'); else L({ left: true }); };
     const dock = [['media', 'Media', ImageIcon], ['text', 'Text', TypeIcon], ['layers', 'Layers', Layers], ['presets', 'Presets', Layers], ['fx', 'Effects', Sparkles], ['audio', 'Audio', Music], ['edit', 'Edit', SlidersHorizontal], ['export', 'Export', Download]];
 
     return (<>
     <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
     <input ref={cutPick} type="file" hidden accept="image/png,image/webp" onChange={e => { if (e.target.files[0]) load(cutBase + cutTarget.current, e.target.files[0]); e.target.value = ''; }}/>
     <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>
-    <div className="ed" style={{ '--lw': (layout.left ? layout.lw : 0) + 'px', '--rw': (layout.right ? layout.rw : 0) + 'px', '--th': layout.th + 'px' }}>
+    <div className={'ed' + (big ? ' big' : '')} style={{ '--lw': (layout.left ? layout.lw : 0) + 'px', '--rw': (layout.right ? layout.rw : 0) + 'px', '--th': (big ? 150 : layout.th) + 'px' }}>
       <aside className={'ed-left' + (layout.left ? '' : ' off') + (sheet === 'left' ? ' sheet' : '')}>
-        <button className="ed-sheet-x" onClick={() => setSheet(null)}><X size={16}/> Close</button>
-        <div className="ed-tabs">{tabs.map(([id, n, Icon]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}><Icon size={17} aria-hidden="true"/>{n}</button>)}</div>
+        <button className="ed-sheet-x" onClick={() => closePanel('left')} title="Close this panel"><X size={16}/> Close</button>
+        <div className="ed-tabs">{tabs.map(([id, n, Icon]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => (tab === id && !mobile ? L({ left: false }) : setTab(id))}><Icon size={17} aria-hidden="true"/>{n}</button>)}</div>
 
         {tab === 'media' && <>
           <h4>Photos · {filled}/{base.requiredImages}</h4>
@@ -589,6 +591,7 @@ function EditorInner({ base, admin = null }) {
         <div className="ed-tools">
           <Link to={admin ? '/admin' : '/explore'} className="btn sm ghost" title={admin ? 'Back to admin' : 'Back to templates'}><ChevronLeft size={14}/></Link>
           <button className={'btn sm ghost ed-desk' + (layout.left ? ' lit' : '')} onClick={() => L({ left: !layout.left })} title="Show / hide the media panel"><PanelLeft size={14}/></button>
+          <button className={'btn sm ghost' + (big ? ' lit' : '')} onClick={() => { setBig(b => !b); setSheet(null); }} title={big ? 'Show the panels again' : 'Bigger video'} aria-label={big ? 'Show the panels again' : 'Bigger video'}>{big ? <SmallIcon size={14}/> : <BigIcon size={14}/>}</button>
           <b className="ed-name">{base.name ?? tpl.name}</b>
           <span className="grow"/>
           <button className="btn sm ghost" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={14}/></button>
@@ -622,7 +625,7 @@ function EditorInner({ base, admin = null }) {
       <Timeline buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (f.type.startsWith('video/') ? addVideo(f, at) : importSound(f, at)))} magnetOn={!!layout.magnet} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={setTime} sel={selOk} setSel={setSel} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
 
       <aside className={'ed-right' + (layout.right ? '' : ' off') + (sheet === 'right' ? ' sheet' : '')}>
-        <button className="ed-sheet-x" onClick={() => setSheet(null)}><X size={16}/> Close</button>
+        <button className="ed-sheet-x" onClick={() => closePanel('right')} title="Close this panel"><X size={16}/> Close</button>
         <Inspector project={tpl} sel={visualSel} setSel={setSel} time={time} setTime={setTime} commit={commitM} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} slotCount={base.requiredImages + (base.cutouts ?? 0)} onSavePreset={savePreset}/>
       </aside>
 

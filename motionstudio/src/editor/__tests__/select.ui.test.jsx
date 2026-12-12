@@ -71,3 +71,14 @@ it('hides a whole track from its header', () => {
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     expect(c.querySelector('.ed-eye.off')).toBeNull();
 });
+
+it('closes a panel, brings it back, and switches to the big preview', () => {
+    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    const off = () => c.querySelector('.ed-left').classList.contains('off');
+    fireEvent.click(c.querySelector('.ed-left .ed-sheet-x'));
+    expect(off()).toBe(true);
+    fireEvent.click(c.querySelector('[title="Show / hide the media panel"]'));
+    expect(off()).toBe(false);
+    fireEvent.click(c.querySelector('[title="Bigger video"]'));
+    expect(c.querySelector('.ed.big')).not.toBeNull();
+});

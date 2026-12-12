@@ -28,7 +28,7 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
         return () => ro.disconnect();
     }, []);
     // k = screen pixels per template pixel. "zoom" < 1 shrinks the preview inside the stage.
-    const k = Math.max(0.02, Math.min((avail.w - 28) / W, (avail.h - 28) / H)) * zoom;
+    const k = Math.max(0.02, Math.min((avail.w - 16) / W, (avail.h - 16) / H)) * zoom;
     const dw = Math.round(W * k), dh = Math.round(H * k);
     const pw = Math.round(720 * (W / H)), ph = 720;
     const t = Math.min(time, tpl.duration - 1 / tpl.fps);

@@ -167,3 +167,24 @@
 .ed-label{border-right:1px solid var(--line)}
 .ed-eye{margin-left:auto;flex:none;display:grid;place-items:center;background:none;border:0;padding:2px;color:var(--m);cursor:pointer;border-radius:4px}.ed-eye:hover{color:#fff;background:var(--card)}.ed-eye.off{color:#f87171}
 .ed button:focus-visible{outline:2px solid var(--p);outline-offset:1px}
+
+/* ======================================================= more room for the video, closable panels, easier scrolling */
+.ed-sheet-x{display:flex;align-items:center;gap:5px;margin:0 0 0 auto;padding:4px 6px;background:none;border:0;color:var(--m);font-size:12px;cursor:pointer}
+.ed-sheet-x:hover{color:#fff}
+.ed-left,.ed-right{overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#55555e transparent;padding-top:6px;padding-bottom:40px}
+.ed-tabs{top:-6px;margin-top:0}
+.ed-subtabs{display:flex;gap:4px;margin-bottom:10px}
+.ed-subtabs button{flex:1;padding:7px 4px;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--m);font-size:12px;cursor:pointer}
+.ed-subtabs button.on{color:#fff;border-color:var(--p)}
+.ed-fx{touch-action:pan-y}
+.ed-stage{gap:5px;padding:6px 8px 4px}
+.ed.big .ed-left,.ed.big .ed-right,.ed.big .ed-split{display:none}
+.ed.big{--lw:0px!important;--rw:0px!important;grid-template-columns:0 minmax(0,1fr) 0}
+.ed.big .ed-quick{display:none}
+@media(max-width:900px){
+  .ed.big{display:flex}
+  .ed-tl{flex-basis:min(var(--th,230px),28dvh);height:min(var(--th,230px),28dvh)}
+  .ed.big .ed-tl{flex-basis:120px;height:120px}
+  .ed-left.sheet,.ed-right.sheet{max-height:46dvh}
+  .ed-quick:empty{display:none}
+}

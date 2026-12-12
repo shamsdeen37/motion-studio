@@ -13,16 +13,20 @@ export const EFFECTS = [
     E('fade', '◑', 'Fade', { duration: 0.8 }),
 ];
 
+// touch screens: a draggable button swallows the swipe, so the list would not scroll
+const canDrag = () => typeof window === 'undefined' || !window.matchMedia?.('(pointer: coarse)').matches;
+
 function Card({ type, id, icon, name, title, on, onClick }) {
-    return <button className={'ed-fx' + (on ? ' on' : '')} draggable title={title} onClick={onClick}
+    return <button className={'ed-fx' + (on ? ' on' : '')} draggable={canDrag()} title={title} onClick={onClick}
         onDragStart={e => { e.dataTransfer.setData(FX_MIME, JSON.stringify({ type, id })); e.dataTransfer.effectAllowed = 'copy'; }}>
         <i aria-hidden="true">{icon}</i><span>{name}</span></button>;
 }
 
 export default function FxPanel({ cut, dur, setDur, onTransition, onAll, onRemove, onEffect, onGrade }) {
-    const [all, setAll] = useState(false);
+    const [all, setAll] = useState(false), [view, setView] = useState('tx');
     return (<>
-        <h4>Transitions</h4>
+        <div className="ed-subtabs">{[['tx', 'Transitions'], ['fx', 'Effects'], ['grade', 'Filters']].map(([id, n]) => <button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)}>{n}</button>)}</div>
+        {view === 'tx' && <>
         <p className="ed-hint">{cut ? 'Cut selected. Pick a transition for it.' : 'Drag one onto a ◇ between two photos, or select a photo and click one.'}</p>
         <div className="ed-fxgrid">{TRANSITIONS.map(t => <Card key={t.id} type="tx" id={t.id} icon={t.icon} name={t.name} title={t.desc} on={cut?.id === t.id} onClick={() => onTransition(t.id, all)} />)}</div>
         <label className="ed-field">Length {dur.toFixed(1)}s<input type="range" min={0.2} max={1.5} step={0.1} value={dur} onChange={e => setDur(+e.target.value)} /></label>
@@ -31,11 +35,14 @@ export default function FxPanel({ cut, dur, setDur, onTransition, onAll, onRemov
             <button className="ed-ib" disabled={!cut?.id} onClick={onRemove}>Remove transition</button>
             <button className="ed-ib" onClick={() => onAll(null)}>Remove all</button>
         </div>
-        <h4>Effects</h4>
+        </>}
+        {view === 'fx' && <>
         <p className="ed-hint">Click to add at the playhead, or drag onto the timeline.</p>
         <div className="ed-fxgrid">{EFFECTS.map(x => <Card key={x.id} type="fx" id={x.id} icon={x.icon} name={x.name} onClick={() => onEffect(x.id)} />)}</div>
-        <h4>Filters</h4>
+        </>}
+        {view === 'grade' && <>
         <p className="ed-hint">Applies to the selected photos, or all photos if none are selected.</p>
         <div className="ed-fxgrid">{GRADES.map(([name], n) => <Card key={name} type="grade" id={n} icon="◍" name={name} onClick={() => onGrade(n)} />)}</div>
+        </>}
     </>);
 }

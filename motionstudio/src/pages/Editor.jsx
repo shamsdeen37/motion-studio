@@ -28,6 +28,7 @@ import { cutToBeats } from '../editor/beatCut';
 import { uid } from '../editor/useProject';
 import { useVideos } from '../video/useVideos';
 import { addVideoLayer } from '../video/videoClips';
+import { Upload as ExportIcon, Wand2 as PresetIcon } from 'lucide-react';
 import FxPanel, { FX_MIME, EFFECTS } from '../editor/FxPanel';
 import { cutsOf, removeTransition, setTransition } from '../editor/cuts';
 import { applyGrade, pairsFor, placeEffect } from '../editor/transitions';
@@ -514,7 +515,7 @@ function EditorInner({ base, admin = null }) {
             here: !!trackDef && !!keyHolder && keyAtTime(keyHolder, selOk.kind, trackKey, time) >= 0, canDelete: !!selKeyOk,
         },
     };
-    const tabs = [['media', 'Media'], ['text', 'Text'], ['layers', 'Layers'], ['presets', 'Presets'], ['fx', 'Transitions'], ['audio', 'Audio'], ['export', 'Export']];
+    const tabs = [['media', 'Media', ImageIcon], ['text', 'Text', TypeIcon], ['layers', 'Layers', Layers], ['presets', 'Presets', PresetIcon], ['fx', 'Transitions', Sparkles], ['audio', 'Audio', Music], ['export', 'Export', ExportIcon]];
     const openTab = (id) => { setTab(id); if (mobile) setSheet('left'); else L({ left: true }); };
     const dock = [['media', 'Media', ImageIcon], ['text', 'Text', TypeIcon], ['layers', 'Layers', Layers], ['presets', 'Presets', Layers], ['fx', 'Effects', Sparkles], ['audio', 'Audio', Music], ['edit', 'Edit', SlidersHorizontal], ['export', 'Export', Download]];
 
@@ -525,7 +526,7 @@ function EditorInner({ base, admin = null }) {
     <div className="ed" style={{ '--lw': (layout.left ? layout.lw : 0) + 'px', '--rw': (layout.right ? layout.rw : 0) + 'px', '--th': layout.th + 'px' }}>
       <aside className={'ed-left' + (layout.left ? '' : ' off') + (sheet === 'left' ? ' sheet' : '')}>
         <button className="ed-sheet-x" onClick={() => setSheet(null)}><X size={16}/> Close</button>
-        <div className="ed-tabs">{tabs.map(([id, n]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{n}</button>)}</div>
+        <div className="ed-tabs">{tabs.map(([id, n, Icon]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}><Icon size={17} aria-hidden="true"/>{n}</button>)}</div>
 
         {tab === 'media' && <>
           <h4>Photos · {filled}/{base.requiredImages}</h4>

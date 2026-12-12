@@ -63,3 +63,11 @@ it('adds a sound effect, selects it without crashing, and deletes it', () => {
     fireEvent.keyDown(window, { key: 'Delete' });
     expect(c.querySelector('[data-item="sound:0"]')).toBeNull();
 });
+
+it('hides a whole track from its header', () => {
+    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    fireEvent.click(c.querySelector('.ed-eye'));
+    expect(c.querySelector('.ed-eye.off')).not.toBeNull();
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    expect(c.querySelector('.ed-eye.off')).toBeNull();
+});

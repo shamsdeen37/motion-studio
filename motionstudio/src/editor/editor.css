@@ -151,3 +151,19 @@
 /* ======================================================= sounds */
 .ed-clip.ed-sound canvas{position:absolute;left:0;top:-1px;opacity:.5}
 .ed-fade{position:absolute;top:0;bottom:0;background:#000a;pointer-events:none}.ed-fade.in{left:0;clip-path:polygon(0 0,100% 0,0 100%)}.ed-fade.out{right:0;clip-path:polygon(0 0,100% 0,100% 100%)}
+
+/* ======================================================= pro theme (CapCut / Resolve look). Change --p to re-colour the editor. */
+.ed{--bg:#0d0d0f;--bg2:#161618;--card:#222226;--line:#2b2b30;--m:#9a9aa3;--p:#22d3ee;background:var(--bg)}
+.ed-left,.ed-right,.ed-tl{background:var(--bg2)}.ed-stage{background:var(--bg)}
+.ed-tabs{position:sticky;top:-14px;z-index:5;flex-wrap:nowrap;overflow-x:auto;gap:0;margin:-14px -14px 12px;padding:6px 6px 0;background:var(--bg2);border-bottom:1px solid var(--line);scrollbar-width:none}
+.ed-tabs button{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:5px 7px 6px;font-size:10.5px}
+.ed-tabs button:hover{color:#fff}.ed-tabs button.on{color:var(--p);border-bottom-color:var(--p)}
+.ed .btn:not(.ghost){background:var(--p);color:#04181c}.ed-add{color:#04181c}
+.ed-track.on,.ed-row.sel,.ed-fx.on,.ed-marquee,.ed-tools .btn.lit{background:color-mix(in srgb,var(--p) 14%,transparent)}
+.ed input[type=range],.ed input[type=checkbox]{accent-color:var(--p)}
+.ed-transport{justify-content:center;padding:4px 8px;background:var(--bg2);border-radius:8px}
+.ed-transport .time{color:var(--p);font-family:ui-monospace,Menlo,monospace}
+.ed-clip{border-radius:5px}.ed-clip.sel{box-shadow:0 0 0 2px #fff;z-index:3}
+.ed-label{border-right:1px solid var(--line)}
+.ed-eye{margin-left:auto;flex:none;display:grid;place-items:center;background:none;border:0;padding:2px;color:var(--m);cursor:pointer;border-radius:4px}.ed-eye:hover{color:#fff;background:var(--card)}.ed-eye.off{color:#f87171}
+.ed button:focus-visible{outline:2px solid var(--p);outline-offset:1px}

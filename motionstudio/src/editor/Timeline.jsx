@@ -36,6 +36,9 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
     const dur = project.duration, fps = project.fps, width = dur * pps;
     const rows = buildLanes(project, frozen.current);
     const cuts = cutsOf(project), [drop, setDrop] = useState(null);
+    // track header switch: hide (or mute) everything on one track
+    const rowHidden = (r) => r.clips.every(c => getLayer(project, c)?.hidden);
+    const toggleRow = (r) => { const hide = !rowHidden(r); commit(d => { for (const c of r.clips) { const l = getLayer(d, c); if (l) l.hidden = hide; } }); };
     const q = (v) => +(Math.round(v * fps) / fps).toFixed(3);
     const lastT = dur - 1 / fps;
 
@@ -262,7 +265,8 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
                     const off = selClip && selClip.kind !== 'scene' ? selClip.start : 0;
                     const keysOf = (k) => layer?.[k] ?? [];
                     return (<div key={r.key} className={'ed-row' + (selClip ? ' sel' : '')} style={{ height: ROW }}>
-                        <div className="ed-label" style={{ width: LABEL }} title={r.label}><i style={{ background: colorOf(r.kind) }} />{r.label}</div>
+                        <div className="ed-label" style={{ width: LABEL }} title={r.label}><i style={{ background: colorOf(r.kind) }} />{r.label}
+                            {r.clips.every(c => c.kind !== 'scene' && !c.beat) && <button className={'ed-eye' + (rowHidden(r) ? ' off' : '')} title={rowHidden(r) ? 'Show this track' : 'Hide this track'} aria-label={(rowHidden(r) ? 'Show ' : 'Hide ') + r.label} onClick={() => toggleRow(r)}>{rowHidden(r) ? <EyeOff size={13} /> : <Eye size={13} />}</button>}</div>
                         <div className="ed-lane" style={{ width }} onPointerDown={pressEmpty}>
                             {r.clips.map(c => {
                                 const on = has(picked, c) || (sel && sel.kind === c.kind && sel.i === c.i), col = colorOf(c.kind);

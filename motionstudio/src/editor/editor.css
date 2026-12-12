@@ -189,14 +189,23 @@
   .ed-quick:empty{display:none}
 }
 
-/* ======================================================= video on the left or right (desktop); the timeline gets the full width */
+/* ======================================================= desktop layout: vertical video on the right, horizontal video in the middle */
 @media(min-width:901px){
-  .ed.v-left{grid-template-columns:minmax(0,1fr) var(--lw,300px) var(--rw,280px)}
-  .ed.v-right{grid-template-columns:var(--lw,300px) var(--rw,280px) minmax(0,1fr)}
-  .ed.v-left .ed-stage{grid-column:1}.ed.v-left .ed-left{grid-column:2;border-left:1px solid var(--line)}.ed.v-left .ed-right{grid-column:3}
-  .ed.v-right .ed-left{grid-column:1}.ed.v-right .ed-right{grid-column:2;border-right:1px solid var(--line)}.ed.v-right .ed-stage{grid-column:3}
-  .ed.v-left .ed-left,.ed.v-left .ed-right,.ed.v-right .ed-left,.ed.v-right .ed-right{grid-row:1}
-  .ed.v-left .ed-tl,.ed.v-right .ed-tl{grid-column:1 / -1;grid-row:2}
-  .ed .ed-split.x{bottom:var(--th)}.ed .ed-split.y{left:0;right:0}
-  .ed.big{grid-template-columns:minmax(0,1fr)}.ed.big .ed-stage,.ed.big .ed-tl{grid-column:1!important}
+  /* horizontal: panels | video | details, timeline across the bottom */
+  .ed.wide .ed-left,.ed.wide .ed-right{grid-row:1}
+  .ed.wide .ed-tl{grid-column:1 / -1;grid-row:2}
+  .ed.wide .ed-split.x{bottom:var(--th)}.ed.wide .ed-split.y{left:0;right:0}
+  /* vertical: library | details on top, timeline under them, video full height on the right */
+  .ed.tall{grid-template-columns:var(--lw,300px) minmax(0,1fr) var(--vw)}
+  .ed.tall .ed-left{grid-column:1;grid-row:1}
+  .ed.tall .ed-right{grid-column:2;grid-row:1;border-left:0;border-right:1px solid var(--line)}
+  .ed.tall .ed-tl{grid-column:1 / span 2;grid-row:2}
+  .ed.tall .ed-stage{grid-column:3;grid-row:1 / span 2;border-left:1px solid var(--line)}
+  .ed.tall.no-left .ed-right{grid-column:1 / span 2}
+  .ed.tall.no-right .ed-left{grid-column:1 / span 2}
+  .ed.tall .ed-split.l{bottom:var(--th)}.ed.tall .ed-split.y{left:0;right:var(--vw)}
+  /* bigger-video button: only the video and a short timeline */
+  .ed.big.tall,.ed.big.wide{grid-template-columns:minmax(0,1fr)}
+  .ed.big .ed-stage{grid-column:1!important;grid-row:1!important}
+  .ed.big .ed-tl{grid-column:1!important;grid-row:2!important}
 }

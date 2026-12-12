@@ -1,8 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Copy, Diamond, Eye, EyeOff, Maximize2, Redo2, Scissors, Trash2, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Diamond, Eye, EyeOff, Magnet, Maximize2, MousePointerClick, Redo2, Scissors, Trash2, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import { KINDS, SCENE_TRACKS } from './schema';
 import { buildLanes, getLayer } from './ops';
 import { patchKey } from './tracks';
+import { ALIGN, has, toggle } from './multi';
+import { cutsOf } from './cuts';
+import { FX_MIME } from './FxPanel';
+import SoundRows from './SoundRows';
+import { groupDelta, moveGroup } from './groupDrag';
 import AudioRows from './AudioRow';
 
 const LABEL = 92, ROW = 42, MIN_PPS = 8, MAX_PPS = 400, MIN_CLIP = 0.05;
@@ -23,12 +28,14 @@ function Tool({ icon: Icon, label, title, onClick, disabled, on }) {
  *  - click/drag the ruler or any empty space to move the playhead; Ctrl+wheel (or the slider) zooms
  *  - one drag = one undo step
  */
-export default function Timeline({ project, time, setTime, sel, setSel, trackKey, setTrackKey, selKey, setSelKey, commit, begin, end, pps, setPps, thumbs = [], tools, audioBuffer, peaks }) {
+export default function Timeline({ project, time, setTime, sel, setSel, trackKey, setTrackKey, selKey, setSelKey, commit, begin, end, pps, setPps, thumbs = [], tools, audioBuffer, peaks, picked = [], selectItems, onAlign, onRipple, activeCut, onCut, onDropFx, magnetOn, onMagnet, buffers = {}, onDropFiles }) {
     const scroller = useRef(null), ruler = useRef(null), frozen = useRef(null), pending = useRef(null), ppsRef = useRef(pps), timeRef = useRef(time);
     const [snapAt, setSnapAt] = useState(null), [, force] = useState(0);
+    const content = useRef(null), [box, setBox] = useState(null), [multiMode, setMultiMode] = useState(false); // multiMode = touch screens have no Ctrl key
     ppsRef.current = pps; timeRef.current = time;
     const dur = project.duration, fps = project.fps, width = dur * pps;
     const rows = buildLanes(project, frozen.current);
+    const cuts = cutsOf(project), [drop, setDrop] = useState(null);
     const q = (v) => +(Math.round(v * fps) / fps).toFixed(3);
     const lastT = dur - 1 / fps;
 
@@ -53,6 +60,23 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
     }, [time]);
     const fit = () => { const el = scroller.current; setPps(clamp((el.clientWidth - LABEL - 28) / dur, MIN_PPS, MAX_PPS)); el.scrollLeft = 0; };
 
+    // ---- dragging a transition / effect / filter from the panel
+    function target(e) {
+        const time = clamp((e.clientX - ruler.current.getBoundingClientRect().left) / ppsRef.current, 0, lastT);
+        const clip = e.target.closest?.('[data-item^="image:"]');
+        const cut = cuts.reduce((b, c) => (Math.abs(c.t - time) * ppsRef.current < 60 && (!b || Math.abs(c.t - time) < Math.abs(b.t - time)) ? c : b), null);
+        return { time, cut, clip: clip ? +clip.dataset.item.split(':')[1] : null };
+    }
+    const dragOver = (e) => { if (![FX_MIME, 'Files'].some(x => e.dataTransfer.types.includes(x))) return; e.preventDefault(); setDrop(target(e)); };
+    function dropFx(e) {
+        const raw = e.dataTransfer.getData(FX_MIME);
+        setDrop(null);
+        const files = [...(e.dataTransfer.files ?? [])].filter(f => f.type.startsWith('audio/'));
+        if (files.length) { e.preventDefault(); onDropFiles(files, target(e).time); return; }
+        if (!raw) return;
+        e.preventDefault(); onDropFx(JSON.parse(raw), target(e));
+    }
+
     // ---- playhead
     function seek(e) {
         if (e.button !== 0) return;
@@ -65,38 +89,87 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
     }
 
     // ---- clips
-    function snapPoints(skip) {
-        const p = [0, dur, timeRef.current];
-        for (const r of rows) for (const c of r.clips) if (!(c.kind === skip.kind && c.i === skip.i) && c.kind !== 'scene' && !c.beat) p.push(c.start, c.end);
+    function snapPoints(skip = []) {
+        const p = [0, dur, timeRef.current, ...(project.beats ?? [])], a = project.audio;
+        if (a && !has(skip, { kind: 'audio' })) p.push(a.start, a.start + (a.trimEnd ?? a.fileDuration) - (a.trimStart ?? 0));
+        for (const r of rows) for (const c of r.clips) if (!has(skip, c) && c.kind !== 'scene' && !c.beat) p.push(c.start, c.end);
+        (project.audioClips ?? []).forEach((c, i) => { if (!has(skip, { kind: 'sound', i })) p.push(c.start, c.end); });
         return p;
+    }
+    const freeze = () => { frozen.current = new Map(rows.flatMap(r => r.clips.map(c => [`${c.kind}:${c.i}`, +r.key.split(':')[1]]))); };
+    const listen = (move, up) => {
+        const done = (ev) => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', done); window.removeEventListener('pointercancel', done); up(ev); };
+        window.addEventListener('pointermove', move); window.addEventListener('pointerup', done); window.addEventListener('pointercancel', done);
+    };
+
+    // press on a clip (or the music): select it, or add to / remove from the selection, then drag everything selected
+    function pressClip(e, item) {
+        if (e.button !== 0) return;
+        e.stopPropagation(); e.preventDefault();
+        const additive = multiMode || e.ctrlKey || e.metaKey || e.shiftKey, already = has(picked, item);
+        if (additive && !already) { selectItems([...picked, item]); return; }
+        const group = already ? picked : [item];
+        if (!already) setSel(item);
+        const x0 = e.clientX, origin = project, pts = snapPoints(group);
+        let moved = false;
+        const move = (ev) => {
+            if (!moved) { if (Math.abs(ev.clientX - x0) < 4) return; moved = true; freeze(); begin(); }
+            const r = groupDelta(origin, group, (ev.clientX - x0) / ppsRef.current, { points: ev.altKey ? [] : pts, threshold: 8 / ppsRef.current, fps });
+            setSnapAt(r.snapAt);
+            commit(d => moveGroup(origin, d, group, r.dt));
+        };
+        listen(move, () => {
+            if (moved) { end(); frozen.current = null; setSnapAt(null); force(n => n + 1); }
+            else if (additive) selectItems(toggle(picked, item));
+            else if (group.length > 1) setSel(item); // a plain click on one of many keeps only that one
+        });
+    }
+
+    // drag across empty timeline space = box select; a plain click moves the playhead
+    function pressEmpty(e) {
+        if (e.button !== 0) return;
+        if (e.pointerType === 'touch') { seek(e); return; }
+        e.preventDefault();
+        const host = content.current, x0 = e.clientX, y0 = e.clientY, additive = multiMode || e.ctrlKey || e.metaKey || e.shiftKey;
+        const base = additive ? picked : [], at = (x0 - ruler.current.getBoundingClientRect().left) / ppsRef.current;
+        const o = host.getBoundingClientRect(), ax = x0 - o.left, ay = y0 - o.top;
+        let moved = false;
+        const move = (ev) => {
+            if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+            moved = true;
+            const now = host.getBoundingClientRect(), bx = ev.clientX - now.left, by = ev.clientY - now.top;
+            const rect = { left: Math.min(ax, bx), top: Math.min(ay, by), width: Math.abs(bx - ax), height: Math.abs(by - ay) };
+            setBox(rect);
+            const hits = [...host.querySelectorAll('[data-item]')].filter(el => {
+                const r = el.getBoundingClientRect(), l = r.left - now.left, t = r.top - now.top;
+                return l < rect.left + rect.width && l + r.width > rect.left && t < rect.top + rect.height && t + r.height > rect.top;
+            }).map(el => { const [kind, i] = el.dataset.item.split(':'); return kind === 'audio' ? { kind } : { kind, i: +i }; });
+            selectItems([...base, ...hits.filter(h => !has(base, h))]);
+        };
+        listen(move, () => { setBox(null); if (!moved) { setTime(clamp(at, 0, lastT)); if (!additive) setSel(null); } });
     }
     function dragClip(e, clip, mode) {
         if (e.button !== 0) return;
+        const item = { kind: clip.kind, i: clip.i };
+        if (clip.kind === 'scene' || clip.beat) { e.stopPropagation(); e.preventDefault(); setSel(item); return; }
+        if (mode === 'move') { pressClip(e, item); return; }
         e.stopPropagation(); e.preventDefault();
-        setSel({ kind: clip.kind, i: clip.i });
-        if (clip.kind === 'scene' || clip.beat) return;
+        if (!has(picked, item)) setSel(item);
         const L = getLayer(project, clip), isFx = clip.kind === 'effect';
-        const s0 = isFx ? (L.start ?? 0) : L.start, e0 = isFx ? s0 + L.duration : L.end, len = e0 - s0, x0 = e.clientX, pts = snapPoints(clip);
-        frozen.current = new Map(rows.flatMap(r => r.clips.map(c => [`${c.kind}:${c.i}`, +r.key.split(':')[1]])));
+        const s0 = isFx ? (L.start ?? 0) : L.start, e0 = isFx ? s0 + L.duration : L.end, x0 = e.clientX, pts = snapPoints([item]);
+        freeze();
         begin();
         const move = (ev) => {
             const dt = (ev.clientX - x0) / ppsRef.current, th = 8 / ppsRef.current, free = ev.altKey;
             let ns = s0, ne = e0, sn = null;
-            if (mode === 'move') {
-                ns = s0 + dt;
-                if (!free) {
-                    const a = near(ns, pts, th), b = near(ns + len, pts, th);
-                    if (a != null && (b == null || Math.abs(a - ns) <= Math.abs(b - ns - len))) { ns = a; sn = a; } else if (b != null) { ns = b - len; sn = b; }
-                }
-                ns = Math.max(0, ns); ne = ns + len;
-            } else if (mode === 'l') {
+            if (mode === 'l') {
                 ns = s0 + dt; const a = free ? null : near(ns, pts, th); if (a != null) { ns = a; sn = a; }
                 ns = clamp(ns, 0, e0 - MIN_CLIP);
             } else {
                 ne = e0 + dt; const b = free ? null : near(ne, pts, th); if (b != null) { ne = b; sn = b; }
                 ne = Math.max(s0 + MIN_CLIP, ne);
             }
-            ns = q(ns); ne = mode === 'move' ? q(ns + len) : q(ne);
+            ns = q(ns); ne = q(ne);
             setSnapAt(sn);
             commit(d => {
                 const l = d[KINDS[clip.kind].list][clip.i];
@@ -149,6 +222,8 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
                 <Tool icon={Copy} label="Duplicate" title="Duplicate (Ctrl+D)" disabled={!tools.hasLayer} onClick={tools.dup} />
                 <Tool icon={tools.hidden ? EyeOff : Eye} label={tools.hidden ? 'Show' : 'Hide'} title="Show / hide the selected layer" disabled={!tools.hasLayer} on={tools.hidden} onClick={tools.hide} />
                 <Tool icon={Trash2} label="Delete" title="Delete (Del)" disabled={!tools.hasLayer} onClick={tools.del} />
+                <Tool icon={Magnet} label="Main track" title="Magnetic photo track: no gaps, drag a photo past another to reorder" on={magnetOn} onClick={onMagnet} />
+                <Tool icon={MousePointerClick} label="Multi-select" title="Tap clips to add them to the selection (or hold Ctrl / Shift)" on={multiMode} onClick={() => setMultiMode(m => !m)} />
                 <i className="sep" />
                 <button className="ed-tb" title="Previous keyframe (Q)" disabled={!tools.key.enabled} onClick={() => tools.key.jump(-1)}><ChevronLeft size={15} /></button>
                 <Tool icon={Diamond} label={tools.key.here ? 'Remove key' : 'Add key'} title={`${tools.key.here ? 'Remove the keyframe at the playhead' : 'Add a keyframe at the playhead'} for “${tools.key.trackLabel}” (K)`} on={tools.key.here} disabled={!tools.key.enabled} onClick={tools.key.toggle} />
@@ -163,15 +238,22 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
                 <button className="ed-tb" title="Fit the whole video" onClick={fit}><Maximize2 size={14} /></button>
             </div>
         </div>
+        {picked.length > 1 && <div className="ed-selbar" role="toolbar" aria-label="Selected clips">
+            <b>{picked.length} selected</b>
+            {ALIGN.map(([mode, name, tip]) => <button key={mode} className="ed-ib" title={tip} onClick={() => onAlign(mode)}>{name}</button>)}
+            <button className="ed-ib" title="Delete and close the gap (Shift+Delete)" onClick={onRipple}>Ripple delete</button>
+            <button className="ed-ib" title="Deselect (Esc)" onClick={() => setSel(null)}>Deselect</button>
+        </div>}
         <div className="ed-tl-scroll" ref={scroller}>
-            <div style={{ width: LABEL + width + 40, position: 'relative', minHeight: '100%' }}>
+            <div ref={content} onDragOver={dragOver} onDrop={dropFx} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDrop(null); }} style={{ width: LABEL + width + 40, position: 'relative', minHeight: '100%' }}>
                 <div className="ed-row ed-ruler" style={{ height: 26 }}>
                     <div className="ed-label" style={{ width: LABEL }} />
                     <div className="ed-lane" style={{ width }} ref={ruler} onPointerDown={seek}>
                         {ticks.map(({ t, big }) => <span key={t} className={'ed-tick' + (big ? ' big' : '')} style={{ left: t * pps }}>{big ? tickLabel(t) : ''}</span>)}
                     </div>
                 </div>
-                <AudioRows project={project} buffer={audioBuffer} peaks={peaks} pps={pps} label={LABEL} setTime={setTime} sel={sel} setSel={setSel} commit={commit} begin={begin} end={end} edges={() => snapPoints({})} seek={seek} />
+                <AudioRows project={project} buffer={audioBuffer} peaks={peaks} pps={pps} label={LABEL} setTime={setTime} sel={sel} setSel={setSel} commit={commit} begin={begin} end={end} edges={() => snapPoints([{ kind: 'audio' }])} seek={pressEmpty} picked={picked} pressClip={pressClip} />
+                <SoundRows project={project} buffers={buffers} pps={pps} label={LABEL} picked={picked} setSel={setSel} commit={commit} begin={begin} end={end} edges={(i) => snapPoints([{ kind: 'sound', i }])} seek={pressEmpty} pressClip={pressClip} />
                 {rows.map(r => {
                     const selClip = r.clips.find(c => sel && sel.kind === c.kind && sel.i === c.i);
                     const layer = selClip ? (selClip.kind === 'scene' ? project.scene : getLayer(project, selClip)) : null;
@@ -180,12 +262,12 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
                     const keysOf = (k) => layer?.[k] ?? [];
                     return (<div key={r.key} className={'ed-row' + (selClip ? ' sel' : '')} style={{ height: ROW }}>
                         <div className="ed-label" style={{ width: LABEL }} title={r.label}><i style={{ background: colorOf(r.kind) }} />{r.label}</div>
-                        <div className="ed-lane" style={{ width }} onPointerDown={seek}>
+                        <div className="ed-lane" style={{ width }} onPointerDown={pressEmpty}>
                             {r.clips.map(c => {
-                                const on = sel && sel.kind === c.kind && sel.i === c.i, col = colorOf(c.kind);
+                                const on = has(picked, c) || (sel && sel.kind === c.kind && sel.i === c.i), col = colorOf(c.kind);
                                 if (c.beat) return (project.beats ?? []).map(b => <span key={c.i + '-' + b} className={'ed-beat' + (on ? ' on' : '')} style={{ left: b * pps, background: col }} onPointerDown={e => dragClip(e, c, 'move')} />);
                                 const thumb = c.kind === 'image' ? thumbs[c.slot] : null;
-                                return (<div key={c.kind + c.i} className={'ed-clip' + (on ? ' sel' : '') + (c.hidden ? ' hid' : '')} title={c.label}
+                                return (<div key={c.kind + c.i} data-item={c.kind === 'scene' ? undefined : `${c.kind}:${c.i}`} className={'ed-clip' + (on ? ' sel' : '') + (c.hidden ? ' hid' : '')} title={c.label}
                                     style={{ left: c.start * pps, width: Math.max(10, (c.end - c.start) * pps), '--c': col, cursor: c.kind === 'scene' ? 'pointer' : 'grab' }}
                                     onPointerDown={e => dragClip(e, c, 'move')} onDoubleClick={() => setTime(clamp(c.start, 0, lastT))}>
                                     {thumb && <span className="ed-clip-img" style={{ backgroundImage: `url(${thumb})` }} />}
@@ -193,6 +275,10 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
                                     {c.kind !== 'scene' && <><b className="ed-h l" onPointerDown={e => dragClip(e, c, 'l')} /><b className="ed-h r" onPointerDown={e => dragClip(e, c, 'r')} /></>}
                                 </div>);
                             })}
+                            {r.kind === 'image' && cuts.filter(c => r.clips.some(x => x.i === c.a)).map(c => <button key={`cut${c.a}-${c.b}`} data-cut={`${c.a}-${c.b}`}
+                                className={'ed-cut' + (c.id ? ' has' : '') + ((activeCut && activeCut.a === c.a && activeCut.b === c.b) || (drop?.cut?.a === c.a && drop.cut.b === c.b) ? ' on' : '')}
+                                style={{ left: c.t * pps }} title={c.id ? `Transition: ${c.id}` : 'Add a transition'} aria-label={c.id ? `Transition ${c.id}` : 'Add a transition'}
+                                onPointerDown={e => e.stopPropagation()} onClick={() => onCut(c)} />)}
                             {selClip && tracks.map(tr => tr.k !== trackKey && keysOf(tr.k).map((k, i) => <span key={tr.k + i} className="ed-dot" title={`${tr.l} · ${k.t.toFixed(2)}s — click to edit this track`} style={{ left: (off + k.t) * pps }}
                                 onPointerDown={e => { e.stopPropagation(); e.preventDefault(); pickKey(selClip, tr.k, i); setTime(clamp(off + k.t, 0, lastT)); }} />))}
                             {selClip && keysOf(trackKey).map((k, i) => {
@@ -205,6 +291,8 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
                 })}
                 <div className="ed-tl-end" style={{ left: LABEL + width }} />
                 {snapAt != null && <div className="ed-snap" style={{ left: LABEL + snapAt * pps }} />}
+                {box && <div className="ed-marquee" style={box} />}
+                {drop && <div className="ed-snap" style={{ left: LABEL + drop.time * pps }} />}
                 <div className="ed-playhead" style={{ left: LABEL + time * pps }}><b onPointerDown={seek} /></div>
             </div>
         </div>

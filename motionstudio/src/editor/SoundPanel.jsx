@@ -1,0 +1,22 @@
+import { useState } from 'react';
+import { SFX } from '../audio/sounds';
+
+const SLIDERS = [['volume', 'Volume', 0, 2], ['fadeIn', 'Fade in (s)', 0, 5], ['fadeOut', 'Fade out (s)', 0, 5]];
+
+export default function SoundPanel({ clip, onFile, onSfx, onSet, onBeatCut, dragSfx }) {
+    const [step, setStep] = useState(2);
+    return (<>
+        <h4>Extra music and sounds</h4>
+        <label className="btn ghost sm" style={{ cursor: 'pointer' }}>Add audio file<input type="file" hidden accept="audio/*" onChange={e => { if (e.target.files[0]) onFile(e.target.files[0]); e.target.value = ''; }} /></label>
+        <p className="ed-hint">Each one goes on the timeline at the playhead. Drag a sound effect or an audio file onto the timeline to choose the spot.</p>
+        <div className="ed-fxgrid">{SFX.map(s => <button key={s.id} className="ed-fx" data-sfx={s.id} draggable onDragStart={dragSfx(s.id)} onClick={() => onSfx(s.id)}><i>♪</i><span>{s.name}</span></button>)}</div>
+        {clip && <>
+            <h4>Selected: {clip.name}</h4>
+            {SLIDERS.map(([k, name, min, max]) => <label key={k} className="ed-field">{name}<input type="range" min={min} max={max} step={0.05} value={clip[k] ?? (k === 'volume' ? 1 : 0)} onChange={e => onSet(k, +e.target.value)} /></label>)}
+        </>}
+        <h4>Beat sync</h4>
+        <p className="ed-hint">Moves every photo cut onto a beat. Detect or tap beats first.</p>
+        <label className="ed-field">New photo every<select className="in" value={step} onChange={e => setStep(+e.target.value)}>{[1, 2, 4, 8].map(n => <option key={n} value={n}>{n === 1 ? 'beat' : `${n} beats`}</option>)}</select></label>
+        <button className="btn sm" onClick={() => onBeatCut(step)}>Cut photos to beats</button>
+    </>);
+}

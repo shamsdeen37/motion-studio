@@ -9,19 +9,30 @@ import { useSlots } from '../hooks/useSlots';
 import { AdSlot } from '../components/Layout';
 import { useProject } from '../editor/useProject';
 import { KINDS, SCENE_TRACKS } from '../editor/schema';
+import { ALIGN, alignMany, deleteMany, duplicateMany, has, hideMany, rippleDelete, span, splitMany, trimTo } from '../editor/multi';
 import { addLayer, canSplit, duplicateLayer, getLayer, pasteLayer, removeLayer, splitLayer, validateTemplate } from '../editor/ops';
 import { loadUserPresets, makeUserPreset, saveUserPresets } from '../editor/presets';
 import { deleteKey, keyAt, keyAtTime, neighborKey, toggleKeyAt, tracksOf } from '../editor/keyframes';
 import { moveLayer } from '../editor/gestures';
 import AudioPanel from '../editor/AudioPanel';
-import { AudioPreview, clipLen, decodeFile, mixdown, peaks as makePeaks } from '../audio/audio';
+import { decodeFile, peaks as makePeaks } from '../audio/audio';
 import { deleteAudio, loadAudio, saveAudio } from '../audio/store';
 import Timeline, { fmtTime } from '../editor/Timeline';
 import Stage from '../editor/Stage';
 import Inspector from '../editor/Inspector';
 import { LayerList, PresetPanel, QuickBar } from '../editor/Library';
+import { ensureIds, isStacked, magnet } from '../editor/magnet';
+import { Mixer, SFX, makeSfx, mixTracks, tracksFor } from '../audio/sounds';
+import SoundPanel from '../editor/SoundPanel';
+import { cutToBeats } from '../editor/beatCut';
+import { uid } from '../editor/useProject';
+import FxPanel, { FX_MIME, EFFECTS } from '../editor/FxPanel';
+import { cutsOf, removeTransition, setTransition } from '../editor/cuts';
+import { applyGrade, pairsFor, placeEffect } from '../editor/transitions';
+import { GRADES } from '../editor/schema';
 import '../editor/editor.css';
 
+const TEXT_STYLES = [['Title', 'YOUR TITLE', 0.12], ['Subtitle', 'Your subtitle', 0.06], ['Caption', 'Your caption', 0.038]];
 const LAYOUT_KEY = 'motionstudio:layout';
 const DEFAULT_LAYOUT = { lw: 290, rw: 330, th: 290, left: true, right: true, zoom: 1, autoKey: true };
 const loadLayout = () => { try { return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') }; } catch { return DEFAULT_LAYOUT; } };
@@ -99,22 +110,76 @@ function EditorInner({ base, admin = null }) {
     const L = (patch) => setLayout(l => ({ ...l, ...patch }));
     useEffect(() => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch { /* ignore */ } }, [layout]);
 
+    // ---- magnetic main track: every edit (or finished drag) re-packs the photos as part of the same undo step
+    const gestureFrom = useRef(null), tplNow = useRef(tpl);
+    tplNow.current = tpl;
+    const commitM = useCallback((fn, mergeKey) => {
+        if (!layout.magnet) return commit(fn, mergeKey);
+        commit(d => { ensureIds(d); const before = JSON.parse(JSON.stringify(d)); fn(d); ensureIds(d); magnet(d, before); }, mergeKey);
+    }, [commit, layout.magnet]);
+    const beginM = () => { gestureFrom.current = JSON.parse(JSON.stringify(tplNow.current)); begin(); };
+    const endM = () => {
+        const from = gestureFrom.current;
+        if (layout.magnet && from) commit(d => { ensureIds(from); ensureIds(d); magnet(d, from); });
+        gestureFrom.current = null; end();
+    };
+    function toggleMagnet() {
+        if (layout.magnet) return L({ magnet: false });
+        if (isStacked(tpl)) return setMsg('This template layers photos on top of each other, so the main track stays off.');
+        L({ magnet: true });
+        commit(d => { ensureIds(d); magnet(d, JSON.parse(JSON.stringify(d))); });
+    }
+
+    // ---- adding photos and text from the library (drag onto the timeline, or click to add at the playhead)
+    function addPhoto(slot, at) {
+        let ni = -1;
+        commitM(d => {
+            ni = addLayer(d, 'image', 0);
+            const l = d.imageLayers[ni], len = 2;
+            l.slot = slot;
+            l.start = +(layout.magnet ? at - len / 2 : clamp(at, 0, Math.max(0, d.duration - len))).toFixed(3); // magnet: the middle decides the order
+            l.end = +(l.start + (layout.magnet ? len : Math.min(len, d.duration - l.start))).toFixed(3);
+        });
+        setSel({ kind: 'image', i: ni });
+    }
+    function addStyledText(n, at) {
+        const [, text, scale] = TEXT_STYLES[n];
+        let ni = -1;
+        commit(d => {
+            ni = addLayer(d, 'text', +clamp(at, 0, Math.max(0, d.duration - 0.5)).toFixed(3));
+            const l = d.textLayers[ni];
+            l.text = text; l.size = Math.round(d.height * scale); l.end = Math.min(d.duration, l.end);
+            if (n === 2) l.y = Math.round(d.height * 0.85);
+        });
+        setSel({ kind: 'text', i: ni });
+    }
+    const dragItem = (type, id) => (e) => { e.dataTransfer.setData(FX_MIME, JSON.stringify({ type, id })); e.dataTransfer.effectAllowed = 'copy'; };
+
     // ---- music
     const [audioBuf, setAudioBuf] = useState(null), [muted, setMuted] = useState(false);
-    const pv = useRef(new AudioPreview()), timeRef = useRef(0), mobileRef = useRef(mobile);
+    const pv = useRef(new Mixer()), timeRef = useRef(0), mobileRef = useRef(mobile);
     mobileRef.current = mobile;
     const peaksArr = useMemo(() => (audioBuf ? makePeaks(audioBuf) : null), [audioBuf]);
     const [selKey, setSelKey] = useState(null); // the selected keyframe: { kind, i, track, idx }
 
     const setUserPresets = (l) => { setUserPresetsState(l); saveUserPresets(l); };
+    const [picked, setPicked] = useState([]); // every selected clip; `sel` is the one the inspector edits
+    const [cutSel, setCutSel] = useState(null), [txDur, setTxDur] = useState(0.6);
     const setSel = useCallback((s) => {
-        setSelRaw(s); setSelKey(null);
-        if (s?.kind === 'audio') { setTab('audio'); setLayout(l => (l.left ? l : { ...l, left: true })); if (mobileRef.current) setSheet('left'); return; }
+        setCutSel(null);
+        setSelRaw(s); setSelKey(null); setPicked(s && s.kind !== 'scene' ? [s] : []);
+        if (s?.kind === 'audio' || s?.kind === 'sound') { setTab('audio'); setLayout(l => (l.left ? l : { ...l, left: true })); if (mobileRef.current) setSheet('left'); return; }
         const tracks = s && s.kind !== 'scene' ? KINDS[s.kind]?.tracks : SCENE_TRACKS;
         if (tracks?.length) setTrackKey(k => (tracks.some(t => t.k === k) ? k : tracks[0].k));
     }, []);
     // undo / delete can leave the selection pointing at nothing
     const selOk = useMemo(() => (!sel ? null : sel.kind === 'audio' ? (tpl.audio ? sel : null) : sel.kind === 'scene' ? sel : tpl[KINDS[sel.kind].list]?.[sel.i] ? sel : null), [sel, tpl]);
+    const items = useMemo(() => {
+        if (!selOk || selOk.kind === 'scene') return [];
+        const live_ = picked.filter(it => getLayer(tpl, it));
+        return has(live_, selOk) ? live_ : [selOk];
+    }, [picked, selOk, tpl]);
+    const selectItems = useCallback((list) => { setCutSel(null); setPicked(list); setSelRaw(list[list.length - 1] ?? null); setSelKey(null); }, []);
     const selKeyOk = selKey && selOk && selOk.kind === selKey.kind && selOk.i === selKey.i && keyAt(tpl, selKey) ? selKey : null;
 
     useEffect(() => { // reopen a saved project: fetch its music back from this device
@@ -131,6 +196,41 @@ function EditorInner({ base, admin = null }) {
     }
     function removeAudio() { commit(d => { delete d.audio; }); setAudioBuf(null); deleteAudio(base.id); setSelRaw(r => (r?.kind === 'audio' ? null : r)); }
 
+    // ---- extra music + sound effects
+    const [buffers, setBuffers] = useState({});
+    const keep = (src, buf) => buf && setBuffers(b => ({ ...b, [src]: buf }));
+    const srcKey = (tpl.audioClips ?? []).map(c => c.src).join();
+    useEffect(() => { // rebuild built-in effects and reload saved files
+        for (const src of new Set(srcKey.split(',').filter(Boolean))) {
+            if (buffers[src]) continue;
+            if (src.startsWith('sfx:')) keep(src, makeSfx(src.slice(4)));
+            else loadAudio(`${base.id}:${src}`).then(b => b && decodeFile(b)).then(buf => keep(src, buf)).catch(() => { });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [srcKey]);
+    function placeSound(src, name, length, at) {
+        let ni = -1;
+        commit(d => {
+            const list = (d.audioClips ??= []), start = +clamp(at, 0, Math.max(0, d.duration - 0.05)).toFixed(3);
+            list.push({ id: uid('sound'), src, name, start, end: +Math.min(d.duration, start + length).toFixed(3), offset: 0, fileDuration: +length.toFixed(3), volume: 1, fadeIn: 0, fadeOut: 0 });
+            ni = list.length - 1;
+        });
+        setSel({ kind: 'sound', i: ni });
+    }
+    async function importSound(file, at) {
+        try {
+            const buf = await decodeFile(file), src = uid('file');
+            keep(src, buf); saveAudio(`${base.id}:${src}`, file); placeSound(src, file.name, buf.duration, at);
+        } catch (e) { setMsg(e.message); }
+    }
+    const addSfx = (id, at) => { const s = SFX.find(x => x.id === id); placeSound(`sfx:${id}`, s.name, s.len, at); };
+    function beatCut(step) {
+        const error = cutToBeats(JSON.parse(JSON.stringify(tpl)), step);
+        if (error) return setMsg(error);
+        commit(d => { cutToBeats(d, step); });
+        setMsg('Photo cuts now land on the beats.');
+    }
+
     // custom canvas fonts must be loaded before drawing / exporting
     useEffect(() => { Promise.all((tpl.fonts ?? []).map(f => document.fonts.load(f))).then(() => setFontTick(n => n + 1)).catch(() => { }); }, [tpl.fonts]);
     useEffect(() => { // fonts picked in the inspector
@@ -143,63 +243,72 @@ function EditorInner({ base, admin = null }) {
     const thumbs = useMemo(() => slots.map(s => s?.url), [slots]);
 
     timeRef.current = time;
-    const audioKey = JSON.stringify(tpl.audio ?? null);
+    const audioKey = JSON.stringify([tpl.audio ?? null, tpl.audioClips ?? []]);
     useEffect(() => { // playback: the clock drives the playhead and keeps the music in sync
         if (!playing) { pv.current.stop(); return; }
-        const cfg = tpl.audio, inClip = (t) => cfg && audioBuf && t >= cfg.start && t < cfg.start + clipLen(cfg);
-        pv.current.play(audioBuf, cfg, timeRef.current, muted);
+        const sounds = tracksFor(tpl, audioBuf, buffers);
+        pv.current.play(sounds, timeRef.current, muted);
         let last = performance.now(), raf = 0;
         const tick = (n) => {
             const dt = (n - last) / 1000; last = n;
             let t = timeRef.current + dt, wrapped = false;
             if (t >= tpl.duration) { t = 0; wrapped = true; }
             timeRef.current = t; setTime(t);
-            if (wrapped || (inClip(t) && !muted && (!pv.current.active || Math.abs(pv.current.projectTime() - t) > 0.2))) pv.current.play(audioBuf, cfg, t, muted);
+            if (wrapped || (pv.current.active && Math.abs(pv.current.projectTime() - t) > 0.2)) pv.current.play(sounds, t, muted);
             raf = requestAnimationFrame(tick);
         };
         raf = requestAnimationFrame(tick);
         return () => { cancelAnimationFrame(raf); pv.current.stop(); };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [playing, tpl.duration, audioBuf, muted, audioKey]);
+    }, [playing, tpl.duration, audioBuf, buffers, muted, audioKey]);
     useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
 
     // ---- layer + keyframe actions (toolbar buttons AND keyboard shortcuts share these)
     const live = useRef({});
-    live.current = { tpl, sel: selOk, selKey: selKeyOk, time, trackKey, autoKey: layout.autoKey, removeAudio };
+    live.current = { tpl, items, sel: selOk, selKey: selKeyOk, time, trackKey, autoKey: layout.autoKey, removeAudio };
     const act = useMemo(() => {
         const cur = () => { const { tpl: p, sel: s } = live.current; return s && s.kind !== 'scene' && s.kind !== 'audio' ? { s, layer: p[KINDS[s.kind].list][s.i] } : null; };
         const stepFrame = () => 1 / live.current.tpl.fps;
         const a = {
             split() {
-                const c = cur(), t = +live.current.time.toFixed(3);
+                const c = cur(), t = +live.current.time.toFixed(3), many = live.current.items;
+                if (many.length > 1) { let out = []; commitM(d => { out = splitMany(d, many, t); }); selectItems(out); return; }
                 if (!c || c.s.kind === 'effect' || !canSplit(c.layer, t)) return;
-                let ni = -1; commit(d => { ni = splitLayer(d, c.s.kind, c.s.i, t); });
+                let ni = -1; commitM(d => { ni = splitLayer(d, c.s.kind, c.s.i, t); });
                 setSel({ kind: c.s.kind, i: ni });
             },
-            dup() { const c = cur(); if (!c) return; let ni = -1; commit(d => { ni = duplicateLayer(d, c.s.kind, c.s.i); }); setSel({ kind: c.s.kind, i: ni }); },
-            del() { if (live.current.sel?.kind === 'audio') { live.current.removeAudio(); return; } const c = cur(); if (!c) return; commit(d => removeLayer(d, c.s.kind, c.s.i)); setSelRaw(null); setSelKey(null); },
-            hide() { const c = cur(); if (!c) return; commit(d => { const l = d[KINDS[c.s.kind].list][c.s.i]; if (l.hidden) delete l.hidden; else l.hidden = true; }); },
-            copy() { const c = cur(); if (!c) return false; clipboard.current = { kind: c.s.kind, layer: JSON.parse(JSON.stringify(c.layer)) }; return true; },
+            dup() { const many = live.current.items; if (many.length > 1) { let out = []; commitM(d => { out = duplicateMany(d, many); }); selectItems(out); return; } const c = cur(); if (!c) return; let ni = -1; commitM(d => { ni = duplicateLayer(d, c.s.kind, c.s.i); }); setSel({ kind: c.s.kind, i: ni }); },
+            del() { const many = live.current.items; if (many.length > 1) { commitM(d => deleteMany(d, many)); setSel(null); return; } if (live.current.sel?.kind === 'audio') { live.current.removeAudio(); return; } const c = cur(); if (!c) return; commitM(d => removeLayer(d, c.s.kind, c.s.i)); setSelRaw(null); setSelKey(null); },
+            ripple() { const many = live.current.items; if (!many.length) return; commitM(d => rippleDelete(d, many)); setSel(null); },
+            trim(side) { const { items: many, time: t } = live.current; if (many.length) commitM(d => trimTo(d, many, +t.toFixed(3), side)); },
+            selectAll() { const p = live.current.tpl; selectItems([...Object.entries(KINDS).flatMap(([kind, k]) => (p[k.list] ?? []).map((_, i) => ({ kind, i }))), ...(p.audio ? [{ kind: 'audio' }] : [])]); },
+            hide() { const many = live.current.items; if (many.length > 1) { commitM(d => hideMany(d, many)); return; } const c = cur(); if (!c) return; commitM(d => { const l = d[KINDS[c.s.kind].list][c.s.i]; if (l.hidden) delete l.hidden; else l.hidden = true; }); },
+            copy() {
+                const { tpl: p, items: many } = live.current, list = many.filter(it => it.kind !== 'audio').map(it => ({ kind: it.kind, layer: JSON.parse(JSON.stringify(getLayer(p, it))) }));
+                if (!list.length) return false;
+                clipboard.current = list; return true;
+            },
             paste() {
                 const cb = clipboard.current; if (!cb) return false;
-                let ni = -1; commit(d => { ni = pasteLayer(d, cb.kind, cb.layer, +live.current.time.toFixed(3)); });
-                setSel({ kind: cb.kind, i: ni }); return true;
+                const first = Math.min(...cb.map(c => c.layer.start ?? 0)), t = +live.current.time.toFixed(3), out = [];
+                commitM(d => { out.length = 0; for (const c of cb) out.push({ kind: c.kind, i: pasteLayer(d, c.kind, c.layer, +(t + (c.layer.start ?? 0) - first).toFixed(3)) }); });
+                selectItems(out); return true;
             },
             // arrow keys: move the selected element by 1px (Shift = 10px). Honours auto-key like dragging does.
             nudge(dx, dy) {
                 const c = cur(), { tpl: p, time: t, autoKey } = live.current;
                 if (!c || !['text', 'image', 'sticker', 'line', 'shape'].includes(c.s.kind)) return false;
                 const snap = JSON.parse(JSON.stringify(c.layer)), lt = clamp(t - c.layer.start, 0, c.layer.end - c.layer.start);
-                commit(d => moveLayer(d[KINDS[c.s.kind].list][c.s.i], c.s.kind, snap, dx, dy, p.width, p.height, { lt, autoKey }), `nudge-${c.s.kind}-${c.s.i}`);
+                commitM(d => moveLayer(d[KINDS[c.s.kind].list][c.s.i], c.s.kind, snap, dx, dy, p.width, p.height, { lt, autoKey }), `nudge-${c.s.kind}-${c.s.i}`);
                 return true;
             },
             // ---- keyframes
-            keyDelAt(k) { commit(d => deleteKey(d, k)); setSelKey(null); },
+            keyDelAt(k) { commitM(d => deleteKey(d, k)); setSelKey(null); },
             keyDel() { const k = live.current.selKey; if (k) a.keyDelAt(k); },
             keyToggle() {
                 const { sel: s, time: t, trackKey: tk } = live.current;
                 if (!s || s.kind === 'audio' || s.kind === 'effect' || !tracksOf(s.kind).some(x => x.k === tk)) return;
-                commit(d => { toggleKeyAt(d, s.kind, s.i, tk, t); });
+                commitM(d => { toggleKeyAt(d, s.kind, s.i, tk, t); });
             },
             keyJump(dir) {
                 const { tpl: p, sel: s, time: t } = live.current;
@@ -211,7 +320,7 @@ function EditorInner({ base, admin = null }) {
             frame(dir, big) { setPlaying(false); setTime(t => clamp(t + dir * (big ? 1 : stepFrame()), 0, live.current.tpl.duration - stepFrame())); },
         };
         return a;
-    }, [commit, setSel]);
+    }, [commitM, setSel, selectItems]);
 
     // keyboard: Space play/pause · Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo/redo · S split · Del delete (a selected keyframe first) · Ctrl+D duplicate
     //           Ctrl+C / Ctrl+V copy/paste layer · arrows nudge the selected element (Shift = 10px), or step a frame when nothing is selected
@@ -225,6 +334,10 @@ function EditorInner({ base, admin = null }) {
             if (e.code === 'Space') { e.preventDefault(); setPlaying(v => !v); }
             else if (mod && key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
             else if (mod && key === 'y') { e.preventDefault(); redo(); }
+            else if (mod && key === 'a') { e.preventDefault(); act.selectAll(); }
+            else if (!mod && e.key === '[') { e.preventDefault(); act.trim('start'); }
+            else if (!mod && e.key === ']') { e.preventDefault(); act.trim('end'); }
+            else if (e.shiftKey && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); act.ripple(); }
             else if (mod && key === 'd') { e.preventDefault(); act.dup(); }
             else if (mod && key === 'c') { if (act.copy()) e.preventDefault(); }
             else if (mod && key === 'v') { if (act.paste()) e.preventDefault(); }
@@ -234,7 +347,7 @@ function EditorInner({ base, admin = null }) {
             else if (!mod && key === 'e') { e.preventDefault(); act.keyJump(1); }
             else if (!mod && key === 'b' && p.audio) commit(d => { d.beats = [...new Set([...(d.beats ?? []), +timeRef.current.toFixed(2)])].sort((x, y) => x - y); }); // tap beats while playing
             else if (e.key === 'Delete' || e.key === 'Backspace') { if (sk) { e.preventDefault(); act.keyDel(); } else if (s && s.kind !== 'scene') { e.preventDefault(); act.del(); } }
-            else if (e.key === 'Escape') { if (sk) setSelKey(null); else setSelRaw(null); }
+            else if (e.key === 'Escape') { if (sk) setSelKey(null); else setSel(null); }
             else if (key === ',') act.frame(-1, e.shiftKey);
             else if (key === '.') act.frame(1, e.shiftKey);
             else if (e.key.startsWith('Arrow')) {
@@ -283,7 +396,7 @@ function EditorInner({ base, admin = null }) {
     async function doExport() {
         setErr(null); setUrl(null); setPlaying(false); abort.current = new AbortController();
         try {
-            const mix = tpl.audio && audioBuf ? await mixdown(audioBuf, tpl.audio, tpl.duration) : null;
+            const sounds = tracksFor(tpl, audioBuf, buffers), mix = sounds.length ? await mixTracks(sounds, tpl.duration) : null;
             if (tpl.audio && !audioBuf) setMsg('Exporting without music: the audio file isn’t loaded. Re-add it in the Audio tab.');
             setUrl(URL.createObjectURL(await exportMp4(tpl, exportSources, setProg, abort.current.signal, mix, setMsg)));
         }
@@ -338,21 +451,51 @@ function EditorInner({ base, admin = null }) {
         if (name) { setUserPresets([...userPresets, makeUserPreset(name, kind, layer)]); setMsg(`Saved preset “${name}”.`); setTab('presets'); }
     };
 
+    function align(mode) {
+        const name = ALIGN.find(a => a[0] === mode)[1], primary = selOk, draft = JSON.parse(JSON.stringify(tpl));
+        if (!alignMany(draft, items, mode, primary)) return setMsg(mode === 'beat' ? 'Add beat markers first (Audio tab → Detect beats).' : `“${name}” needs at least two clips it can change.`);
+        if (items.some(it => it.kind !== 'audio' && (span(draft, it)?.e ?? 0) > tpl.duration + 0.01)) return setMsg(`“${name}” would push a clip past the end of the video. Shorten the clips first.`);
+        commit(d => { alignMany(d, items, mode, primary); });
+    }
+    // ---- transitions, effects, filters
+    const activeCut = cutSel ? cutsOf(tpl).find(c => c.a === cutSel.a && c.b === cutSel.b) ?? null : null;
+    function transition(id, pairs) {
+        const run = (d) => pairs.filter(([a, b]) => setTransition(d, a, b, id, txDur)).length;
+        if (!run(JSON.parse(JSON.stringify(tpl)))) return setMsg('No cut to use. Select a photo, or drag the transition onto a ◇ between two photos.');
+        commit(run);
+        const c = cutsOf(tpl).find(x => x.a === pairs[0][0] && x.b === pairs[0][1]);
+        if (c) { setTime(Math.max(0, c.t - txDur)); setPlaying(true); } // show it straight away
+    }
+    const pairsToUse = (all) => (all ? cutsOf(tpl).map(c => [c.a, c.b]) : activeCut ? [[activeCut.a, activeCut.b]] : pairsFor(tpl, items));
+    const removeTx = (c) => commit(d => { (c ? [c] : cutsOf(d)).forEach(x => removeTransition(d, x.a, x.b)); });
+    const addEffect = (id, at) => commit(d => { placeEffect(d, EFFECTS.find(x => x.id === id).fx, 'playhead', +at.toFixed(3), []); });
+    const grade = (n, list) => commit(d => { applyGrade(d, list, GRADES[n][1]); });
+    function onCut(c) { setSel(null); setCutSel(c); setPlaying(false); setTime(clamp(c.t, 0, tpl.duration - 1 / tpl.fps)); openTab('fx'); }
+    function onDropFx(p, to) {
+        if (p.type === 'photo') addPhoto(p.id, to.time);
+        else if (p.type === 'text') addStyledText(p.id, to.time);
+        else if (p.type === 'sfx') addSfx(p.id, to.time);
+        else if (p.type === 'fx') addEffect(p.id, to.time);
+        else if (p.type === 'grade') { if (to.clip == null) setMsg('Drop the filter onto a photo clip.'); else grade(p.id, [{ kind: 'image', i: to.clip }]); }
+        else if (to.cut) transition(p.id, [[to.cut.a, to.cut.b]]);
+        else setMsg('Drop the transition onto a ◇ between two photos.');
+    }
+    const visualSel = selOk?.kind === 'sound' ? null : selOk; // sounds have nothing to show in the preview or inspector
     const isLayer = !!selOk && selOk.kind !== 'scene' && selOk.kind !== 'audio';
     const selLayer = isLayer ? getLayer(tpl, selOk) : null;
     const keyHolder = selOk && selOk.kind !== 'audio' && selOk.kind !== 'effect' ? (selOk.kind === 'scene' ? tpl.scene : selLayer) : null;
     const trackDef = selOk && selOk.kind !== 'audio' ? tracksOf(selOk.kind).find(t => t.k === trackKey) : null;
     const tools = {
-        undo, redo, canUndo, canRedo, split: act.split, dup: act.dup, del: act.del, hide: act.hide, hasLayer: !!selLayer, hidden: !!selLayer?.hidden,
-        canSplit: !!selLayer && selOk.kind !== 'effect' && canSplit(selLayer, time),
+        undo, redo, canUndo, canRedo, split: act.split, dup: act.dup, del: act.del, hide: act.hide, hasLayer: !!selLayer || items.length > 1, hidden: !!selLayer?.hidden,
+        canSplit: items.some(it => it.kind !== 'audio' && it.kind !== 'effect' && canSplit(getLayer(tpl, it), time)),
         key: {
             enabled: !!trackDef && (selOk.kind === 'scene' || !!selLayer), trackLabel: trackDef?.l ?? '', toggle: act.keyToggle, jump: act.keyJump, del: act.keyDel, delAt: act.keyDelAt,
             here: !!trackDef && !!keyHolder && keyAtTime(keyHolder, selOk.kind, trackKey, time) >= 0, canDelete: !!selKeyOk,
         },
     };
-    const tabs = [['media', 'Media'], ['text', 'Text'], ['layers', 'Layers'], ['presets', 'Presets'], ['audio', 'Audio'], ['export', 'Export']];
+    const tabs = [['media', 'Media'], ['text', 'Text'], ['layers', 'Layers'], ['presets', 'Presets'], ['fx', 'Transitions'], ['audio', 'Audio'], ['export', 'Export']];
     const openTab = (id) => { setTab(id); if (mobile) setSheet('left'); else L({ left: true }); };
-    const dock = [['media', 'Media', ImageIcon], ['text', 'Text', TypeIcon], ['layers', 'Layers', Layers], ['presets', 'Effects', Sparkles], ['audio', 'Audio', Music], ['edit', 'Edit', SlidersHorizontal], ['export', 'Export', Download]];
+    const dock = [['media', 'Media', ImageIcon], ['text', 'Text', TypeIcon], ['layers', 'Layers', Layers], ['presets', 'Presets', Layers], ['fx', 'Effects', Sparkles], ['audio', 'Audio', Music], ['edit', 'Edit', SlidersHorizontal], ['export', 'Export', Download]];
 
     return (<>
     <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
@@ -365,10 +508,11 @@ function EditorInner({ base, admin = null }) {
 
         {tab === 'media' && <>
           <h4>Photos · {filled}/{base.requiredImages}</h4>
-          <div className="ed-slots">{slots.slice(0, base.requiredImages).map((s, i) => (<div key={i} className={'slot' + (over === i ? ' over' : '')} onClick={() => { target.current = i; pick.current?.click(); }} onDragOver={e => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver(-1)} onDrop={drop(i)}>
+          <div className="ed-slots">{slots.slice(0, base.requiredImages).map((s, i) => (<div key={i} className={'slot' + (over === i ? ' over' : '')} onClick={() => { target.current = i; pick.current?.click(); }} onDragOver={e => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver(-1)} onDrop={drop(i)} draggable={!!s} onDragStart={dragItem('photo', i)}>
+              {s && <button className="ed-add" title="Add to the timeline at the playhead" aria-label={`Add photo ${i + 1} to the timeline`} onClick={e => { e.stopPropagation(); addPhoto(i, time); }}><Plus size={13}/></button>}
               {s ? <><img src={s.url} alt={`Slot ${i + 1}`}/>{s.demo ? <em className="demotag">DEMO</em> : <i onClick={e => { e.stopPropagation(); remove(i); }}><X size={12}/></i>}</> : <Plus size={16}/>}
             </div>))}</div>
-          <p className="ed-hint">Demo photos show how the template looks. Click a slot to replace one with yours, or drop several photos on the grid to fill in order.</p>
+          <p className="ed-hint">Drag a photo onto the timeline, or press its + button. Demo photos show how the template looks. Click a slot to replace one with yours, or drop several photos on the grid to fill in order.</p>
           {cutCount > 0 && <>
             <h4>Cutouts (optional)</h4>
             <div className="ed-slots">{Array.from({ length: cutCount }, (_, k) => { const c = slots[cutBase + k]; return (
@@ -382,6 +526,8 @@ function EditorInner({ base, admin = null }) {
 
         {tab === 'text' && <>
           <button className="btn sm" style={{ width: '100%', justifyContent: 'center', marginBottom: 12 }} onClick={addText}><Plus size={14}/> Add text at playhead</button>
+          <p className="ed-hint">Drag a style onto the timeline, or click to add it at the playhead.</p>
+          <div className="ed-fxgrid">{TEXT_STYLES.map(([name], n) => <button key={name} className="ed-fx" draggable onDragStart={dragItem('text', n)} onClick={() => addStyledText(n, time)}><i>T</i><span>{name}</span></button>)}</div>
           <h4>Quick text edit</h4>
           {tpl.textLayers.map((t, i) => !shown[i] ? null : (<div className="ed-field" key={t.id ?? i} style={{ display: 'block' }}>
             <label style={{ display: 'block', marginBottom: 4 }}>Text {i + 1}{t.id ? ` · ${t.id}` : ''}</label>
@@ -393,10 +539,13 @@ function EditorInner({ base, admin = null }) {
           <p className="ed-hint">Tip: double-click any text on the preview to type straight onto it. Select a text layer for fonts, outline, 3D, shadow and animation.</p>
         </>}
 
-        {tab === 'layers' && <LayerList project={tpl} sel={selOk} setSel={setSel} time={time} commit={commit}/>}
-        {tab === 'presets' && <PresetPanel project={tpl} sel={selOk} setSel={setSel} time={time} commit={commit} userPresets={userPresets} setUserPresets={setUserPresets}/>}
+        {tab === 'layers' && <LayerList project={tpl} sel={selOk} setSel={setSel} time={time} commit={commitM}/>}
+        {tab === 'presets' && <PresetPanel project={tpl} sel={visualSel} setSel={setSel} time={time} commit={commit} userPresets={userPresets} setUserPresets={setUserPresets}/>}
+
+        {tab === 'fx' && <FxPanel cut={activeCut} dur={txDur} setDur={setTxDur} onTransition={(id, all) => transition(id, pairsToUse(all))} onAll={removeTx} onRemove={() => removeTx(activeCut)} onEffect={(id) => addEffect(id, time)} onGrade={(n) => grade(n, items)}/>}
 
         {tab === 'audio' && <AudioPanel project={tpl} buffer={audioBuf} commit={commit} time={time} onImport={importAudio} onRemove={removeAudio} setMsg={setMsg}/>}
+        {tab === 'audio' && <SoundPanel clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null} onFile={(f) => importSound(f, time)} onSfx={(id) => addSfx(id, time)} dragSfx={(id) => dragItem('sfx', id)} onSet={(k, v) => commit(d => { d.audioClips[selOk.i][k] = v; }, `snd-${k}-${selOk.i}`)} onBeatCut={beatCut}/>}
 
         {tab === 'export' && <>
           <h4>Export · {tpl.width}×{tpl.height} · {tpl.fps}fps</h4>
@@ -418,7 +567,7 @@ function EditorInner({ base, admin = null }) {
           <span className="grow"/>
           <button className="btn sm ghost" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={14}/></button>
           <button className="btn sm ghost" disabled={!canRedo} onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={14}/></button>
- {tpl.audio && <button className="btn sm ghost" onClick={() => setMuted(m => !m)} title={muted ? 'Unmute preview' : 'Mute preview (the export still includes the music)'}>{muted ? <VolumeX size={14}/> : <Volume2 size={14}/>}</button>}
+ {(tpl.audio || tpl.audioClips?.length > 0) && <button className="btn sm ghost" onClick={() => setMuted(m => !m)} title={muted ? 'Unmute preview' : 'Mute preview (the export still includes the music)'}>{muted ? <VolumeX size={14}/> : <Volume2 size={14}/>}</button>}
           <button className={'btn sm ghost' + (layout.autoKey ? ' lit' : '')} onClick={() => L({ autoKey: !layout.autoKey })} title={layout.autoKey ? 'Auto-key ON: moving, scaling or rotating something that already has keyframes sets a keyframe at the playhead. Click to turn off (the whole animation moves instead).' : 'Auto-key OFF: edits shift the whole animation. Click to set keyframes at the playhead instead.'}><Diamond size={14}/> <span className="ed-desk">Auto-key</span></button>
           <select className="in ed-zoomsel ed-desk" value={layout.zoom} onChange={e => L({ zoom: +e.target.value })} title="Preview size">
             {[[1, 'Fit'], [0.75, '75%'], [0.5, '50%'], [0.35, '35%']].map(([v, n]) => <option key={v} value={v}>{n}</option>)}
@@ -433,8 +582,8 @@ function EditorInner({ base, admin = null }) {
         </div>
         {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? (admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
-        <Stage tpl={tpl} sources={sources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick} sel={selOk} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
-        <QuickBar project={tpl} sel={selOk} commit={commit} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del}/>
+        <Stage tpl={tpl} sources={sources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick} sel={visualSel} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
+        <QuickBar project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del}/>
         <div className="ed-transport">
           <button className="btn sm ghost" onClick={() => { setTime(0); setPlaying(false); }} title="Back to start (Home)"><SkipBack size={14}/></button>
           <button className="btn sm" onClick={() => setPlaying(p => !p)} title="Play / pause (Space)">{playing ? <Pause size={14}/> : <Play size={14}/>}</button>
@@ -444,11 +593,11 @@ function EditorInner({ base, admin = null }) {
         </div>
       </main>
 
-      <Timeline project={tpl} time={time} setTime={setTime} sel={selOk} setSel={setSel} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={begin} end={end} pps={pps} setPps={setPps} thumbs={thumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
+      <Timeline buffers={buffers} onDropFiles={(files, at) => files.forEach(f => importSound(f, at))} magnetOn={!!layout.magnet} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={setTime} sel={selOk} setSel={setSel} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={thumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
 
       <aside className={'ed-right' + (layout.right ? '' : ' off') + (sheet === 'right' ? ' sheet' : '')}>
         <button className="ed-sheet-x" onClick={() => setSheet(null)}><X size={16}/> Close</button>
-        <Inspector project={tpl} sel={selOk} setSel={setSel} time={time} setTime={setTime} commit={commit} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} slotCount={base.requiredImages + (base.cutouts ?? 0)} onSavePreset={savePreset}/>
+        <Inspector project={tpl} sel={visualSel} setSel={setSel} time={time} setTime={setTime} commit={commitM} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} slotCount={base.requiredImages + (base.cutouts ?? 0)} onSavePreset={savePreset}/>
       </aside>
 
       {!mobile && layout.left && <Splitter axis="x" dir={1} value={layout.lw} min={200} max={480} onChange={v => L({ lw: v })} onReset={() => L({ lw: DEFAULT_LAYOUT.lw })} className="l" style={{ left: 'calc(var(--lw) - 3px)' }}/>}

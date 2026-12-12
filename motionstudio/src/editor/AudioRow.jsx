@@ -5,7 +5,7 @@ const ROW = 46, THR_PX = 8;
 const q = (v) => +(Math.round(v * 100) / 100).toFixed(2);
 const near = (v, list, thr) => list.reduce((b, p) => (Math.abs(p - v) < thr && (b == null || Math.abs(p - v) < Math.abs(b - v)) ? p : b), null);
 
-function Wave({ peaks, cfg, buffer, w }) {
+export function Wave({ peaks, cfg, buffer, w }) {
     const ref = useRef(null);
     useEffect(() => {
         const c = ref.current; if (!c) return;
@@ -25,13 +25,14 @@ function Wave({ peaks, cfg, buffer, w }) {
 }
 
 /** Music clip with waveform (drag to move, drag the edges to trim) and the beat-marker lane. One drag = one undo step. */
-export default function AudioRows({ project, buffer, peaks, pps, label, setTime, sel, setSel, commit, begin, end, edges, seek }) {
+export default function AudioRows({ project, buffer, peaks, pps, label, setTime, sel, setSel, commit, begin, end, edges, seek, picked = [], pressClip }) {
     const a = project.audio;
     if (!a) return null;
-    const width = project.duration * pps, len = clipLen(a), selected = sel?.kind === 'audio';
+    const width = project.duration * pps, len = clipLen(a), selected = sel?.kind === 'audio' || picked.some(p => p.kind === 'audio');
 
     function drag(e, mode) {
         if (e.button !== 0) return;
+        if (mode === 'move') { pressClip(e, { kind: 'audio' }); return; } // shares group dragging with the other clips
         e.stopPropagation(); e.preventDefault(); setSel({ kind: 'audio' });
         const x0 = e.clientX, s0 = a.start, ts0 = a.trimStart, te0 = a.trimEnd ?? a.fileDuration, cand = edges(), thr = THR_PX / pps;
         begin();
@@ -39,12 +40,8 @@ export default function AudioRows({ project, buffer, peaks, pps, label, setTime,
             const dt = (ev.clientX - x0) / pps;
             commit(d => {
                 const A = d.audio;
-                if (mode === 'move') {
-                    const sA = near(s0 + dt, cand, thr), sB = near(s0 + dt + len, cand, thr);
-                    const s = sA ?? (sB != null ? sB - len : s0 + dt);
-                    A.start = Math.max(0, q(s));
-                } else if (mode === 'l') { const k = Math.min(Math.max(-s0, -ts0, dt), te0 - ts0 - 0.1); A.trimStart = q(ts0 + k); A.start = q(s0 + k); } // the sound stays where it was
-                else A.trimEnd = q(Math.min(a.fileDuration, Math.max(ts0 + 0.1, te0 + dt)));
+                if (mode === 'l') { const k = Math.min(Math.max(-s0, -ts0, dt), te0 - ts0 - 0.1); A.trimStart = q(ts0 + k); A.start = q(s0 + k); } // the sound stays where it was
+                else { const snap = near(s0 + len + dt, cand, thr), d2 = snap == null ? dt : snap - s0 - len; A.trimEnd = q(Math.min(a.fileDuration, Math.max(ts0 + 0.1, te0 + d2))); }
             });
         };
         const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); end(); };
@@ -59,7 +56,7 @@ export default function AudioRows({ project, buffer, peaks, pps, label, setTime,
         <div className={'ed-row' + (selected ? ' sel' : '')} style={{ height: ROW }}>
             <div className="ed-label" style={{ width: label }} title={a.name} onClick={() => setSel({ kind: 'audio' })}><i style={{ background: '#10b981' }} />♪ {a.name}</div>
             <div className="ed-lane" style={{ width }} onPointerDown={seek}>
-                <div className={'ed-clip ed-audio' + (selected ? ' sel' : '')} style={{ left: a.start * pps, width: Math.max(10, len * pps), '--c': '#10b981', cursor: 'grab' }} onPointerDown={e => drag(e, 'move')}>
+                <div data-item="audio:0" className={'ed-clip ed-audio' + (selected ? ' sel' : '')} style={{ left: a.start * pps, width: Math.max(10, len * pps), '--c': '#10b981', cursor: 'grab' }} onPointerDown={e => drag(e, 'move')}>
                     <Wave peaks={peaks} cfg={a} buffer={buffer} w={Math.max(10, len * pps)} />
                     <b className="ed-h l" onPointerDown={e => drag(e, 'l')} /><b className="ed-h r" onPointerDown={e => drag(e, 'r')} />
                 </div>

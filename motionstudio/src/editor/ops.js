@@ -22,6 +22,7 @@ export const removeLayer = (d, kind, i) => { listOf(d, kind).splice(i, 1); };
 export function duplicateLayer(d, kind, i) {
     const c = JSON.parse(JSON.stringify(listOf(d, kind)[i]));
     c.id = uid(kind); delete c.key; // a duplicate must not stay linked to the original's text
+    delete c.txIn; delete c.txOut; delete c.txInBak; delete c.txOutBak;
     if (kind === 'effect') c.start = (c.start ?? 0) + 0.2; else { c.start += 0.2; c.end += 0.2; }
     listOf(d, kind).push(c);
     return listOf(d, kind).length - 1;
@@ -73,6 +74,8 @@ export function splitLayer(d, kind, i, t) {
         b[k] = [{ t: 0, v }, ...keys.filter(x => x.t > off + 1e-6).map(x => ({ ...x, t: +(x.t - off).toFixed(3) }))];
     }
     a.end = +t.toFixed(3); b.start = +t.toFixed(3);
+    if (kind === 'sound') { b.offset = r4((a.offset ?? 0) + off); a.fadeOut = 0; b.fadeIn = 0; } // carry on where the left half stopped
+    delete a.txOut; delete a.txOutBak; delete b.txIn; delete b.txInBak; // the new cut has no transition
     list.splice(i + 1, 0, b);
     return i + 1;
 }
@@ -92,7 +95,7 @@ const TRACK_LABEL = { image: 'Photos', text: 'Text', line: 'Lines', sticker: 'St
 const clipsOf = (p, kind) => (p[KINDS[kind].list] ?? []).map((l, i) => {
     if (kind === 'effect') { const s = l.start ?? 0; return { kind, i, start: s, end: s + l.duration, label: l.type, beat: l.trigger === 'beat', hidden: !!l.hidden }; }
     const label = kind === 'text' ? `“${l.text}”` : kind === 'image' ? `Photo ${(l.slot ?? 0) + 1}` : (l.id ?? KINDS[kind].label);
-    return { kind, i, start: l.start, end: l.end, label, slot: kind === 'image' ? l.slot : undefined, hidden: !!l.hidden };
+    return { kind, i, start: l.start, end: l.end, slack: l.txInBak?.dur, label, slot: kind === 'image' ? l.slot : undefined, hidden: !!l.hidden };
 });
 
 /**
@@ -104,7 +107,7 @@ export function packLanes(clips, frozen) {
     const order = clips.map((_, k) => k).filter(k => !clips[k].beat).sort((a, b) => clips[a].start - clips[b].start || a - b);
     for (const k of order) {
         const c = clips[k]; let lane = frozen?.get(`${c.kind}:${c.i}`);
-        if (lane == null) { lane = ends.findIndex(e => e != null && e <= c.start + 1e-6); if (lane < 0) lane = ends.length; }
+        if (lane == null) { lane = ends.findIndex(e => e != null && e <= c.start + (c.slack ?? 0) + 1e-3); if (lane < 0) lane = ends.length; }
         ends[lane] = Math.max(ends[lane] ?? 0, c.end); c.lane = lane;
     }
     let next = ends.length;

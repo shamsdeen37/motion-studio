@@ -133,3 +133,21 @@
 .ed-quick .cat{padding:5px 11px;font-size:12px;white-space:nowrap;flex:none}.ed-quick .ed-hint{white-space:nowrap;margin:0}
 .ed-sep{width:1px;height:20px;background:var(--line);margin:0 4px;flex:0 0 1px}
 @media(max-width:900px){.ed-quick .ed-hint{display:none}.ed-quick{min-height:30px}.ed-dock button span{font-size:9px}.ed-krow{grid-template-columns:22px 52px 1fr 70px 22px}}
+
+/* ======================================================= multi-select */
+.ed-selbar{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid var(--line);overflow-x:auto;flex:none;font-size:12px}
+.ed-selbar b,.ed-selbar .ed-ib{flex:none;white-space:nowrap}.ed-selbar .ed-ib{padding:4px 9px}
+.ed-marquee{position:absolute;border:1px solid var(--p);background:#8b5cf633;z-index:8;pointer-events:none}
+
+/* ======================================================= transitions + effects */
+.ed-fxgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.ed-fx{display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--card);border:1px solid var(--line);color:#fff;border-radius:8px;padding:9px 4px;cursor:grab;font-size:11px}.ed-fx i{font-style:normal;font-size:20px}.ed-fx:hover,.ed-fx.on{border-color:var(--p)}.ed-fx.on{background:#8b5cf633}
+.ed-cut{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;padding:0;background:var(--bg2);border:2px solid #fff;border-radius:3px;transform:rotate(45deg);z-index:6;cursor:pointer}
+.ed-cut.has{background:var(--p)}.ed-cut.on,.ed-cut:focus-visible{box-shadow:0 0 0 3px #facc15}
+
+/* ======================================================= library drag */
+.ed-slots .slot{position:relative}.ed-add{position:absolute;left:4px;bottom:4px;z-index:2;width:22px;height:22px;display:grid;place-items:center;padding:0;background:var(--p);border:0;border-radius:6px;color:#fff;cursor:pointer}
+
+/* ======================================================= sounds */
+.ed-clip.ed-sound canvas{position:absolute;left:0;top:-1px;opacity:.5}
+.ed-fade{position:absolute;top:0;bottom:0;background:#000a;pointer-events:none}.ed-fade.in{left:0;clip-path:polygon(0 0,100% 0,0 100%)}.ed-fade.out{right:0;clip-path:polygon(0 0,100% 0,100% 100%)}

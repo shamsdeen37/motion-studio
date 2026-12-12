@@ -26,6 +26,7 @@ export const KINDS = {
         tracks: [T('mx', 'Offset X', 0, -2500, 2500, 1), T('my', 'Offset Y', 0, -2500, 2500, 1), T('scale', 'Scale', 1, 0, 8, 0.01), T('sx', 'Stretch X (wipe)', 1, 0, 8, 0.01), T('sy', 'Stretch Y (wipe)', 1, 0, 8, 0.01),
             T('rot', 'Rotation °', 0, -360, 360, 0.5), T('opacity', 'Opacity', 1, 0, 1, 0.01)],
     },
+    sound: { list: 'audioClips', label: 'Sound', color: '#38bdf8', tracks: [] },
     effect: { list: 'effects', label: 'Effect', color: '#ef4444', tracks: [] },
 };
 

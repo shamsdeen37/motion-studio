@@ -126,4 +126,4 @@ app.put('/api/admin/taxonomy', auth, h(async (req, res) => {
 }));
 
 app.use((e, _req, res, _next) => { console.error(e); res.status(e.type === 'entity.too.large' ? 413 : 500).json({ error: e.type === 'entity.too.large' ? 'Upload too large.' : 'Server error.' }); });
-app.listen(PORT, () => console.log(`MotionStudio API on :${PORT}`));
+S.ensureSchema().then(() => console.log('schema ok')).catch((e) => console.error('ensureSchema failed:', e.message)).finally(() => app.listen(PORT, () => console.log(`MotionStudio API on :${PORT}`)));

@@ -4,6 +4,11 @@ import pg from 'pg';
 export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 20_000 });
 pool.on('error', (e) => console.error('pg pool error:', e.message));
 
+/** Adds the review/approve column if the database predates it. Existing templates stay live ('approved'). Runs once at startup, so `npm run migrate` is not required for this. */
+export async function ensureSchema() {
+    await pool.query("alter table templates add column if not exists status text not null default 'approved'");
+}
+
 // ---------------------------------------------------------------- validation (mirrors the editor's schema + engine)
 export const ID_RE = /^[a-z0-9_-]{1,80}$/;
 const EASES = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'punch', 'hold', 'back', 'bounce', 'elastic'];

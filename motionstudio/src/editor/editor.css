@@ -188,3 +188,15 @@
   .ed-left.sheet,.ed-right.sheet{max-height:46dvh}
   .ed-quick:empty{display:none}
 }
+
+/* ======================================================= video on the left or right (desktop); the timeline gets the full width */
+@media(min-width:901px){
+  .ed.v-left{grid-template-columns:minmax(0,1fr) var(--lw,300px) var(--rw,280px)}
+  .ed.v-right{grid-template-columns:var(--lw,300px) var(--rw,280px) minmax(0,1fr)}
+  .ed.v-left .ed-stage{grid-column:1}.ed.v-left .ed-left{grid-column:2;border-left:1px solid var(--line)}.ed.v-left .ed-right{grid-column:3}
+  .ed.v-right .ed-left{grid-column:1}.ed.v-right .ed-right{grid-column:2;border-right:1px solid var(--line)}.ed.v-right .ed-stage{grid-column:3}
+  .ed.v-left .ed-left,.ed.v-left .ed-right,.ed.v-right .ed-left,.ed.v-right .ed-right{grid-row:1}
+  .ed.v-left .ed-tl,.ed.v-right .ed-tl{grid-column:1 / -1;grid-row:2}
+  .ed .ed-split.x{bottom:var(--th)}.ed .ed-split.y{left:0;right:0}
+  .ed.big{grid-template-columns:minmax(0,1fr)}.ed.big .ed-stage,.ed.big .ed-tl{grid-column:1!important}
+}

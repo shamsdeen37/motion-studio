@@ -82,3 +82,10 @@ it('closes a panel, brings it back, and switches to the big preview', () => {
     fireEvent.click(c.querySelector('[title="Bigger video"]'));
     expect(c.querySelector('.ed.big')).not.toBeNull();
 });
+
+it('puts the video on the left by default and can move it right', () => {
+    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    expect(c.querySelector('.ed.v-left')).not.toBeNull();
+    fireEvent.click(c.querySelector('[title="Move the video to the right"]'));
+    expect(c.querySelector('.ed.v-right')).not.toBeNull();
+});

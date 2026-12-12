@@ -40,7 +40,7 @@ app.get('/api/templates/manifest', h(async (req, res) => {
     const m = await S.getManifest();
     res.set('Cache-Control', 'no-cache');
     if (String(req.query.v) === String(m.version)) return res.json({ version: m.version, notModified: true });
-    res.json({ version: m.version, taxonomy: m.taxonomy, items: m.items });
+    res.json({ version: m.version, taxonomy: m.taxonomy, items: m.items.filter(t => t.status === 'approved') }); // templates in review are never listed publicly
 }));
 
 // Full template body. The client asks for ?v=<updatedAt>, so a given URL never changes -> cache it hard (browser + CDN).
@@ -85,7 +85,24 @@ app.post('/api/admin/templates', auth, h(async (req, res) => {
     res.json({ results });
 }));
 
-// Edit. Body: { meta?: {category, festival, lang, tags, hook, thumb, featured}, body?: <template JSON> }
+// Approve = publish to visitors; unpublish = send back to review. Body: { ids: [...], status: 'approved' | 'review' }.
+// Approving re-runs the full validation on what is stored, so a template that no longer passes can't go live.
+app.post('/api/admin/status', auth, h(async (req, res) => {
+    const { ids, status } = req.body ?? {};
+    if (!Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every(i => typeof i === 'string')) return res.status(400).json({ error: 'Send { "ids": [ … ], "status": "approved" | "review" }.' });
+    if (status !== 'approved' && status !== 'review') return res.status(400).json({ error: 'status must be "approved" or "review".' });
+    const results = [], ok = [];
+    for (const id of ids) {
+        const ex = await S.getOne(id);
+        if (!ex) { results.push({ id, ok: false, errors: ['Not found.'] }); continue; }
+        if (status === 'approved') { const r = S.build({}, ex); if (r.errors) { results.push({ id, ok: false, errors: r.errors }); continue; } }
+        ok.push(id); results.push({ id, ok: true });
+    }
+    if (ok.length) await S.setStatus(ok, status);
+    res.json({ results });
+}));
+
+// Edit (works on templates in review AND live ones; the status is unchanged, so a live edit is live immediately). Body: { meta?: {category, festival, lang, tags, hook, thumb, featured}, body?: <template JSON> }
 app.put('/api/admin/templates/:id', auth, h(async (req, res) => {
     const ex = await S.getOne(req.params.id);
     if (!ex) return res.status(404).json({ error: 'Not found.' });

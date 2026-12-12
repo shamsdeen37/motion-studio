@@ -107,7 +107,7 @@ export function build({ body, meta }, existing) {
 
 // ---------------------------------------------------------------- reads (manifest cached in memory)
 const LIST_SQL = `select id, name, category, festival, lang, tags, hook, thumb, duration, width, height,
-    required_images as "requiredImages", featured, to_char(added, 'YYYY-MM-DD') as added,
+    required_images as "requiredImages", featured, status, to_char(added, 'YYYY-MM-DD') as added,
     floor(extract(epoch from updated_at) * 1000)::float8 as v
   from templates order by added desc, id`;
 
@@ -138,10 +138,11 @@ export async function getManifest(fresh = false) {
 }
 
 const bodies = new Map(); // tiny LRU of template bodies
+/** Public read: only APPROVED templates. Anything still in review is invisible here (admins use getOne). */
 export async function getBody(id) {
     if (!ID_RE.test(id)) return null;
     if (bodies.has(id)) { const v = bodies.get(id); bodies.delete(id); bodies.set(id, v); return v; }
-    const { rows } = await pool.query('select body from templates where id = $1', [id]);
+    const { rows } = await pool.query("select body from templates where id = $1 and status = 'approved'", [id]);
     if (!rows[0]) return null;
     bodies.set(id, rows[0].body);
     if (bodies.size > 100) bodies.delete(bodies.keys().next().value);
@@ -152,16 +153,17 @@ export async function getOne(id) {
     if (!ID_RE.test(id)) return null;
     const { rows } = await pool.query('select * from templates where id = $1', [id]);
     const r = rows[0];
-    return r && { id: r.id, body: r.body, meta: { category: r.category, festival: r.festival, lang: r.lang, tags: r.tags, hook: r.hook, thumb: r.thumb, featured: r.featured } };
+    return r && { id: r.id, status: r.status, body: r.body, meta: { category: r.category, festival: r.festival, lang: r.lang, tags: r.tags, hook: r.hook, thumb: r.thumb, featured: r.featured } };
 }
 
 // ---------------------------------------------------------------- writes (each bumps the version the browsers check)
-const UPSERT = `insert into templates (id, name, category, festival, lang, tags, hook, thumb, duration, width, height, required_images, featured, added, body)
-  values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, coalesce($14::date, current_date), $15::jsonb)
+const UPSERT = `insert into templates (id, name, category, festival, lang, tags, hook, thumb, duration, width, height, required_images, featured, added, body, status)
+  values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, coalesce($14::date, current_date), $15::jsonb, $16::text)
   on conflict (id) do update set name=excluded.name, category=excluded.category, festival=excluded.festival, lang=excluded.lang, tags=excluded.tags,
     hook=excluded.hook, thumb=excluded.thumb, duration=excluded.duration, width=excluded.width, height=excluded.height,
     required_images=excluded.required_images, featured=excluded.featured, added=case when $14::date is null then templates.added else $14::date end,
-    body=excluded.body, updated_at=now()`;
+    body=excluded.body, updated_at=now(),
+    status = case when $16::text = 'approved' then 'approved' else templates.status end`; // new rows get $16; an existing live template stays live when re-uploaded
 
 const touch = () => { cache = null; bodies.clear(); };
 async function tx(fn) {
@@ -171,12 +173,14 @@ async function tx(fn) {
     finally { c.release(); }
 }
 
-/** items: results of build(). Returns the ids that already existed (i.e. were replaced). */
-export const saveTemplates = (items) => tx(async (c) => {
+/** items: results of build(). status: 'review' (default: hidden until approved) or 'approved'. Returns the ids that already existed (i.e. were replaced). */
+export const saveTemplates = (items, status = 'review') => tx(async (c) => {
     const { rows } = await c.query('select id from templates where id = any($1)', [items.map(i => i.id)]);
     for (const { row: r, body } of items)
-        await c.query(UPSERT, [r.id, r.name, r.category, r.festival, r.lang, r.tags, r.hook, r.thumb, r.duration, r.width, r.height, r.required_images, r.featured, r.added, JSON.stringify(body)]);
+        await c.query(UPSERT, [r.id, r.name, r.category, r.festival, r.lang, r.tags, r.hook, r.thumb, r.duration, r.width, r.height, r.required_images, r.featured, r.added, JSON.stringify(body), status]);
     return new Set(rows.map(r => r.id));
 });
+/** Approve (publish to visitors) or send back to review (hide from visitors). Returns the ids that changed. */
+export const setStatus = (ids, status) => tx(async (c) => (await c.query('update templates set status = $2, updated_at = now() where id = any($1) and status <> $2 returning id', [ids, status])).rows.map(r => r.id));
 export const deleteTemplate = (id) => tx(async (c) => (await c.query('delete from templates where id = $1', [id])).rowCount);
 export const saveTaxonomy = (data) => tx((c) => c.query('insert into taxonomy (id, data) values (1, $1::jsonb) on conflict (id) do update set data = excluded.data', [JSON.stringify(data)]));

@@ -28,7 +28,7 @@ for (const { file, body, meta } of items) {
     if (r.errors) console.log(`SKIP ${file}: ${r.errors.join(' | ')}`);
     else { good.push(r); if (r.warnings.length) console.log(`warn ${r.id}: ${r.warnings.join(' | ')}`); }
 }
-if (good.length) await S.saveTemplates(good);
+if (good.length) await S.saveTemplates(good, 'approved'); // seeded templates go straight to live
 if (taxonomy) await S.saveTaxonomy(taxonomy);
 console.log(`imported ${good.length}/${items.length} templates${taxonomy ? ' + taxonomy' : ''}`);
 await S.pool.end();

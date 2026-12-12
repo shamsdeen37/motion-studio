@@ -15,8 +15,16 @@ create table if not exists templates (
   featured        boolean not null default false,
   added           date not null default current_date,
   body            jsonb not null,            -- the full template JSON (layers, keyframes…)
-  updated_at      timestamptz not null default now()
+  updated_at      timestamptz not null default now(),
+  status          text not null default 'approved' check (status in ('review','approved'))  -- 'review' = uploaded, hidden from visitors until an admin approves it
 );
+-- existing databases: adds the column; templates that are already live stay live ('approved')
+alter table templates add column if not exists status text not null default 'approved';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'templates_status_check') then
+    alter table templates add constraint templates_status_check check (status in ('review','approved'));
+  end if;
+end $$;
 
 -- one row each: filter chips (languages / categories / festivals) and a version counter the browser cache checks
 create table if not exists taxonomy (

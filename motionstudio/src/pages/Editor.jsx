@@ -68,18 +68,18 @@ function PublicEditor({ id }) {
 /** Admin: loads the freshest copy straight from the admin API (never from a cache) and enables "Save to database". */
 function AdminEditor({ id, draftKey }) {
     const isDraft = id.startsWith('draft-');
-    const [s, set] = useState({ status: 'loading', tpl: null, error: '' });
+    const [s, set] = useState({ status: 'loading', tpl: null, error: '', state: 'approved' });
     useEffect(() => {
-        let on = true;
-        set({ status: 'loading', tpl: null, error: '' });
-        (isDraft ? getTemplateBody(id) : call(`/admin/templates/${id}`).then(r => r.body))
-            .then(tpl => { const bad = validateTemplate(tpl); if (on) set(bad ? { status: 'error', tpl: null, error: bad } : { status: 'ready', tpl, error: '' }); })
+        let on = true, state = 'approved';
+        set({ status: 'loading', tpl: null, error: '', state });
+        (isDraft ? getTemplateBody(id) : call(`/admin/templates/${id}`).then(r => { state = r.status ?? 'approved'; return r.body; }))
+            .then(tpl => { const bad = validateTemplate(tpl); if (on) set(bad ? { status: 'error', tpl: null, error: bad, state } : { status: 'ready', tpl, error: '', state }); })
             .catch(e => on && set({ status: e.status === 404 ? 'missing' : e.status === 401 ? 'auth' : 'error', tpl: null, error: e.message }));
         return () => { on = false; };
     }, [id, isDraft]);
     if (s.status === 'loading') return <div className="prose"><p>Loading template…</p></div>;
     if (!s.tpl) return <div className="prose"><h1>{s.status === 'auth' ? 'Admin session expired' : s.status === 'missing' ? 'Template not found' : 'Could not load template'}</h1><p>{s.status === 'auth' ? 'Log in again on the admin page, then reopen this template.' : s.error}</p><Link to="/admin" className="btn">Back to admin</Link></div>;
-    return <EditorInner key={s.tpl.id} base={s.tpl} admin={{ mode: !isDraft ? 'live' : draftKey ? 'draft' : 'preview', id, draftKey }}/>;
+    return <EditorInner key={s.tpl.id} base={s.tpl} admin={{ mode: !isDraft ? 'live' : draftKey ? 'draft' : 'preview', id, draftKey, state: s.state }}/>;
 }
 
 function EditorInner({ base, admin = null }) {
@@ -306,7 +306,8 @@ function EditorInner({ base, admin = null }) {
             if (admin.mode === 'live') {
                 const r = await call(`/admin/templates/${admin.id}`, { method: 'PUT', body: { body: tpl } });
                 resetCatalog(); // this browser forgets its cached copy; visitors pick it up within a few minutes
-                setMsg((r.warnings?.length ? `Saved to the database. Warnings: ${r.warnings.join(' ')}` : 'Saved to the database. Visitors see it within a few minutes.') + musicNote);
+                const where = admin.state === 'review' ? 'Saved. It is still in review — approve it on the Admin page to publish.' : 'Saved — the live JSON is updated. Visitors see it within a few minutes.';
+                setMsg((r.warnings?.length ? `${where} Warnings: ${r.warnings.join(' ')}` : where) + musicNote);
             } else {
                 const list = JSON.parse(sessionStorage.getItem(DKEY) ?? '[]'), d = list.find(x => x.key === admin.draftKey);
                 if (!d) throw new Error('This template is no longer in the admin review list.');
@@ -425,11 +426,12 @@ function EditorInner({ base, admin = null }) {
           <button className="btn sm ghost ed-desk" onClick={saveProject} title="Save project as JSON"><Save size={14}/></button>
           <button className="btn sm ghost ed-desk" onClick={() => openRef.current?.click()} title="Open project JSON"><FolderOpen size={14}/></button>
           {edited && <button className="btn sm ghost ed-desk" onClick={() => { if (window.confirm('Discard all your edits and restore the original template?')) { reset(); setSelRaw(null); } }}>Reset</button>}
-          {admin && admin.mode !== 'preview' && <button className={'btn sm' + (dirty ? '' : ' ghost')} disabled={saving || !dirty} onClick={adminSave} title={admin.mode === 'live' ? 'Write these changes to the database' : 'Write these changes back to the admin review list'}><Upload size={14}/> {saving ? 'Saving…' : dirty ? (admin.mode === 'live' ? 'Save to database' : 'Save to draft') : 'Saved ✓'}</button>}
+          {admin && admin.mode !== 'preview' && <button className={'btn sm' + (dirty ? '' : ' ghost')} disabled={saving || !dirty} onClick={adminSave} title={admin.mode === 'live' ? (admin.state === 'review' ? 'Save your alignment/layout changes (stays in review)' : 'Update the live template JSON') : 'Write these changes back to the admin review list'}><Upload size={14}/> {saving ? 'Saving…' : dirty ? (admin.mode === 'live' ? (admin.state === 'review' ? 'Save changes' : 'Save & update live') : 'Save to draft') : 'Saved ✓'}</button>}
+          {admin?.mode === 'live' && admin.state === 'review' && <button className="btn sm" disabled={saving || dirty} title={dirty ? 'Save your changes first' : 'Publish this template to visitors'} onClick={async () => { try { const { results } = await call('/admin/status', { method: 'POST', body: { ids: [admin.id], status: 'approved' } }); if (!results[0]?.ok) throw new Error(results[0].errors.join(' ')); resetCatalog(); setMsg('Approved — this template is now available to visitors. Reopen it from Admin to keep editing the live copy.'); } catch (e) { setMsg(`Could not approve: ${e.message}`); } }}>Approve &amp; publish</button>}
           <button className="btn sm" onClick={() => openTab('export')}><Download size={14}/> Export</button>
           <button className={'btn sm ghost ed-desk' + (layout.right ? ' lit' : '')} onClick={() => L({ right: !layout.right })} title="Show / hide the inspector"><PanelRight size={14}/></button>
         </div>
-        {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? `editing the LIVE template “${admin.id}”` : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
+        {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? (admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
         <Stage tpl={tpl} sources={sources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick} sel={selOk} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
         <QuickBar project={tpl} sel={selOk} commit={commit} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del}/>

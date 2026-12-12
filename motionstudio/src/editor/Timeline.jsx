@@ -71,7 +71,7 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
     function dropFx(e) {
         const raw = e.dataTransfer.getData(FX_MIME);
         setDrop(null);
-        const files = [...(e.dataTransfer.files ?? [])].filter(f => f.type.startsWith('audio/'));
+        const files = [...(e.dataTransfer.files ?? [])].filter(f => /^(audio|video)\//.test(f.type));
         if (files.length) { e.preventDefault(); onDropFiles(files, target(e).time); return; }
         if (!raw) return;
         e.preventDefault(); onDropFx(JSON.parse(raw), target(e));
@@ -164,16 +164,17 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
             let ns = s0, ne = e0, sn = null;
             if (mode === 'l') {
                 ns = s0 + dt; const a = free ? null : near(ns, pts, th); if (a != null) { ns = a; sn = a; }
-                ns = clamp(ns, 0, e0 - MIN_CLIP);
+                ns = clamp(ns, L.vid ? Math.max(0, s0 - (L.offset ?? 0)) : 0, e0 - MIN_CLIP);
             } else {
                 ne = e0 + dt; const b = free ? null : near(ne, pts, th); if (b != null) { ne = b; sn = b; }
                 ne = Math.max(s0 + MIN_CLIP, ne);
+                if (L.vid) ne = Math.min(ne, s0 + L.vidDur - (L.offset ?? 0));
             }
             ns = q(ns); ne = q(ne);
             setSnapAt(sn);
             commit(d => {
                 const l = d[KINDS[clip.kind].list][clip.i];
-                if (isFx) { l.start = ns; l.duration = +(ne - ns).toFixed(3); } else { l.start = ns; l.end = ne; }
+                if (isFx) { l.start = ns; l.duration = +(ne - ns).toFixed(3); } else { if (l.vid && mode === 'l') l.offset = +((L.offset ?? 0) + ns - s0).toFixed(3); l.start = ns; l.end = ne; }
             });
         };
         const up = () => {

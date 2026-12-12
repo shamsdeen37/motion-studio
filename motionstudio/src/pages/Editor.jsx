@@ -26,6 +26,8 @@ import { Mixer, SFX, makeSfx, mixTracks, tracksFor } from '../audio/sounds';
 import SoundPanel from '../editor/SoundPanel';
 import { cutToBeats } from '../editor/beatCut';
 import { uid } from '../editor/useProject';
+import { useVideos } from '../video/useVideos';
+import { addVideoLayer } from '../video/videoClips';
 import FxPanel, { FX_MIME, EFFECTS } from '../editor/FxPanel';
 import { cutsOf, removeTransition, setTransition } from '../editor/cuts';
 import { applyGrade, pairsFor, placeEffect } from '../editor/transitions';
@@ -196,13 +198,28 @@ function EditorInner({ base, admin = null }) {
     }
     function removeAudio() { commit(d => { delete d.audio; }); setAudioBuf(null); deleteAudio(base.id); setSelRaw(r => (r?.kind === 'audio' ? null : r)); }
 
+    // ---- video clips (files stay on this device)
+    const videos = useVideos(base.id, tpl, Math.min(time, tpl.duration - 1 / tpl.fps), playing);
+    async function addVideo(file, at) {
+        if (admin) return setMsg('Videos stay on your device, so they can’t be saved into a template. Use photos in admin mode.');
+        try {
+            setMsg(`Loading “${file.name}”…`);
+            const info = await videos.add(file, uid('video'));
+            let ni = -1;
+            commitM(d => { ni = addVideoLayer(d, info, at, uid('vclip')); });
+            setSel({ kind: 'image', i: ni }); setMsg(null);
+        } catch (e) { setMsg(e.message); }
+    }
+    const videoClip = selOk?.kind === 'image' && tpl.imageLayers[selOk.i]?.vid ? tpl.imageLayers[selOk.i] : null;
+
+
     // ---- extra music + sound effects
-    const [buffers, setBuffers] = useState({});
+    const [buffers_, setBuffers] = useState({});
     const keep = (src, buf) => buf && setBuffers(b => ({ ...b, [src]: buf }));
     const srcKey = (tpl.audioClips ?? []).map(c => c.src).join();
     useEffect(() => { // rebuild built-in effects and reload saved files
         for (const src of new Set(srcKey.split(',').filter(Boolean))) {
-            if (buffers[src]) continue;
+            if (buffers_[src]) continue;
             if (src.startsWith('sfx:')) keep(src, makeSfx(src.slice(4)));
             else loadAudio(`${base.id}:${src}`).then(b => b && decodeFile(b)).then(buf => keep(src, buf)).catch(() => { });
         }
@@ -231,6 +248,8 @@ function EditorInner({ base, admin = null }) {
         setMsg('Photo cuts now land on the beats.');
     }
 
+    const allBuffers = useMemo(() => ({ ...buffers_, ...Object.fromEntries(Object.entries(videos.files).map(([k, f]) => [k, f.audio])) }), [buffers_, videos.files]);
+
     // custom canvas fonts must be loaded before drawing / exporting
     useEffect(() => { Promise.all((tpl.fonts ?? []).map(f => document.fonts.load(f))).then(() => setFontTick(n => n + 1)).catch(() => { }); }, [tpl.fonts]);
     useEffect(() => { // fonts picked in the inspector
@@ -238,15 +257,17 @@ function EditorInner({ base, admin = null }) {
         Promise.all(used.map(f => document.fonts.load(`400 100px ${f}`))).then(() => setFontTick(n => n + 1)).catch(() => { });
     }, [tpl.textLayers]);
 
-    const sources = useMemo(() => slots.map(s => s?.bitmap), [slots]);
+    const slotSources = useMemo(() => slots.map(s => s?.bitmap), [slots]);
     const exportSources = useMemo(() => slots.map(s => (s && !s.demo ? s.bitmap : undefined)), [slots]); // demo images are never rendered into an export
-    const thumbs = useMemo(() => slots.map(s => s?.url), [slots]);
+    const slotThumbs = useMemo(() => slots.map(s => s?.url), [slots]);
+    const stageSources = useMemo(() => Object.assign([...slotSources], { video: videos.frame }), [slotSources, videos.frame, videos.files]);
+    const timelineThumbs = useMemo(() => Object.assign([...slotThumbs], Object.fromEntries(Object.entries(videos.files).map(([k, f]) => [k, f.thumb]))), [slotThumbs, videos.files]);
 
     timeRef.current = time;
-    const audioKey = JSON.stringify([tpl.audio ?? null, tpl.audioClips ?? []]);
+    const audioKey = JSON.stringify([tpl.audio ?? null, tpl.audioClips ?? [], (tpl.imageLayers ?? []).filter(l => l.vid)]);
     useEffect(() => { // playback: the clock drives the playhead and keeps the music in sync
         if (!playing) { pv.current.stop(); return; }
-        const sounds = tracksFor(tpl, audioBuf, buffers);
+        const sounds = tracksFor(tpl, audioBuf, allBuffers);
         pv.current.play(sounds, timeRef.current, muted);
         let last = performance.now(), raf = 0;
         const tick = (n) => {
@@ -260,7 +281,7 @@ function EditorInner({ base, admin = null }) {
         raf = requestAnimationFrame(tick);
         return () => { cancelAnimationFrame(raf); pv.current.stop(); };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [playing, tpl.duration, audioBuf, buffers, muted, audioKey]);
+    }, [playing, tpl.duration, audioBuf, allBuffers, muted, audioKey]);
     useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
 
     // ---- layer + keyframe actions (toolbar buttons AND keyboard shortcuts share these)
@@ -378,7 +399,7 @@ function EditorInner({ base, admin = null }) {
     const addText = () => { let ni = -1; commit(d => { ni = addLayer(d, 'text', +time.toFixed(2)); }); setSel({ kind: 'text', i: ni }); if (mobile) setSheet('right'); };
 
     // ---- photos / cutouts
-    const filled = slots.slice(0, base.requiredImages).filter(s => s && !s.demo).length, ready = filled === base.requiredImages;
+    const filled = slots.slice(0, base.requiredImages).filter(s => s && !s.demo).length, ready = tpl.imageLayers.every(l => l.vid || !slots[l.slot]?.demo || l.slot >= base.requiredImages);
     const cutBase = base.requiredImages, cutCount = base.cutouts ?? 0;
     async function autoRemove(k) {
         const src = slots[k]; if (!src || src.demo) return;
@@ -396,9 +417,9 @@ function EditorInner({ base, admin = null }) {
     async function doExport() {
         setErr(null); setUrl(null); setPlaying(false); abort.current = new AbortController();
         try {
-            const sounds = tracksFor(tpl, audioBuf, buffers), mix = sounds.length ? await mixTracks(sounds, tpl.duration) : null;
+            const sounds = tracksFor(tpl, audioBuf, allBuffers), mix = sounds.length ? await mixTracks(sounds, tpl.duration) : null;
             if (tpl.audio && !audioBuf) setMsg('Exporting without music: the audio file isn’t loaded. Re-add it in the Audio tab.');
-            setUrl(URL.createObjectURL(await exportMp4(tpl, exportSources, setProg, abort.current.signal, mix, setMsg)));
+            setUrl(URL.createObjectURL(await exportMp4(tpl, exportSources, setProg, abort.current.signal, mix, setMsg, Object.fromEntries(Object.entries(videos.files).map(([k, f]) => [k, f.blob])))));
         }
         catch (e) { setErr(e.name === 'AbortError' ? 'Export cancelled.' : e.message); }
         setProg(null);
@@ -521,6 +542,10 @@ function EditorInner({ base, admin = null }) {
               </div>); })}</div>
             <p className="ed-hint">Transparent PNGs of the people from photos 1–{Math.min(cutCount, cutBase)}. Best quality: upload your own PNG. Or auto-remove in your browser (downloads a model on first use, slow).</p>
             <button className="btn ghost sm" disabled={busy >= 0 || !slots[0] || slots[0].demo} onClick={autoRemoveAll}>{busy >= 0 ? 'Removing…' : 'Auto-remove all'}</button></>}
+          <h4>Video clips</h4>
+          <label className="btn ghost sm" style={{ cursor: 'pointer' }}>Add video<input type="file" hidden accept="video/mp4,video/webm,video/quicktime" onChange={e => { if (e.target.files[0]) addVideo(e.target.files[0], time); e.target.value = ''; }}/></label>
+          <p className="ed-hint">Goes on the photo track at the playhead. You can also drag a video file onto the timeline.</p>
+          {videoClip && <label className="ed-field">Clip volume<input type="range" min={0} max={2} step={0.05} value={videoClip.volume ?? 1} onChange={e => commit(d => { d.imageLayers[selOk.i].volume = +e.target.value; }, `vol-${selOk.i}`)}/></label>}
           <AdSlot label="Below preview"/>
         </>}
 
@@ -567,7 +592,7 @@ function EditorInner({ base, admin = null }) {
           <span className="grow"/>
           <button className="btn sm ghost" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={14}/></button>
           <button className="btn sm ghost" disabled={!canRedo} onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={14}/></button>
- {(tpl.audio || tpl.audioClips?.length > 0) && <button className="btn sm ghost" onClick={() => setMuted(m => !m)} title={muted ? 'Unmute preview' : 'Mute preview (the export still includes the music)'}>{muted ? <VolumeX size={14}/> : <Volume2 size={14}/>}</button>}
+ {(tpl.audio || tpl.audioClips?.length > 0 || tpl.imageLayers.some(l => l.vid)) && <button className="btn sm ghost" onClick={() => setMuted(m => !m)} title={muted ? 'Unmute preview' : 'Mute preview (the export still includes the music)'}>{muted ? <VolumeX size={14}/> : <Volume2 size={14}/>}</button>}
           <button className={'btn sm ghost' + (layout.autoKey ? ' lit' : '')} onClick={() => L({ autoKey: !layout.autoKey })} title={layout.autoKey ? 'Auto-key ON: moving, scaling or rotating something that already has keyframes sets a keyframe at the playhead. Click to turn off (the whole animation moves instead).' : 'Auto-key OFF: edits shift the whole animation. Click to set keyframes at the playhead instead.'}><Diamond size={14}/> <span className="ed-desk">Auto-key</span></button>
           <select className="in ed-zoomsel ed-desk" value={layout.zoom} onChange={e => L({ zoom: +e.target.value })} title="Preview size">
             {[[1, 'Fit'], [0.75, '75%'], [0.5, '50%'], [0.35, '35%']].map(([v, n]) => <option key={v} value={v}>{n}</option>)}
@@ -582,7 +607,7 @@ function EditorInner({ base, admin = null }) {
         </div>
         {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? (admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
-        <Stage tpl={tpl} sources={sources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick} sel={visualSel} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
+        <Stage tpl={tpl} sources={stageSources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={visualSel} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
         <QuickBar project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del}/>
         <div className="ed-transport">
           <button className="btn sm ghost" onClick={() => { setTime(0); setPlaying(false); }} title="Back to start (Home)"><SkipBack size={14}/></button>
@@ -593,7 +618,7 @@ function EditorInner({ base, admin = null }) {
         </div>
       </main>
 
-      <Timeline buffers={buffers} onDropFiles={(files, at) => files.forEach(f => importSound(f, at))} magnetOn={!!layout.magnet} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={setTime} sel={selOk} setSel={setSel} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={thumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
+      <Timeline buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (f.type.startsWith('video/') ? addVideo(f, at) : importSound(f, at)))} magnetOn={!!layout.magnet} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={setTime} sel={selOk} setSel={setSel} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
 
       <aside className={'ed-right' + (layout.right ? '' : ' off') + (sheet === 'right' ? ' sheet' : '')}>
         <button className="ed-sheet-x" onClick={() => setSheet(null)}><X size={16}/> Close</button>

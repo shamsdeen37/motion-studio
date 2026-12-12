@@ -1,7 +1,8 @@
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, canEncodeVideo, getFirstEncodableAudioCodec } from 'mediabunny';
 import { renderFrame } from '../../engine/renderer';
+import { exportFrames } from './videoFrames';
 /** mix = an AudioBuffer already rendered to the video length (see audio.mixdown), or null for a silent video. */
-export async function exportMp4(tpl, images, onProgress, signal, mix = null, onWarning = () => { }) {
+export async function exportMp4(tpl, images, onProgress, signal, mix = null, onWarning = () => { }, videoBlobs = {}) {
     if (typeof VideoEncoder === 'undefined')
         throw new Error('WebCodecs is not available in this browser. Use a recent Chrome, Edge or Safari 16.4+ on desktop.');
     if (!(await canEncodeVideo('avc', { width: tpl.width, height: tpl.height })))
@@ -21,6 +22,8 @@ export async function exportMp4(tpl, images, onProgress, signal, mix = null, onW
         if (codec) { audioSource = new AudioBufferSource({ codec, bitrate: QUALITY_HIGH }); output.addAudioTrack(audioSource); }
         else onWarning('This browser cannot encode audio (AAC/Opus) — the video was exported without sound.');
     }
+    const video = await exportFrames(tpl, videoBlobs);
+    const sources = Object.assign([...images], { video: video.frame });
     await output.start();
     if (audioSource) { await audioSource.add(mix); audioSource.close(); }
     const total = Math.round(tpl.duration * tpl.fps);
@@ -31,7 +34,8 @@ export async function exportMp4(tpl, images, onProgress, signal, mix = null, onW
                 await output.cancel();
                 throw new DOMException('Export cancelled', 'AbortError');
             }
-            renderFrame(ctx, tpl, images, f / tpl.fps);
+            await video.step(f);
+            renderFrame(ctx, tpl, sources, f / tpl.fps);
             await source.add(f / tpl.fps, 1 / tpl.fps);
             const el = (performance.now() - t0) / 1000;
             onProgress({ frame: f + 1, total, etaSec: f > 5 ? (el / (f + 1)) * (total - f - 1) : null });

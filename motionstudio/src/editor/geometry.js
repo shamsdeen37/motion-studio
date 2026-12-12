@@ -56,9 +56,9 @@ export function computeFrames(tpl, sources, time, measure) {
     for (const t of st.texts) if (t.layer.behind) frames.push(textFrame(t));
 
     for (const im of st.images) {
-        const L = im.layer, src = sources[L.slot] ?? (L.fallback != null ? sources[L.fallback] : null);
+        const L = im.layer, src = L.vid ? sources.video?.(L, time) : sources[L.slot] ?? (L.fallback != null ? sources[L.fallback] : null);
         if (!src) continue;
-        const w = src.width, h = src.height, bx = im.bx * W, by = im.by * H, bw = im.bw * W, bh = im.bh * H;
+        const w = src.videoWidth || src.width, h = src.videoHeight || src.height, bx = im.bx * W, by = im.by * H, bw = im.bw * W, bh = im.bh * H;
         if (bw < 1 || bh < 1) continue;
         const fit = L.fit === 'contain' ? Math.min : Math.max;
         const fill = (L.fit === 'height' ? bh / h : fit(bw / w, bh / h)) * im.scale;

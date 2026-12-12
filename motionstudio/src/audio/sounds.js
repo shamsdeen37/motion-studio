@@ -7,6 +7,7 @@ export const toCfg = (c) => ({ start: c.start, trimStart: c.offset ?? 0, trimEnd
 /** Every audible track as [{ buffer, cfg }]. Hidden (muted) clips and missing files are skipped. */
 export const tracksFor = (p, main, buffers) => [
     ...(p.audio && main ? [{ buffer: main, cfg: p.audio }] : []),
+    ...(p.imageLayers ?? []).filter(l => l.vid && !l.hidden && l.volume !== 0 && buffers[l.vid]).map(l => ({ buffer: buffers[l.vid], cfg: toCfg({ ...l, fileDuration: buffers[l.vid].duration }) })),
     ...(p.audioClips ?? []).filter(c => !c.hidden && buffers[c.src]).map(c => ({ buffer: buffers[c.src], cfg: toCfg(c) })),
 ];
 

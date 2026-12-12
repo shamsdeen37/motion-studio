@@ -1,5 +1,5 @@
 import { evaluate, noise } from './animation';
-const dims = (s) => ({ w: s.width, h: s.height });
+const dims = (s) => ({ w: s.videoWidth || s.width, h: s.videoHeight || s.height });
 const FALLBACK_FONT = 'Impact, Arial Black, sans-serif';
 
 /** Quadratic bezier point. */
@@ -150,7 +150,7 @@ export function renderFrame(ctx, tpl, images, time) {
     const rgb = st.effects.find(e => e.effect.type === 'rgb-split');
     const grade = tpl.grade ?? '';
     for (const im of st.images) {
-        const src = images[im.layer.slot] ?? (im.layer.fallback != null ? images[im.layer.fallback] : null);
+        const src = im.layer.vid ? images.video?.(im.layer, time) : images[im.layer.slot] ?? (im.layer.fallback != null ? images[im.layer.fallback] : null);
         if (!src) continue;
         const { w, h } = dims(src);
         const bx = im.bx * W, by = im.by * H, bw = im.bw * W, bh = im.bh * H;

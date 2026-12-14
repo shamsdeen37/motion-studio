@@ -29,6 +29,7 @@ import { uid } from '../editor/useProject';
 import { useVideos } from '../video/useVideos';
 import { addVideoLayer } from '../video/videoClips';
 import { Upload as ExportIcon, Wand2 as PresetIcon, Maximize as BigIcon, Minimize as SmallIcon } from 'lucide-react';
+import { fileRefs, getProject, putProject } from '../editor/projects';
 import FxPanel, { FX_MIME, EFFECTS } from '../editor/FxPanel';
 import { cutsOf, removeTransition, setTransition } from '../editor/cuts';
 import { applyGrade, pairsFor, placeEffect } from '../editor/transitions';
@@ -79,6 +80,20 @@ function PublicEditor({ id }) {
     return <EditorInner key={base.id} base={base}/>;
 }
 
+/** The free editor (/studio/:pid): a saved blank project instead of a template. */
+export function StudioEditor() {
+    const { pid } = useParams();
+    const [s, set] = useState({ pid: null, rec: null });
+    useEffect(() => {
+        let on = true;
+        getProject(pid).catch(() => null).then(rec => on && set({ pid, rec: rec ?? null }));
+        return () => { on = false; };
+    }, [pid]);
+    if (s.pid !== pid) return <div className="prose"><p>Loading project…</p></div>;
+    if (!s.rec) return <div className="prose"><h1>Project not found</h1><p>It may have been deleted, or made in another browser.</p><Link to="/studio" className="btn">My projects</Link></div>;
+    return <EditorInner key={pid} base={s.rec.project} studio={s.rec}/>;
+}
+
 /** Admin: loads the freshest copy straight from the admin API (never from a cache) and enables "Save to database". */
 function AdminEditor({ id, draftKey }) {
     const isDraft = id.startsWith('draft-');
@@ -96,9 +111,9 @@ function AdminEditor({ id, draftKey }) {
     return <EditorInner key={s.tpl.id} base={s.tpl} admin={{ mode: !isDraft ? 'live' : draftKey ? 'draft' : 'preview', id, draftKey, state: s.state }}/>;
 }
 
-function EditorInner({ base, admin = null }) {
-    const { project: tpl, commit, begin, end, undo, redo, reset, replaceAll, canUndo, canRedo, edited } = useProject(base, { persist: !admin });
-    const { slots, load, loadMany, remove } = useSlots(base.requiredImages + (base.cutouts ?? 0), base.requiredImages, { demo: true }); // empty slots start with built-in demo images (preview only)
+function EditorInner({ base, admin = null, studio = null }) {
+    const { project: tpl, commit, begin, end, undo, redo, reset, replaceAll, canUndo, canRedo, edited } = useProject(base, { persist: !admin && !studio });
+    const { slots, load, loadMany, remove } = useSlots(base.requiredImages + (base.cutouts ?? 0), base.requiredImages, { demo: !studio }); // empty slots start with built-in demo images (preview only)
     const mobile = useMobile();
     const [layout, setLayout] = useState(loadLayout), [sheet, setSheet] = useState(null);
     const [tab, setTab] = useState('media');
@@ -112,6 +127,41 @@ function EditorInner({ base, admin = null }) {
     const [busy, setBusy] = useState(-1);
     const L = (patch) => setLayout(l => ({ ...l, ...patch }));
     useEffect(() => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch { /* ignore */ } }, [layout]);
+
+    // ---- free editor: restore photos, then keep the project (JSON + file references) saved in IndexedDB
+    const [restored, setRestored] = useState(!studio), [saved, setSaved] = useState('Saved on this device');
+    const stored = useRef(new Map());
+    useEffect(() => {
+        if (!studio) return;
+        (async () => {
+            for (const img of studio.files?.images ?? []) {
+                const file = await loadAudio(img.key); // the on-device file store
+                if (file) { stored.current.set(img.key, file); await load(img.slot, file).catch(() => { }); }
+            }
+            setRestored(true);
+        })();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    const pending = useRef(null);
+    useEffect(() => {
+        if (!studio || !restored) return;
+        pending.current = async () => {
+            pending.current = null;
+            const files = fileRefs(studio.id, tpl, slots), keys = new Set(files.images.map(i => i.key));
+            for (const img of files.images) {
+                const file = slots[img.slot].file;
+                if (stored.current.get(img.key) !== file) { await saveAudio(img.key, file); stored.current.set(img.key, file); }
+            }
+            for (const key of [...stored.current.keys()]) if (!keys.has(key)) { stored.current.delete(key); deleteAudio(key); }
+            try { await putProject({ ...studio, updated: Date.now(), project: tpl, files }); setSaved('Saved on this device'); }
+            catch { setSaved('Not saved: browser storage is full or blocked'); }
+        };
+        setSaved('Saving…');
+        const timer = setTimeout(() => pending.current?.(), 400);
+        return () => clearTimeout(timer);
+    }, [tpl, slots, restored]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => () => { pending.current?.(); }, []); // leaving the page within the delay still saves
+    const minLength = Math.max(1, ...[...tpl.imageLayers, ...tpl.textLayers, ...(tpl.stickerLayers ?? []), ...(tpl.shapeLayers ?? []), ...(tpl.lineLayers ?? [])].map(l => l.end));
 
     // ---- magnetic main track: every edit (or finished drag) re-packs the photos as part of the same undo step
     const gestureFrom = useRef(null), tplNow = useRef(tpl);
@@ -536,12 +586,18 @@ function EditorInner({ base, admin = null }) {
         <div className="ed-tabs">{tabs.map(([id, n, Icon]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => (tab === id && !mobile ? L({ left: false }) : setTab(id))}><Icon size={17} aria-hidden="true"/>{n}</button>)}</div>
 
         {tab === 'media' && <>
-          <h4>Photos · {filled}/{base.requiredImages}</h4>
-          <div className="ed-slots">{slots.slice(0, base.requiredImages).map((s, i) => (<div key={i} className={'slot' + (over === i ? ' over' : '')} onClick={() => { target.current = i; pick.current?.click(); }} onDragOver={e => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver(-1)} onDrop={drop(i)} draggable={!!s} onDragStart={dragItem('photo', i)}>
+          {studio && <>
+            <p className="ed-hint"><Link to="/studio">← My projects</Link> · {saved}</p>
+            <label className="ed-field">Video length (seconds)<input key={tpl.duration} className="in" type="number" min={Math.ceil(minLength)} max={600} step={1} defaultValue={tpl.duration}
+              onBlur={e => { const v = clamp(+e.target.value || tpl.duration, minLength, 600); e.target.value = v; if (v !== tpl.duration) commit(d => { d.duration = v; }); }}
+              onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}/></label>
+          </>}
+          <h4>{studio ? `Photos · ${filled}` : `Photos · ${filled}/${base.requiredImages}`}</h4>
+          <div className="ed-slots">{slots.slice(0, studio ? Math.min(base.requiredImages, slots.findLastIndex(Boolean) + 4) : base.requiredImages).map((s, i) => (<div key={i} className={'slot' + (over === i ? ' over' : '')} onClick={() => { target.current = i; pick.current?.click(); }} onDragOver={e => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver(-1)} onDrop={drop(i)} draggable={!!s} onDragStart={dragItem('photo', i)}>
               {s && <button className="ed-add" title="Add to the timeline at the playhead" aria-label={`Add photo ${i + 1} to the timeline`} onClick={e => { e.stopPropagation(); addPhoto(i, time); }}><Plus size={13}/></button>}
               {s ? <><img src={s.url} alt={`Slot ${i + 1}`}/>{s.demo ? <em className="demotag">DEMO</em> : <i onClick={e => { e.stopPropagation(); remove(i); }}><X size={12}/></i>}</> : <Plus size={16}/>}
             </div>))}</div>
-          <p className="ed-hint">Drag a photo onto the timeline, or press its + button. Demo photos show how the template looks. Click a slot to replace one with yours, or drop several photos on the grid to fill in order.</p>
+          <p className="ed-hint">{studio ? 'Click a box to add photos, then drag a photo onto the timeline or press its + button.' : 'Drag a photo onto the timeline, or press its + button. Demo photos show how the template looks. Click a slot to replace one with yours, or drop several photos on the grid to fill in order.'}</p>
           {cutCount > 0 && <>
             <h4>Cutouts (optional)</h4>
             <div className="ed-slots">{Array.from({ length: cutCount }, (_, k) => { const c = slots[cutBase + k]; return (

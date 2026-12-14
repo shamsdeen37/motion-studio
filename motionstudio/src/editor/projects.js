@@ -1,0 +1,43 @@
+// "My projects": the free editor's saved work. Everything stays in this browser's IndexedDB.
+// Record: { id, name, updated, project: <timeline JSON>, files: { images:[{slot,key,name,type}], music, videos:[{key,name}], sounds:[{key,name}] } }
+// A browser never reveals where a file sits on disk, so each file is copied into IndexedDB and the JSON stores its key and name.
+import { deleteAudio as deleteFile } from '../audio/store';
+
+const open = () => new Promise((res, rej) => {
+    const r = indexedDB.open('motionstudio-projects', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('projects', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+const tx = async (mode, fn) => {
+    const db = await open();
+    return new Promise((res, rej) => {
+        const t = db.transaction('projects', mode), q = fn(t.objectStore('projects'));
+        t.oncomplete = () => { db.close(); res(q?.result); }; t.onerror = t.onabort = () => { db.close(); rej(t.error); };
+    });
+};
+export const listProjects = async () => (await tx('readonly', s => s.getAll())).sort((a, b) => b.updated - a.updated);
+export const getProject = (id) => tx('readonly', s => s.get(id));
+export const putProject = (rec) => tx('readwrite', s => s.put(rec));
+export async function removeProject(rec) {
+    await tx('readwrite', s => s.delete(rec.id));
+    const f = rec.files ?? {};
+    for (const key of [f.music, ...[...(f.images ?? []), ...(f.videos ?? []), ...(f.sounds ?? [])].map(x => x.key)]) if (key) deleteFile(key);
+}
+
+export const FORMATS = [['Vertical 9:16', 1080, 1920], ['Horizontal 16:9', 1920, 1080], ['Square 1:1', 1080, 1080]];
+export function newProject(width, height) {
+    const id = `proj_${Date.now().toString(36)}`, name = 'My video';
+    const project = { id, name, category: 'My projects', width, height, fps: 30, duration: 10, requiredImages: 60, keepCase: true, beats: [], imageLayers: [], textLayers: [], effects: [] };
+    return { id, name, updated: Date.now(), project, files: { images: [], music: null, videos: [], sounds: [] } };
+}
+
+/** The file references that belong in a saved record. */
+export function fileRefs(pid, project, slots) {
+    const uniq = (list) => [...new Map(list.map(x => [x.key, x])).values()];
+    return {
+        images: slots.flatMap((s, slot) => (s?.file ? [{ slot, key: `${pid}:img:${slot}`, name: s.file.name ?? `photo-${slot + 1}`, type: s.file.type }] : [])),
+        music: project.audio ? pid : null,
+        videos: uniq((project.imageLayers ?? []).filter(l => l.vid).map(l => ({ key: `${pid}:${l.vid}`, name: l.name }))),
+        sounds: uniq((project.audioClips ?? []).filter(c => !c.src.startsWith('sfx:')).map(c => ({ key: `${pid}:${c.src}`, name: c.name }))),
+    };
+}

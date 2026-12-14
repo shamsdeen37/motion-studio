@@ -8,7 +8,7 @@ export default function Layout() {
     return (<>
     <header className="nav"><div className="wrap">
       <Link to="/" className="logo"><Clapperboard color="#8B5CF6"/> Motion<span className="grad">Studio</span></Link>
-      <nav><NavLink to="/" end>Home</NavLink><NavLink to="/explore">Templates</NavLink><NavLink to="/about">About</NavLink></nav>
+      <nav><NavLink to="/" end>Home</NavLink><NavLink to="/explore">Templates</NavLink><NavLink to="/studio">Editor</NavLink><NavLink to="/about">About</NavLink></nav>
       <Link to="/explore" className="btn sm">Browse</Link>
     </div></header>
     <Outlet />

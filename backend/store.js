@@ -12,7 +12,7 @@ export async function ensureSchema() {
 // ---------------------------------------------------------------- validation (mirrors the editor's schema + engine)
 export const ID_RE = /^[a-z0-9_-]{1,80}$/;
 const EASES = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'punch', 'hold', 'back', 'bounce', 'elastic'];
-const FX = ['flash', 'shake', 'rgb-split', 'glitch', 'whip', 'collapse', 'fade', 'textwall'];
+const FX = ['flash', 'shake', 'rgb-split', 'glitch', 'whip', 'collapse', 'fade', 'textwall', 'vslice', 'spotlight'];
 const TRACKS = {
     imageLayers: ['x', 'y', 'scale', 'rotation', 'opacity', 'blur', 'echo', 'bx', 'by', 'bw', 'bh'],
     textLayers: ['mx', 'my', 'scale', 'rot', 'opacity'],

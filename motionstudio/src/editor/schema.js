@@ -56,11 +56,13 @@ export const FIELDS = {
     sticker: [F('x', 'Position X', 'num', { min: -500, max: 3000, step: 1 }), F('y', 'Position Y', 'num', { min: -500, max: 3000, step: 1 }), F('size', 'Size', 'num', { min: 20, max: 800, step: 1 }), F('angle', 'Base angle °', 'num', { min: -180, max: 180, step: 0.5 })],
 };
 
-export const FX_TYPES = ['flash', 'shake', 'rgb-split', 'glitch', 'whip', 'collapse', 'fade', 'textwall'];
+export const FX_TYPES = ['flash', 'shake', 'rgb-split', 'glitch', 'whip', 'collapse', 'fade', 'textwall', 'vslice', 'spotlight'];
 const FXC = [F('start', 'Start (s)', 'num', { min: 0, max: 600, step: 0.05 }), F('duration', 'Duration (s)', 'num', { min: 0.02, max: 30, step: 0.05 }), F('intensity', 'Intensity', 'num', { min: 0, max: 3, step: 0.05 })];
 export const FX_FIELDS = {
     flash: [...FXC, F('color', 'Colour', 'color')], shake: FXC, 'rgb-split': FXC, glitch: FXC, collapse: FXC, fade: FXC.slice(0, 2),
     whip: [...FXC, F('angle', 'Angle °', 'num', { min: -30, max: 30, step: 0.5 }), F('dy', 'Drop px', 'num', { min: -300, max: 300, step: 1 })],
+    vslice: [...FXC, F('count', 'Slices', 'num', { min: 2, max: 40, step: 1 })],
+    spotlight: [...FXC, F('x', 'Center X (0–1)', 'num', { min: 0, max: 1, step: 0.01 }), F('y', 'Center Y (0–1)', 'num', { min: 0, max: 1, step: 0.01 }), F('radius', 'Radius', 'num', { min: 0.05, max: 1.5, step: 0.01 })],
     textwall: [...FXC.slice(0, 2), F('text', 'Text', 'str'), F('font', 'Font', 'font'), F('size', 'Size', 'num', { min: 80, max: 1200, step: 10 }), F('color', 'Colour', 'color'), F('angle', 'Angle °', 'num', { min: -45, max: 45, step: 1 }), F('blur', 'Blur', 'num', { min: 0, max: 30, step: 1 }), F('travel', 'Travel', 'num', { min: 0, max: 3, step: 0.05 }), F('alpha', 'Opacity', 'num', { min: 0, max: 1, step: 0.05 })],
 };
 

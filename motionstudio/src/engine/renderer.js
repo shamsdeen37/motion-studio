@@ -221,6 +221,27 @@ export function renderFrame(ctx, tpl, images, time) {
             ctx.fillRect(0, 0, W, H);
             ctx.globalAlpha = 1;
         }
+        // vertical slices: strips of the frame slide apart (alternating up / down) and settle back
+        else if (effect.type === 'vslice') {
+            const n = Math.max(2, Math.min(40, Math.round(effect.count ?? 6))), sw = W / n;
+            for (let i = 0; i < n; i++) {
+                const dy = Math.round((i % 2 ? 1 : -1) * H * 0.25 * intensity), x = Math.floor(i * sw), w = Math.ceil(sw);
+                if (!dy) continue;
+                ctx.drawImage(ctx.canvas, x, 0, w, H, x, dy, w, H);
+                ctx.fillStyle = '#000';
+                ctx.fillRect(x, dy > 0 ? 0 : H + dy, w, Math.abs(dy));
+            }
+        }
+        // spotlight: darkens everything outside a soft circle; x, y and radius are fractions of the frame
+        else if (effect.type === 'spotlight') {
+            const cx = (effect.x ?? 0.5) * W, cy = (effect.y ?? 0.45) * H, r = (effect.radius ?? 0.35) * Math.min(W, H);
+            const g = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.5);
+            g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000');
+            ctx.fillStyle = g;
+            ctx.globalAlpha = Math.max(0, Math.min(1, (effect.intensity ?? 0.8) * Math.min(1, progress * 6, (1 - progress) * 6)));
+            ctx.fillRect(0, 0, W, H);
+            ctx.globalAlpha = 1;
+        }
         else if (effect.type === 'glitch') {
             for (let i = 0; i < 6; i++) {
                 const y = Math.floor(((noise(f, i) + 1) / 2) * H), sh = 20 + Math.floor(((noise(f, i + 9) + 1) / 2) * 80);

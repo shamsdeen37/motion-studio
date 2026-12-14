@@ -11,6 +11,8 @@ export const EFFECTS = [
     E('glitch', '▒', 'Glitch', { duration: 0.3, intensity: 1 }),
     E('whip', '⤺', 'Whip', { duration: 0.5, angle: 6, intensity: 1 }),
     E('fade', '◑', 'Fade', { duration: 0.8 }),
+    E('vslice', '▥', 'Slices', { duration: 0.5, intensity: 1, count: 6 }),
+    E('spotlight', '◎', 'Spotlight', { duration: 1.5, intensity: 0.8 }),
 ];
 
 // touch screens: a draggable button swallows the swipe, so the list would not scroll

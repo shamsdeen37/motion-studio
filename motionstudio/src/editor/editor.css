@@ -209,3 +209,16 @@
   .ed.big .ed-stage{grid-column:1!important;grid-row:1!important}
   .ed.big .ed-tl{grid-column:1!important;grid-row:2!important}
 }
+
+/* ======================================================= phones: larger touch targets */
+@media(max-width:900px){
+  .ed-dock{height:66px;overflow-x:auto;scrollbar-width:none;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .ed-dock button{flex:1 0 68px;min-height:56px}
+  .ed-dock button span{font-size:11px}
+  .ed-left.sheet,.ed-right.sheet{bottom:calc(66px + env(safe-area-inset-bottom,0px));max-height:44dvh}
+  .ed-sheet-x{position:sticky;top:0;z-index:5;margin:0 0 8px auto;min-height:40px;padding:0 16px;border-radius:20px;background:var(--card);color:#fff;font-size:14px}
+  .ed-left.sheet .in,.ed-right.sheet .in{font-size:16px;min-height:40px}
+  .ed-left.sheet input[type=range],.ed-right.sheet input[type=range]{height:32px}
+  .ed-tools .btn{min-height:38px;min-width:38px}
+  .ed-name{display:none}
+}

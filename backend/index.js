@@ -4,9 +4,10 @@ import express from 'express';
 import cors from 'cors';
 import compression from 'compression';
 import * as S from './store.js';
+import * as U from './users.js';
 
-const { DATABASE_URL, ADMIN_PASSWORD, ADMIN_SECRET, CORS_ORIGIN, PORT = 8787 } = process.env;
-if (!DATABASE_URL || !ADMIN_PASSWORD || !ADMIN_SECRET) { console.error('Set DATABASE_URL, ADMIN_PASSWORD and ADMIN_SECRET (see .env.example).'); process.exit(1); }
+const { DATABASE_URL, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_SECRET, CORS_ORIGIN, PORT = 8787 } = process.env;
+if (!DATABASE_URL || !ADMIN_SECRET) { console.error('Set DATABASE_URL and ADMIN_SECRET (see .env.example). ADMIN_PASSWORD is needed once, to create the first admin.'); process.exit(1); }
 
 const app = express();
 app.set('trust proxy', 1);
@@ -15,22 +16,54 @@ app.use(cors({ origin: CORS_ORIGIN ? CORS_ORIGIN.split(',').map(s => s.trim()) :
 app.use(express.json({ limit: '8mb' }));
 const h = (fn) => (req, res, next) => fn(req, res).catch(next);
 
-// ---------------------------------------------------------------- admin auth (password -> signed 12 h token, no extra deps)
+// ---------------------------------------------------------------- accounts: admin + creator (stored in the database, see users.js)
+// Token = base64url({u: userId, exp}) + '.' + HMAC. The role is NOT trusted from the token: it is read from the database
+// (cached for a minute), so disabling or demoting someone takes effect almost immediately.
 const hmac = (s) => crypto.createHmac('sha256', ADMIN_SECRET).update(s).digest('hex');
 const same = (a, b) => { const x = crypto.createHash('sha256').update(String(a)).digest(), y = crypto.createHash('sha256').update(String(b)).digest(); return crypto.timingSafeEqual(x, y); };
-const tokenOk = (t = '') => { const [exp, sig] = t.split('.'); return !!exp && !!sig && Date.now() < +exp && same(sig, hmac(exp)); };
-const auth = (req, res, next) => (tokenOk((req.headers.authorization ?? '').replace(/^Bearer /, '')) ? next() : res.status(401).json({ error: 'Not logged in.' }));
+const TOKEN_MS = 12 * 3600_000;
+const mint = (u) => { const exp = Date.now() + TOKEN_MS, p = Buffer.from(JSON.stringify({ u: u.id, exp })).toString('base64url'); return { token: `${p}.${hmac(p)}`, expires: exp }; };
+const readToken = (t = '') => {
+    const [p, sig] = t.split('.');
+    if (!p || !sig || !same(sig, hmac(p))) return null;
+    try { const o = JSON.parse(Buffer.from(p, 'base64url').toString()); return Number.isInteger(o.u) && Date.now() < o.exp ? o : null; } catch { return null; }
+};
+/** Any logged-in account (admin or creator). Sets req.user = { id, username, displayName, role }. */
+const auth = async (req, res, next) => {
+    try {
+        const tok = readToken((req.headers.authorization ?? '').replace(/^Bearer /, ''));
+        const user = tok && await U.getActive(tok.u);
+        if (!user) return res.status(401).json({ error: 'Not logged in.' });
+        req.user = user; next();
+    } catch (e) { next(e); }
+};
+const adminOnly = (req, res, next) => (req.user?.role === 'admin' ? next() : res.status(403).json({ error: 'Admins only.' }));
+const admin = [auth, adminOnly];
 
-const fails = new Map(); // ip -> { n, until }
+const fails = new Map(); // "ip" or "user:name" -> { n, until }
 setInterval(() => { const now = Date.now(); for (const [k, v] of fails) if (now > v.until) fails.delete(k); }, 10 * 60_000).unref();
-app.post('/api/admin/login', (req, res) => {
-    const ip = req.ip, f = fails.get(ip);
-    if (f && f.n >= 8 && Date.now() < f.until) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
-    if (!same(req.body?.password ?? '', ADMIN_PASSWORD)) { fails.set(ip, { n: (f && Date.now() < f.until ? f.n : 0) + 1, until: Date.now() + 15 * 60_000 }); return res.status(401).json({ error: 'Wrong password.' }); }
-    fails.delete(ip);
-    const exp = Date.now() + 12 * 3600_000;
-    res.json({ token: `${exp}.${hmac(String(exp))}`, expires: exp });
-});
+const locked = (k, max) => { const f = fails.get(k); return !!f && f.n >= max && Date.now() < f.until; };
+const fail = (k) => { const f = fails.get(k); fails.set(k, { n: (f && Date.now() < f.until ? f.n : 0) + 1, until: Date.now() + 15 * 60_000 }); };
+
+// { username, password } -> { token, expires, user }. (No username = "admin", so the old password-only form still works.)
+app.post('/api/admin/login', h(async (req, res) => {
+    const name = String(req.body?.username ?? 'admin').trim().toLowerCase().slice(0, 40), ipk = req.ip, uk = `user:${name}`;
+    if (locked(ipk, 8) || locked(uk, 20)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+    const user = await U.verifyLogin(name, req.body?.password);
+    if (!user) { fail(ipk); fail(uk); return res.status(401).json({ error: 'Wrong username or password.' }); }
+    fails.delete(ipk); fails.delete(uk);
+    res.json({ ...mint(user), user });
+}));
+app.get('/api/admin/me', auth, (req, res) => res.json({ user: req.user }));
+app.post('/api/admin/password', auth, h(async (req, res) => { await U.changeOwnPassword(req.user.id, req.body?.current, req.body?.next); res.json({ ok: true }); }));
+
+// Creator accounts (admin only). Accounts are disabled, never deleted, so the templates they made keep their author.
+app.get('/api/admin/users', ...admin, h(async (_req, res) => res.json({ users: await U.listUsers() })));
+app.post('/api/admin/users', ...admin, h(async (req, res) => res.status(201).json({ user: await U.createUser(req.body ?? {}) })));
+app.patch('/api/admin/users/:id', ...admin, h(async (req, res) => {
+    const { displayName, role, active, password } = req.body ?? {};
+    res.json({ user: await U.updateUser(Number(req.params.id), { displayName, role, active, password }) });
+}));
 
 // ---------------------------------------------------------------- public (what the website calls)
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
@@ -52,11 +85,24 @@ app.get('/api/templates/:id', h(async (req, res) => {
 }));
 
 // ---------------------------------------------------------------- admin
-app.get('/api/admin/templates', auth, h(async (_req, res) => { const m = await S.getManifest(true); res.json({ version: m.version, taxonomy: m.taxonomy, items: m.items }); }));
+// Admin: sees and controls everything. Creator: sees only their own templates and can change them only until they are published.
+// Statuses: draft (creator working) -> review (waiting for an admin) -> approved (live). Admin can set any status.
+const isAdmin = (u) => u.role === 'admin';
+const owns = (u, t) => !!t && t.createdBy === u.id;
+const canSee = (u, t) => !!t && (isAdmin(u) || owns(u, t));
+const canEdit = (u, t) => !!t && (isAdmin(u) || (owns(u, t) && t.status !== 'approved'));
+const metaFor = (u, m) => { if (isAdmin(u) || !m || typeof m !== 'object') return m; const { featured, ...rest } = m; return rest; }; // only admins can feature
+const STATUSES = ['draft', 'review', 'approved'];
+
+app.get('/api/admin/templates', auth, h(async (req, res) => {
+    const [m, items] = await Promise.all([S.getManifest(), S.listForAdmin(isAdmin(req.user) ? null : req.user.id)]);
+    res.json({ version: m.version, taxonomy: m.taxonomy, items });
+}));
 
 app.get('/api/admin/templates/:id', auth, h(async (req, res) => {
     const t = await S.getOne(req.params.id);
-    t ? res.json(t) : res.status(404).json({ error: 'Not found.' });
+    if (!canSee(req.user, t)) return res.status(404).json({ error: 'Not found.' });
+    res.json({ ...t, editable: canEdit(req.user, t) });
 }));
 
 // { ...template, meta? } -> { body, meta }
@@ -72,67 +118,88 @@ app.get('/api/admin/blank', auth, h(async (req, res) => {
     res.json({ body: r.body, warnings: r.warnings });
 }));
 
-// Dry run: runs the exact same checks as a real save, writes nothing, touches no database. The admin page calls this while you edit.
+// Dry run: runs the exact same checks as a real save, writes nothing.
 app.post('/api/admin/validate', auth, h(async (req, res) => {
     const list = req.body?.templates;
     if (!Array.isArray(list) || !list.length || list.length > 200) return res.status(400).json({ error: 'Send { "templates": [ … ] } with 1–200 templates.' });
     res.json({ results: list.map((raw) => { const { body, meta } = split(raw); const r = S.build({ body, meta }); return r.errors ? { id: nameOf(body), ok: false, errors: r.errors } : { id: r.id, ok: true, warnings: r.warnings, category: r.row.category }; }) });
 }));
 
-// Upload / bulk import. Body: { templates: [ <template JSON, optionally with a "meta" block>, … ] }. Same id = replace.
+// Upload / bulk import / save-from-scratch. Body: { templates: [ <template JSON, optionally with a "meta" block>, … ] }.
+// New templates start as 'draft' for creators and 'review' for admins. Same id = replace, but only a template you are allowed to edit.
 app.post('/api/admin/templates', auth, h(async (req, res) => {
     const list = req.body?.templates;
     if (!Array.isArray(list) || !list.length || list.length > 200) return res.status(400).json({ error: 'Send { "templates": [ … ] } with 1–200 templates.' });
+    const built = list.map((raw) => { const { body, meta } = split(raw); return { body, r: S.build({ body, meta: metaFor(req.user, meta) }) }; });
+    const info = await S.getInfo(built.filter(x => !x.r.errors).map(x => x.r.id));
     const good = [], results = [];
-    for (const raw of list) {
-        const { body, meta } = split(raw);
-        const r = S.build({ body, meta });
-        if (r.errors) results.push({ id: nameOf(body), ok: false, errors: r.errors });
-        else { good.push(r); results.push({ id: r.id, ok: true, warnings: r.warnings }); }
+    for (const { body, r } of built) {
+        if (r.errors) { results.push({ id: nameOf(body), ok: false, errors: r.errors }); continue; }
+        const ex = info.get(r.id);
+        if (ex && !canEdit(req.user, ex)) { results.push({ id: r.id, ok: false, errors: ['This id already belongs to another template that you cannot change. Rename it.'] }); continue; }
+        good.push(r); results.push({ id: r.id, ok: true, warnings: r.warnings });
     }
-    if (good.length) { const replaced = await S.saveTemplates(good); results.forEach(x => { if (x.ok && replaced.has(x.id)) x.replaced = true; }); }
+    if (good.length) {
+        const replaced = await S.saveTemplates(good, isAdmin(req.user) ? 'review' : 'draft', req.user.id);
+        results.forEach(x => { if (x.ok && replaced.has(x.id)) x.replaced = true; });
+        // a creator changing something already in review pulls it back to draft, so an admin never approves a version that changed under them
+        const back = !isAdmin(req.user) ? [...replaced].filter(id => info.get(id)?.status === 'review') : [];
+        if (back.length) await S.setStatus(back, 'draft');
+    }
     res.json({ results });
 }));
 
-// Approve = publish to visitors; unpublish = send back to review. Body: { ids: [...], status: 'approved' | 'review' }.
-// Approving re-runs the full validation on what is stored, so a template that no longer passes can't go live.
+// Change status. Body: { ids: [...], status: 'draft' | 'review' | 'approved' }.
+// Creator: draft -> review (submit) and review -> draft (withdraw), on their own unpublished templates only. Admin: anything, incl. approve/unpublish.
+// Moving to review or approved re-runs the full validation on what is stored.
 app.post('/api/admin/status', auth, h(async (req, res) => {
     const { ids, status } = req.body ?? {};
-    if (!Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every(i => typeof i === 'string')) return res.status(400).json({ error: 'Send { "ids": [ … ], "status": "approved" | "review" }.' });
-    if (status !== 'approved' && status !== 'review') return res.status(400).json({ error: 'status must be "approved" or "review".' });
+    if (!Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every(i => typeof i === 'string')) return res.status(400).json({ error: 'Send { "ids": [ … ], "status": "draft" | "review" | "approved" }.' });
+    if (!STATUSES.includes(status)) return res.status(400).json({ error: 'status must be "draft", "review" or "approved".' });
+    if (!isAdmin(req.user) && status === 'approved') return res.status(403).json({ error: 'Only an admin can publish.' });
     const results = [], ok = [];
     for (const id of ids) {
         const ex = await S.getOne(id);
-        if (!ex) { results.push({ id, ok: false, errors: ['Not found.'] }); continue; }
-        if (status === 'approved') { const r = S.build({}, ex); if (r.errors) { results.push({ id, ok: false, errors: r.errors }); continue; } }
+        if (!canSee(req.user, ex)) { results.push({ id, ok: false, errors: ['Not found.'] }); continue; }
+        if (!canEdit(req.user, ex)) { results.push({ id, ok: false, errors: ['Published templates can only be changed by an admin.'] }); continue; }
+        if (status !== 'draft') { const r = S.build({}, ex); if (r.errors) { results.push({ id, ok: false, errors: r.errors }); continue; } }
         ok.push(id); results.push({ id, ok: true });
     }
-    if (ok.length) await S.setStatus(ok, status);
+    const note = isAdmin(req.user) && status === 'draft' ? String(req.body.note ?? '').trim().slice(0, 500) || null : null; // only an admin can leave a note
+    if (ok.length) await S.setStatus(ok, status, note);
     res.json({ results });
 }));
 
-// Edit (works on templates in review AND live ones; the status is unchanged, so a live edit is live immediately). Body: { meta?: {category, festival, lang, tags, hook, thumb, featured}, body?: <template JSON> }
+// Edit. Admin: any template (live edits are live immediately). Creator: own draft/review only; editing one in review sends it back to draft.
+// Body: { meta?: {category, festival, lang, tags, hook, thumb, featured*}, body?: <template JSON> }   (*admin only)
 app.put('/api/admin/templates/:id', auth, h(async (req, res) => {
     const ex = await S.getOne(req.params.id);
-    if (!ex) return res.status(404).json({ error: 'Not found.' });
-    const r = S.build({ body: req.body?.body, meta: req.body?.meta }, ex);
+    if (!canSee(req.user, ex)) return res.status(404).json({ error: 'Not found.' });
+    if (!canEdit(req.user, ex)) return res.status(403).json({ error: 'This template is published. Only an admin can change it.' });
+    const r = S.build({ body: req.body?.body, meta: metaFor(req.user, req.body?.meta) }, ex);
     if (r.errors) return res.status(422).json({ error: r.errors.join(' '), errors: r.errors });
-    await S.saveTemplates([r]);
-    res.json({ ok: true, warnings: r.warnings });
+    await S.saveTemplates([r], ex.status, ex.createdBy);
+    let status = ex.status;
+    if (!isAdmin(req.user) && ex.status === 'review') { await S.setStatus([ex.id], 'draft'); status = 'draft'; }
+    res.json({ ok: true, warnings: r.warnings, status });
 }));
 
+// Delete. Admin: any. Creator: own unpublished templates.
 app.delete('/api/admin/templates/:id', auth, h(async (req, res) => {
-    const n = await S.deleteTemplate(req.params.id);
-    n ? res.json({ ok: true }) : res.status(404).json({ error: 'Not found.' });
+    const ex = (await S.getInfo([req.params.id])).get(req.params.id);
+    if (!canSee(req.user, ex)) return res.status(404).json({ error: 'Not found.' });
+    if (!canEdit(req.user, ex)) return res.status(403).json({ error: 'Published templates can only be deleted by an admin.' });
+    await S.deleteTemplate(req.params.id);
+    res.json({ ok: true });
 }));
 
 // Filter chips: { languages:[{id,label}], categories:[{id,label:{en,ta},colors}], festivals:[{id,label:{en,ta},colors}] }
-app.put('/api/admin/taxonomy', auth, h(async (req, res) => {
+app.put('/api/admin/taxonomy', ...admin, h(async (req, res) => {
     const t = req.body?.taxonomy;
     if (!t || !Array.isArray(t.languages) || !Array.isArray(t.categories) || !Array.isArray(t.festivals)) return res.status(422).json({ error: 'taxonomy needs languages, categories and festivals arrays.' });
     await S.saveTaxonomy(t);
     res.json({ ok: true });
 }));
 
-app.use((e, _req, res, _next) => { console.error(e); res.status(e.type === 'entity.too.large' ? 413 : 500).json({ error: e.type === 'entity.too.large' ? 'Upload too large.' : 'Server error.' }); });
-S.ensureSchema().then(() => console.log('schema ok')).catch((e) => console.error('ensureSchema failed:', e.message)).finally(() => app.listen(PORT, () => console.log(`MotionStudio API on :${PORT}`)));
+app.use((e, _req, res, _next) => { if (e.status && e.status < 500) return res.status(e.status).json({ error: e.message }); console.error(e); res.status(e.type === 'entity.too.large' ? 413 : 500).json({ error: e.type === 'entity.too.large' ? 'Upload too large.' : 'Server error.' }); });
+S.ensureSchema().then(() => U.ensureUsers({ username: ADMIN_USERNAME, password: ADMIN_PASSWORD })).then((r) => console.log(r.created ? `schema ok; first admin "${r.username}" created` : 'schema ok')).catch((e) => console.error('ensureSchema failed:', e.message)).finally(() => app.listen(PORT, () => console.log(`MotionStudio API on :${PORT}`)));

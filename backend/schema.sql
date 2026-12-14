@@ -16,15 +16,14 @@ create table if not exists templates (
   added           date not null default current_date,
   body            jsonb not null,            -- the full template JSON (layers, keyframes…)
   updated_at      timestamptz not null default now(),
-  status          text not null default 'approved' check (status in ('review','approved'))  -- 'review' = uploaded, hidden from visitors until an admin approves it
+  status          text not null default 'approved' check (status in ('draft','review','approved')),  -- 'draft' = creator's work in progress, 'review' = waiting for an admin, 'approved' = live
+  created_by      int                         -- users.id of the author (null = imported)
 );
 -- existing databases: adds the column; templates that are already live stay live ('approved')
 alter table templates add column if not exists status text not null default 'approved';
-do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'templates_status_check') then
-    alter table templates add constraint templates_status_check check (status in ('review','approved'));
-  end if;
-end $$;
+alter table templates add column if not exists created_by int;
+alter table templates drop constraint if exists templates_status_check;
+alter table templates add constraint templates_status_check check (status in ('draft','review','approved'));
 
 -- one row each: filter chips (languages / categories / festivals) and a version counter the browser cache checks
 create table if not exists taxonomy (
@@ -37,3 +36,15 @@ create table if not exists catalog_state (
 );
 insert into catalog_state (id) values (1) on conflict do nothing;
 insert into taxonomy (id, data) values (1, '{"languages":[{"id":"en","label":"English"},{"id":"ta","label":"தமிழ்"}],"categories":[],"festivals":[]}') on conflict do nothing;
+
+-- accounts: admins (full control) and creators (their own templates). The server also creates this table on start.
+create table if not exists users (
+  id            serial primary key,
+  username      text not null unique check (username ~ '^[a-z0-9][a-z0-9_.-]{2,31}$'),
+  display_name  text not null default '',
+  role          text not null check (role in ('admin','creator')),
+  password_hash text not null,
+  active        boolean not null default true,
+  created_at    timestamptz not null default now(),
+  last_login    timestamptz
+);

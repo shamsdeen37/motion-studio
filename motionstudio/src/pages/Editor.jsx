@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Diamond, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
-import { DKEY, call, hasToken } from './adminApi';
+import { DKEY, call, getUser, hasToken } from './adminApi';
 import { exportMp4 } from '../video/export/exporter';
 import { useSlots } from '../hooks/useSlots';
 import { AdSlot } from '../components/Layout';
@@ -491,7 +491,7 @@ function EditorInner({ base, admin = null, studio = null }) {
             if (admin.mode === 'live') {
                 const r = await call(`/admin/templates/${admin.id}`, { method: 'PUT', body: { body: tpl } });
                 resetCatalog(); // this browser forgets its cached copy; visitors pick it up within a few minutes
-                const where = admin.state === 'review' ? 'Saved. It is still in review — approve it on the Admin page to publish.' : 'Saved — the live JSON is updated. Visitors see it within a few minutes.';
+                const where = getUser()?.role === 'creator' ? 'Saved as a draft. Go back to My templates and press “Send to review” when it is ready.' : admin.state === 'review' ? 'Saved. It is still in review — approve it on the Admin page to publish.' : 'Saved — the live JSON is updated. Visitors see it within a few minutes.';
                 setMsg((r.warnings?.length ? `${where} Warnings: ${r.warnings.join(' ')}` : where) + musicNote);
             } else {
                 const list = JSON.parse(sessionStorage.getItem(DKEY) ?? '[]'), d = list.find(x => x.key === admin.draftKey);
@@ -499,7 +499,7 @@ function EditorInner({ base, admin = null, studio = null }) {
                 let origId = tpl.id; try { origId = JSON.parse(d.text).id ?? origId; } catch { /* keep */ }
                 d.text = JSON.stringify({ ...tpl, id: origId }, null, 2);
                 sessionStorage.setItem(DKEY, JSON.stringify(list));
-                setMsg('Saved to the review list. Go back to Admin and click Upload to publish it.' + musicNote);
+                setMsg('Saved to your upload list. Go back to the Admin page and upload it from there.' + musicNote);
             }
             setSavedSig(JSON.stringify(tpl));
         } catch (e) { setMsg(e.status === 401 ? 'Admin session expired. Log in again on the admin page (your edits here are still open).' : `Could not save: ${e.message}`); }
@@ -665,12 +665,12 @@ function EditorInner({ base, admin = null, studio = null }) {
           <button className="btn sm ghost ed-desk" onClick={saveProject} title="Save project as JSON"><Save size={14}/></button>
           <button className="btn sm ghost ed-desk" onClick={() => openRef.current?.click()} title="Open project JSON"><FolderOpen size={14}/></button>
           {edited && <button className="btn sm ghost ed-desk" onClick={() => { if (window.confirm('Discard all your edits and restore the original template?')) { reset(); setSelRaw(null); } }}>Reset</button>}
-          {admin && admin.mode !== 'preview' && <button className={'btn sm' + (dirty ? '' : ' ghost')} disabled={saving || !dirty} onClick={adminSave} title={admin.mode === 'live' ? (admin.state === 'review' ? 'Save your alignment/layout changes (stays in review)' : 'Update the live template JSON') : 'Write these changes back to the admin review list'}><Upload size={14}/> {saving ? 'Saving…' : dirty ? (admin.mode === 'live' ? (admin.state === 'review' ? 'Save changes' : 'Save & update live') : 'Save to draft') : 'Saved ✓'}</button>}
-          {admin?.mode === 'live' && admin.state === 'review' && <button className="btn sm" disabled={saving || dirty} title={dirty ? 'Save your changes first' : 'Publish this template to visitors'} onClick={async () => { try { const { results } = await call('/admin/status', { method: 'POST', body: { ids: [admin.id], status: 'approved' } }); if (!results[0]?.ok) throw new Error(results[0].errors.join(' ')); resetCatalog(); setMsg('Approved — this template is now available to visitors. Reopen it from Admin to keep editing the live copy.'); } catch (e) { setMsg(`Could not approve: ${e.message}`); } }}>Approve &amp; publish</button>}
+          {admin && admin.mode !== 'preview' && <button className={'btn sm' + (dirty ? '' : ' ghost')} disabled={saving || !dirty} onClick={adminSave} title={admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save your alignment/layout changes (stays unpublished)' : 'Update the live template JSON') : 'Write these changes back to the admin review list'}><Upload size={14}/> {saving ? 'Saving…' : dirty ? (admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save changes' : 'Save & update live') : 'Save to draft') : 'Saved ✓'}</button>}
+          {admin?.mode === 'live' && admin.state === 'review' && getUser()?.role !== 'creator' && <button className="btn sm" disabled={saving || dirty} title={dirty ? 'Save your changes first' : 'Publish this template to visitors'} onClick={async () => { try { const { results } = await call('/admin/status', { method: 'POST', body: { ids: [admin.id], status: 'approved' } }); if (!results[0]?.ok) throw new Error(results[0].errors.join(' ')); resetCatalog(); setMsg('Approved — this template is now available to visitors. Reopen it from Admin to keep editing the live copy.'); } catch (e) { setMsg(`Could not approve: ${e.message}`); } }}>Approve &amp; publish</button>}
           <button className="btn sm" onClick={() => openTab('export')}><Download size={14}/> Export</button>
           <button className={'btn sm ghost ed-desk' + (layout.right ? ' lit' : '')} onClick={() => L({ right: !layout.right })} title="Show / hide the inspector"><PanelRight size={14}/></button>
         </div>
-        {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? (admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
+        {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? (admin.state === 'draft' ? `editing the DRAFT “${admin.id}” (not visible to visitors)` : admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
         <Stage tpl={tpl} sources={stageSources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={visualSel} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
         <QuickBar project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del}/>

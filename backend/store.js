@@ -7,6 +7,10 @@ pool.on('error', (e) => console.error('pg pool error:', e.message));
 /** Adds the review/approve column if the database predates it. Existing templates stay live ('approved'). Runs once at startup, so `npm run migrate` is not required for this. */
 export async function ensureSchema() {
     await pool.query("alter table templates add column if not exists status text not null default 'approved'");
+    await pool.query('alter table templates add column if not exists review_note text'); // why an admin sent it back
+    await pool.query('alter table templates add column if not exists created_by int'); // users.id of the author (null = imported / legacy)
+    await pool.query('alter table templates drop constraint if exists templates_status_check');
+    await pool.query("alter table templates add constraint templates_status_check check (status in ('draft','review','approved'))");
 }
 
 // ---------------------------------------------------------------- validation (mirrors the editor's schema + engine)
@@ -193,19 +197,35 @@ export async function getBody(id) {
 
 export async function getOne(id) {
     if (!ID_RE.test(id)) return null;
-    const { rows } = await pool.query('select * from templates where id = $1', [id]);
+    const { rows } = await pool.query('select t.*, u.display_name as author from templates t left join users u on u.id = t.created_by where t.id = $1', [id]);
     const r = rows[0];
-    return r && { id: r.id, status: r.status, body: r.body, meta: { category: r.category, festival: r.festival, lang: r.lang, tags: r.tags, hook: r.hook, thumb: r.thumb, featured: r.featured } };
+    return r && { id: r.id, status: r.status, createdBy: r.created_by, createdByName: r.author, body: r.body, meta: { category: r.category, festival: r.festival, lang: r.lang, tags: r.tags, hook: r.hook, thumb: r.thumb, featured: r.featured } };
+}
+
+/** Admin/creator listing (never cached, never public). userId = only that creator's templates; null = everything, with the author's name. */
+export async function listForAdmin(userId = null) {
+    const { rows } = await pool.query(`select t.id, t.name, t.category, t.festival, t.lang, t.tags, t.hook, t.thumb, t.duration, t.width, t.height,
+        t.required_images as "requiredImages", t.featured, t.status, to_char(t.added, 'YYYY-MM-DD') as added,
+        floor(extract(epoch from t.updated_at) * 1000)::float8 as v, t.created_by as "createdBy", u.display_name as "createdByName", t.review_note as "reviewNote"
+      from templates t left join users u on u.id = t.created_by
+      where ($1::int is null or t.created_by = $1) order by t.updated_at desc`, [userId]);
+    return rows;
+}
+
+/** Cheap ownership/status lookup for many ids: Map id -> { status, createdBy }. */
+export async function getInfo(ids) {
+    const { rows } = await pool.query('select id, status, created_by as "createdBy" from templates where id = any($1)', [ids]);
+    return new Map(rows.map(r => [r.id, r]));
 }
 
 // ---------------------------------------------------------------- writes (each bumps the version the browsers check)
-const UPSERT = `insert into templates (id, name, category, festival, lang, tags, hook, thumb, duration, width, height, required_images, featured, added, body, status)
-  values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, coalesce($14::date, current_date), $15::jsonb, $16::text)
+const UPSERT = `insert into templates (id, name, category, festival, lang, tags, hook, thumb, duration, width, height, required_images, featured, added, body, status, created_by)
+  values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, coalesce($14::date, current_date), $15::jsonb, $16::text, $17::int)
   on conflict (id) do update set name=excluded.name, category=excluded.category, festival=excluded.festival, lang=excluded.lang, tags=excluded.tags,
     hook=excluded.hook, thumb=excluded.thumb, duration=excluded.duration, width=excluded.width, height=excluded.height,
     required_images=excluded.required_images, featured=excluded.featured, added=case when $14::date is null then templates.added else $14::date end,
     body=excluded.body, updated_at=now(),
-    status = case when $16::text = 'approved' then 'approved' else templates.status end`; // new rows get $16; an existing live template stays live when re-uploaded
+    status = case when $16::text = 'approved' then 'approved' else templates.status end`; // new rows get $16 + author $17; an existing row keeps its author and its status (unless $16 is 'approved')
 
 const touch = () => { cache = null; bodies.clear(); };
 async function tx(fn) {
@@ -215,14 +235,14 @@ async function tx(fn) {
     finally { c.release(); }
 }
 
-/** items: results of build(). status: 'review' (default: hidden until approved) or 'approved'. Returns the ids that already existed (i.e. were replaced). */
-export const saveTemplates = (items, status = 'review') => tx(async (c) => {
+/** items: results of build(). status: 'draft' | 'review' (default) | 'approved' (applies to NEW rows). userId = author of new rows. Returns the ids that already existed (i.e. were replaced). */
+export const saveTemplates = (items, status = 'review', userId = null) => tx(async (c) => {
     const { rows } = await c.query('select id from templates where id = any($1)', [items.map(i => i.id)]);
     for (const { row: r, body } of items)
-        await c.query(UPSERT, [r.id, r.name, r.category, r.festival, r.lang, r.tags, r.hook, r.thumb, r.duration, r.width, r.height, r.required_images, r.featured, r.added, JSON.stringify(body), status]);
+        await c.query(UPSERT, [r.id, r.name, r.category, r.festival, r.lang, r.tags, r.hook, r.thumb, r.duration, r.width, r.height, r.required_images, r.featured, r.added, JSON.stringify(body), status, userId]);
     return new Set(rows.map(r => r.id));
 });
 /** Approve (publish to visitors) or send back to review (hide from visitors). Returns the ids that changed. */
-export const setStatus = (ids, status) => tx(async (c) => (await c.query('update templates set status = $2, updated_at = now() where id = any($1) and status <> $2 returning id', [ids, status])).rows.map(r => r.id));
+export const setStatus = (ids, status, note = null) => tx(async (c) => (await c.query('update templates set status = $2, review_note = $3, updated_at = now() where id = any($1) and status <> $2 returning id', [ids, status, note])).rows.map(r => r.id));
 export const deleteTemplate = (id) => tx(async (c) => (await c.query('delete from templates where id = $1', [id])).rowCount);
 export const saveTaxonomy = (data) => tx((c) => c.query('insert into taxonomy (id, data) values (1, $1::jsonb) on conflict (id) do update set data = excluded.data', [JSON.stringify(data)]));

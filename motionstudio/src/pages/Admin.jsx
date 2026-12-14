@@ -83,6 +83,7 @@ export default function Admin() {
     const [note, setNoteState] = useState(null), [paste, setPaste] = useState(''), [tax, setTax] = useState(null);
     const [drafts, setDrafts] = useState(loadDrafts), [live, setLive] = useState(null), [cur, setCur] = useState(null);
     const [results, setResults] = useState(null), [importErrs, setImportErrs] = useState([]);
+    const [bl, setBl] = useState({ name: '', format: 'vertical', duration: 8, photos: 3 });
     const edRef = useRef(null);
     const setNote = (text, bad = false) => setNoteState(text ? { text, bad } : null);
 
@@ -194,6 +195,15 @@ export default function Admin() {
         setDraftBody(id, { ...b, id }); nav(`/editor/${id}?admin=1${draftKey ? `&draft=${draftKey}` : ''}`);
     };
 
+    // ---- 1b. start from scratch: the server returns a valid blank template, it becomes a draft and opens straight in the editor
+    const createBlank = () => guard(async () => {
+        const qs = new URLSearchParams({ name: bl.name, format: bl.format, duration: String(bl.duration), photos: String(bl.photos) });
+        const { body } = await call(`/admin/blank?${qs}`);
+        const [d] = await checkMany([{ key: uid(), source: 'new from scratch', meta: { ...metaFrom({}, body), featured: false }, text: pretty(body), check: null }]);
+        setDrafts(p => [...p, d]); setCur({ kind: 'draft', key: d.key }); setResults(null);
+        preview(d, d.key); // layers, keyframes, effects and layer order (front/back) are all edited in the editor
+    });
+
     const saveTax = () => guard(async () => {
         const [taxonomy, err] = tryParse(tax); if (err) throw new Error('Taxonomy is not valid JSON.');
         await call('/admin/taxonomy', { method: 'PUT', body: { taxonomy } }); await wrote(); setNote('Taxonomy saved.');
@@ -218,6 +228,17 @@ export default function Admin() {
       {note && <p className={note.bad ? 'err' : ''} style={note.bad ? undefined : { color: OK }}>{note.text}</p>}
 
       <h3>1 · Add templates</h3>
+      <div style={{ ...box, marginBottom: 12 }}>
+        <b style={{ fontSize: 14 }}>Create from scratch</b>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 10, margin: '8px 0' }}>
+          <label style={field}>Name<input className="in" value={bl.name} placeholder="e.g. Eid Wishes" onChange={e => setBl({ ...bl, name: e.target.value })}/></label>
+          <label style={field}>Format<select className="in" value={bl.format} onChange={e => setBl({ ...bl, format: e.target.value })}><option value="vertical">Vertical 9:16</option><option value="horizontal">Horizontal 16:9</option><option value="square">Square 1:1</option></select></label>
+          <label style={field}>Length (s)<input className="in" type="number" min={1} max={120} value={bl.duration} onChange={e => setBl({ ...bl, duration: +e.target.value || 8 })}/></label>
+          <label style={field}>Photos<input className="in" type="number" min={1} max={20} value={bl.photos} onChange={e => setBl({ ...bl, photos: +e.target.value || 1 })}/></label>
+        </div>
+        <button className="btn sm" disabled={busy} onClick={createBlank}>＋ Create &amp; open in editor</button>
+        <span style={{ color: 'var(--m)', fontSize: 13, marginLeft: 8 }}>Add text, lines, shapes, stickers and effects there; use Layer order to put any layer in front of or behind the photos.</span>
+      </div>
       <p style={{ color: 'var(--m)', margin: '0 0 8px' }}>Choose .json files or paste the AI’s answer — code fences and extra chat text are fine. Nothing is saved yet: templates land in the list below where you can edit them, then you send them to the review queue. Visitors only see a template after you approve it.</p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start' }}>
         <label className="btn sm"><Upload size={14}/> Choose .json files<input type="file" accept=".json,application/json" multiple hidden onChange={onFiles}/></label>

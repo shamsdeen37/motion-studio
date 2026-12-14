@@ -1,4 +1,4 @@
-import { evaluate, noise } from './animation';
+import { evaluate, noise, zOf, OVERLAY_Z } from './animation';
 const dims = (s) => ({ w: s.videoWidth || s.width, h: s.videoHeight || s.height });
 const FALLBACK_FONT = 'Impact, Arial Black, sans-serif';
 
@@ -121,7 +121,7 @@ export function renderFrame(ctx, tpl, images, time) {
     // camera: shake offset, whip tilt, collapse squash
     ctx.translate(W / 2 + st.camera.dx, H / 2 + st.camera.dy);
     if (st.camera.rot) ctx.rotate((st.camera.rot * Math.PI) / 180);
-    if (st.camera.sy !== 1) ctx.scale(1, st.camera.sy);
+    if (st.camera.zoom !== 1 || st.camera.sx !== 1 || st.camera.sy !== 1) ctx.scale(st.camera.zoom * st.camera.sx, st.camera.zoom * st.camera.sy);
     ctx.translate(-W / 2, -H / 2);
     // optional background
     if (tpl.background) drawBackground(ctx, tpl.background, W, H);
@@ -144,18 +144,15 @@ export function renderFrame(ctx, tpl, images, time) {
                 ctx.fillText(effect.text, off * (r % 2 ? -1 : 1) + c * tw, r * size * 0.78);
         ctx.restore();
     }
-    drawShapes(ctx, st.shapes.filter(s => s.layer.behind), W, H); // shapes that sit behind the photos
-    // text that sits behind the people
-    drawTexts(ctx, st.texts.filter(t => t.layer.behind), W);
     const rgb = st.effects.find(e => e.effect.type === 'rgb-split');
     const grade = tpl.grade ?? '';
-    for (const im of st.images) {
+    const drawPhoto = (im) => {
         const src = im.layer.vid ? images.video?.(im.layer, time) : images[im.layer.slot] ?? (im.layer.fallback != null ? images[im.layer.fallback] : null);
-        if (!src) continue;
+        if (!src) return;
         const { w, h } = dims(src);
         const bx = im.bx * W, by = im.by * H, bw = im.bw * W, bh = im.bh * H;
-        if (bw < 1 || bh < 1) continue;
-        const draw = (ox, k, alpha, blur, comp, tint) => {
+        if (bw < 1 || bh < 1) return;
+        const draw = (ox, k, alpha, blur, comp, tint, oy = 0) => {
             ctx.save();
             if (!im.layer.noclip) { ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.clip(); }
             ctx.globalAlpha = alpha;
@@ -167,7 +164,7 @@ export function renderFrame(ctx, tpl, images, time) {
             if (im.layer.glow) { ctx.shadowColor = im.layer.glowColor ?? '#ffffff'; ctx.shadowBlur = im.layer.glow; }
             // `anchor: 'bottom'` keeps cut-out people standing on the bottom edge of their box while scaling
             const cy = im.layer.anchor === 'bottom' ? by + bh - (h * fill) / 2 : by + bh / 2;
-            ctx.translate(bx + bw / 2 + im.x + ox, cy + im.y);
+            ctx.translate(bx + bw / 2 + im.x + ox, cy + im.y + oy);
             ctx.rotate((im.rotation * Math.PI) / 180);
             ctx.drawImage(src, (-w * fill) / 2, (-h * fill) / 2, w * fill, h * fill);
             if (tint) { ctx.filter = 'none'; ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = tint; ctx.fillRect(-W, -H, W * 2, H * 2); }
@@ -177,16 +174,16 @@ export function renderFrame(ctx, tpl, images, time) {
         if (im.layer.scene) { ctx.translate(W / 2 + st.scene.x, H + st.scene.y); ctx.scale(st.scene.z, st.scene.z); ctx.translate(-W / 2, -H); }
         if (im.echo > 0.01) draw(0, 1.35, im.echo * im.opacity, 10);
         if (rgb) {
-            const o = 18 * rgb.intensity;
-            draw(-o, 1, im.opacity, im.blur, 'lighter', '#ff0000'); draw(0, 1, im.opacity, im.blur, 'lighter', '#00ff00'); draw(o, 1, im.opacity, im.blur, 'lighter', '#0000ff');
+            const o = (rgb.effect.amount ?? 18) * rgb.intensity, ang = ((rgb.effect.angle ?? 0) * Math.PI) / 180, ox = Math.cos(ang) * o, oy = Math.sin(ang) * o;
+            draw(-ox, 1, im.opacity, im.blur, 'lighter', '#ff0000', -oy); draw(0, 1, im.opacity, im.blur, 'lighter', '#00ff00'); draw(ox, 1, im.opacity, im.blur, 'lighter', '#0000ff', oy);
         } else draw(0, 1, im.opacity, im.blur);
         ctx.restore();
-    }
+    };
     // sweeping curved lines
-    for (const { layer, head, tail, opacity } of st.lines) {
+    const drawLine = ({ layer, head, tail, opacity }) => {
         const [p0, p1, p2] = layer.path.map(([x, y]) => [x * W, y * H]);
         const a = Math.min(head, tail), b = Math.max(head, tail);
-        if (b - a < 0.002) continue;
+        if (b - a < 0.002) return;
         ctx.save();
         ctx.globalAlpha = opacity;
         ctx.strokeStyle = layer.color ?? '#fff';
@@ -198,10 +195,10 @@ export function renderFrame(ctx, tpl, images, time) {
         for (let i = 0; i <= n; i++) { const [x, y] = qb(p0, p1, p2, a + ((b - a) * i) / n); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
         ctx.stroke();
         ctx.restore();
-    }
+    };
     // procedural stickers
-    for (const s of st.stickers) {
-        if (s.layer.kind !== 'heart') continue;
+    const drawSticker = (s) => {
+        if (s.layer.kind !== 'heart') return;
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, s.opacity));
         ctx.translate(s.layer.x + s.x, s.layer.y + s.y);
@@ -209,45 +206,86 @@ export function renderFrame(ctx, tpl, images, time) {
         ctx.scale(s.scale, s.scale);
         drawHeart(ctx, s.layer.size ?? 150, s.arrow, s.heart);
         ctx.restore();
-    }
-    drawShapes(ctx, st.shapes.filter(s => !s.layer.behind), W, H); // motion-graphics shapes: above photos, below text
+    };
+    // Every visible layer goes into ONE list and is drawn back -> front by its `z` (see zOf in animation.js).
+    // Ties: photos, lines, stickers, shapes, then text; after that, the order inside the layer list.
+    const items = [];
+    const add = (kind, rank, list, run) => list.forEach((x, i) => items.push({ z: zOf(x.layer, kind), rank, i, run: () => run(x) }));
+    add('image', 0, st.images, drawPhoto);
+    add('line', 1, st.lines, drawLine);
+    add('sticker', 2, st.stickers, drawSticker);
+    add('shape', 3, st.shapes, (s) => drawShapes(ctx, [s], W, H));
+    add('text', 4, st.texts, (t) => drawTexts(ctx, [t], W));
+    items.sort((p, q) => p.z - q.z || p.rank - q.rank || p.i - q.i);
+    for (const it of items) if (it.z < OVERLAY_Z) it.run();
     ctx.restore();
     const f = Math.floor(time * tpl.fps);
     for (const { effect, intensity, progress } of st.effects) {
-        if (effect.type === 'fade') { ctx.fillStyle = '#000'; ctx.globalAlpha = progress; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; continue; }
+        if (effect.type === 'fade') { // mode 'out' (default): fades to a colour; 'in': starts on the colour and clears
+            ctx.fillStyle = effect.color ?? '#000'; ctx.globalAlpha = Math.max(0, Math.min(1, effect.mode === 'in' ? 1 - progress : progress)); ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; continue;
+        }
         if (effect.type === 'flash') {
+            ctx.save();
+            if (effect.blend) ctx.globalCompositeOperation = effect.blend; // e.g. 'screen', 'lighter', 'overlay'
             ctx.fillStyle = effect.color ?? '#fff';
-            ctx.globalAlpha = Math.min(1, intensity);
+            ctx.globalAlpha = Math.max(0, Math.min(1, intensity));
             ctx.fillRect(0, 0, W, H);
-            ctx.globalAlpha = 1;
+            ctx.restore();
         }
         // vertical slices: strips of the frame slide apart (alternating up / down) and settle back
         else if (effect.type === 'vslice') {
             const n = Math.max(2, Math.min(40, Math.round(effect.count ?? 6))), sw = W / n;
             for (let i = 0; i < n; i++) {
-                const dy = Math.round((i % 2 ? 1 : -1) * H * 0.25 * intensity), x = Math.floor(i * sw), w = Math.ceil(sw);
+                const dy = Math.round((i % 2 ? 1 : -1) * H * (effect.amount ?? 0.25) * intensity), x = Math.floor(i * sw), w = Math.ceil(sw);
                 if (!dy) continue;
                 ctx.drawImage(ctx.canvas, x, 0, w, H, x, dy, w, H);
-                ctx.fillStyle = '#000';
+                ctx.fillStyle = effect.color ?? '#000';
                 ctx.fillRect(x, dy > 0 ? 0 : H + dy, w, Math.abs(dy));
             }
         }
         // spotlight: darkens everything outside a soft circle; x, y and radius are fractions of the frame
         else if (effect.type === 'spotlight') {
-            const cx = (effect.x ?? 0.5) * W, cy = (effect.y ?? 0.45) * H, r = (effect.radius ?? 0.35) * Math.min(W, H);
-            const g = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.5);
-            g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000');
+            const cx = (effect.x ?? 0.5) * W, cy = (effect.y ?? 0.45) * H, r = (effect.radius ?? 0.35) * Math.min(W, H), soft = effect.softness ?? 1.5;
+            const g = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * Math.max(0.7, soft));
+            g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, effect.color ?? '#000');
             ctx.fillStyle = g;
             ctx.globalAlpha = Math.max(0, Math.min(1, (effect.intensity ?? 0.8) * Math.min(1, progress * 6, (1 - progress) * 6)));
             ctx.fillRect(0, 0, W, H);
             ctx.globalAlpha = 1;
         }
         else if (effect.type === 'glitch') {
-            for (let i = 0; i < 6; i++) {
-                const y = Math.floor(((noise(f, i) + 1) / 2) * H), sh = 20 + Math.floor(((noise(f, i + 9) + 1) / 2) * 80);
-                const dx = noise(f, i + 20) * 60 * intensity;
+            const n = Math.max(1, Math.min(40, Math.round(effect.slices ?? 6)));
+            for (let i = 0; i < n; i++) {
+                const y = Math.floor(((noise(f, i) + 1) / 2) * H), sh = 20 + Math.floor(((noise(f, i + 9) + 1) / 2) * (effect.maxHeight ?? 80));
+                const dx = noise(f, i + 20) * (effect.shift ?? 60) * intensity;
                 ctx.drawImage(ctx.canvas, 0, y, W, sh, dx, y, W, sh);
             }
+        }
+        // whole-frame blur (amount = px at intensity 1)
+        else if (effect.type === 'blur') {
+            const px = (effect.amount ?? 14) * intensity;
+            if (px > 0.3) { ctx.save(); ctx.filter = `blur(${px}px)`; ctx.drawImage(ctx.canvas, 0, 0); ctx.restore(); }
+        }
+        // pixelate: block size in px at intensity 1
+        else if (effect.type === 'pixelate') {
+            const b = Math.max(1, Math.round((effect.size ?? 28) * intensity));
+            if (b > 1) { const sw = Math.max(1, Math.ceil(W / b)), sh = Math.max(1, Math.ceil(H / b)); ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(ctx.canvas, 0, 0, W, H, 0, 0, sw, sh); ctx.drawImage(ctx.canvas, 0, 0, sw, sh, 0, 0, W, H); ctx.restore(); }
+        }
+        // scanlines (CRT / VHS look)
+        else if (effect.type === 'scanlines') {
+            const gap = Math.max(2, Math.round(effect.gap ?? 4));
+            ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, intensity * (effect.alpha ?? 0.35))); ctx.fillStyle = effect.color ?? '#000';
+            for (let y = 0; y < H; y += gap) ctx.fillRect(0, y, W, Math.max(1, gap / 2));
+            ctx.restore();
+        }
+        // cinema bars slide in from top and bottom
+        else if (effect.type === 'letterbox') {
+            const bar = H * (effect.bar ?? 0.12) * Math.min(1, intensity);
+            ctx.fillStyle = effect.color ?? '#000'; ctx.fillRect(0, 0, W, bar); ctx.fillRect(0, H - bar, W, bar);
+        }
+        // colour wash with any blend mode
+        else if (effect.type === 'tint') {
+            ctx.save(); ctx.globalCompositeOperation = effect.blend ?? 'overlay'; ctx.globalAlpha = Math.max(0, Math.min(1, intensity)); ctx.fillStyle = effect.color ?? '#ff3366'; ctx.fillRect(0, 0, W, H); ctx.restore();
         }
     }
     // persistent look: vignette + grain
@@ -264,7 +302,7 @@ export function renderFrame(ctx, tpl, images, time) {
             ctx.fillStyle = `rgba(255,255,255,${0.04 + ((noise(f, i + 50) + 1) / 2) * 0.06})`;
             ctx.fillRect(((noise(f, i + 100) + 1) / 2) * W, ((noise(f, i + 200) + 1) / 2) * H, 3, 3);
         }
-    drawTexts(ctx, st.texts.filter(t => !t.layer.behind), W);
+    for (const it of items) if (it.z >= OVERLAY_Z) it.run(); // overlay band: above effects, vignette and grain (text by default)
 }
 
 const SEG = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;

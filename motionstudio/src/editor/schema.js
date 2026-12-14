@@ -1,3 +1,4 @@
+import { CURVES } from '../engine/animation';
 // Describes what can be edited for every layer kind. Track names match engine/animation.js exactly.
 const T = (k, l, d, min, max, step) => ({ k, l, d, min, max, step });
 
@@ -56,14 +57,28 @@ export const FIELDS = {
     sticker: [F('x', 'Position X', 'num', { min: -500, max: 3000, step: 1 }), F('y', 'Position Y', 'num', { min: -500, max: 3000, step: 1 }), F('size', 'Size', 'num', { min: 20, max: 800, step: 1 }), F('angle', 'Base angle °', 'num', { min: -180, max: 180, step: 0.5 })],
 };
 
-export const FX_TYPES = ['flash', 'shake', 'rgb-split', 'glitch', 'whip', 'collapse', 'fade', 'textwall', 'vslice', 'spotlight'];
-const FXC = [F('start', 'Start (s)', 'num', { min: 0, max: 600, step: 0.05 }), F('duration', 'Duration (s)', 'num', { min: 0.02, max: 30, step: 0.05 }), F('intensity', 'Intensity', 'num', { min: 0, max: 3, step: 0.05 })];
+export const FX_TYPES = ['flash', 'shake', 'rgb-split', 'glitch', 'whip', 'collapse', 'fade', 'textwall', 'vslice', 'spotlight', 'zoom', 'blur', 'pixelate', 'scanlines', 'letterbox', 'tint'];
+export const BLENDS = ['', 'screen', 'lighter', 'overlay', 'multiply', 'soft-light', 'hard-light', 'color-dodge', 'difference'];
+const FXB = [F('start', 'Start (s)', 'num', { min: 0, max: 600, step: 0.05 }), F('duration', 'Duration (s)', 'num', { min: 0.02, max: 30, step: 0.05 })];
+// Intensity goes up to 10 (high levels); `curve` shapes how the strength rises and falls over the effect's life.
+const FXC = [...FXB, F('intensity', 'Intensity / level', 'num', { min: 0, max: 10, step: 0.05 }), F('curve', 'Strength curve', 'select', { options: CURVES })];
 export const FX_FIELDS = {
-    flash: [...FXC, F('color', 'Colour', 'color')], shake: FXC, 'rgb-split': FXC, glitch: FXC, collapse: FXC, fade: FXC.slice(0, 2),
+    flash: [...FXC, F('color', 'Colour', 'color'), F('blend', 'Blend mode', 'select', { options: BLENDS })],
+    shake: [...FXC, F('amount', 'Max shake px', 'num', { min: 0, max: 200, step: 1 }), F('rotate', 'Tilt °', 'num', { min: 0, max: 20, step: 0.1 })],
+    'rgb-split': [...FXC, F('amount', 'Split px', 'num', { min: 0, max: 120, step: 1 }), F('angle', 'Split angle °', 'num', { min: -180, max: 180, step: 1 })],
+    glitch: [...FXC, F('slices', 'Slices', 'num', { min: 1, max: 40, step: 1 }), F('shift', 'Max shift px', 'num', { min: 0, max: 400, step: 1 }), F('maxHeight', 'Slice height px', 'num', { min: 10, max: 400, step: 5 })],
+    collapse: [...FXB, F('direction', 'Direction', 'select', { options: ['v', 'h'] })],
+    fade: [...FXB, F('color', 'Colour', 'color'), F('mode', 'Mode', 'select', { options: ['out', 'in'] })],
     whip: [...FXC, F('angle', 'Angle °', 'num', { min: -30, max: 30, step: 0.5 }), F('dy', 'Drop px', 'num', { min: -300, max: 300, step: 1 })],
-    vslice: [...FXC, F('count', 'Slices', 'num', { min: 2, max: 40, step: 1 })],
-    spotlight: [...FXC, F('x', 'Center X (0–1)', 'num', { min: 0, max: 1, step: 0.01 }), F('y', 'Center Y (0–1)', 'num', { min: 0, max: 1, step: 0.01 }), F('radius', 'Radius', 'num', { min: 0.05, max: 1.5, step: 0.01 })],
-    textwall: [...FXC.slice(0, 2), F('text', 'Text', 'str'), F('font', 'Font', 'font'), F('size', 'Size', 'num', { min: 80, max: 1200, step: 10 }), F('color', 'Colour', 'color'), F('angle', 'Angle °', 'num', { min: -45, max: 45, step: 1 }), F('blur', 'Blur', 'num', { min: 0, max: 30, step: 1 }), F('travel', 'Travel', 'num', { min: 0, max: 3, step: 0.05 }), F('alpha', 'Opacity', 'num', { min: 0, max: 1, step: 0.05 })],
+    vslice: [...FXC, F('count', 'Slices', 'num', { min: 2, max: 40, step: 1 }), F('amount', 'Travel (× height)', 'num', { min: 0, max: 1, step: 0.01 }), F('color', 'Gap colour', 'color')],
+    spotlight: [...FXB, F('intensity', 'Darkness', 'num', { min: 0, max: 1, step: 0.05 }), F('x', 'Center X (0–1)', 'num', { min: 0, max: 1, step: 0.01 }), F('y', 'Center Y (0–1)', 'num', { min: 0, max: 1, step: 0.01 }), F('radius', 'Radius', 'num', { min: 0.05, max: 1.5, step: 0.01 }), F('softness', 'Edge softness', 'num', { min: 0.7, max: 4, step: 0.05 }), F('color', 'Colour', 'color')],
+    zoom: [...FXC, F('amount', 'Zoom (+in / −out)', 'num', { min: -0.9, max: 3, step: 0.01 })],
+    blur: [...FXC, F('amount', 'Blur px', 'num', { min: 0, max: 80, step: 0.5 })],
+    pixelate: [...FXC, F('size', 'Block size px', 'num', { min: 2, max: 200, step: 1 })],
+    scanlines: [...FXC, F('gap', 'Line gap px', 'num', { min: 2, max: 20, step: 1 }), F('alpha', 'Line strength', 'num', { min: 0, max: 1, step: 0.05 }), F('color', 'Colour', 'color')],
+    letterbox: [...FXC, F('bar', 'Bar height (× frame)', 'num', { min: 0.02, max: 0.45, step: 0.01 }), F('color', 'Colour', 'color')],
+    tint: [...FXC, F('color', 'Colour', 'color'), F('blend', 'Blend mode', 'select', { options: BLENDS })],
+    textwall: [...FXB, F('text', 'Text', 'str'), F('font', 'Font', 'font'), F('size', 'Size', 'num', { min: 80, max: 1200, step: 10 }), F('color', 'Colour', 'color'), F('angle', 'Angle °', 'num', { min: -45, max: 45, step: 1 }), F('blur', 'Blur', 'num', { min: 0, max: 30, step: 1 }), F('travel', 'Travel', 'num', { min: 0, max: 3, step: 0.05 }), F('alpha', 'Opacity', 'num', { min: 0, max: 1, step: 0.05 })],
 };
 
 export const GRADES = [['None', ''], ['Warm', 'contrast(1.05) saturate(1.1) sepia(0.15)'], ['Cool', 'contrast(1.05) saturate(1.05) hue-rotate(-12deg)'], ['Vivid', 'contrast(1.1) saturate(1.4)'], ['Black & white', 'grayscale(1) contrast(1.15)'], ['Faded', 'contrast(0.9) saturate(0.8) brightness(1.08)']];

@@ -11,6 +11,26 @@ const ease = {
     elastic: t => (t === 0 || t === 1 ? t : Math.pow(2, -10 * t) * Math.sin(((t * 10 - 0.75) * (2 * Math.PI)) / 3) + 1),
 };
 export const EASES = Object.keys(ease);
+/** How an effect's strength moves over its life (p = 0..1). 'decay' is the original behaviour and the default. */
+const envelopes = {
+    decay: p => 1 - p,
+    attack: p => p,
+    pulse: p => Math.sin(Math.PI * p),
+    bell: p => Math.pow(Math.sin(Math.PI * p), 2),
+    hold: p => Math.min(1, p * 8, (1 - p) * 8),
+    flat: () => 1,
+};
+export const CURVES = Object.keys(envelopes);
+export const envelope = (name, p) => (envelopes[name] ?? envelopes.decay)(p);
+/** Default stacking (z) per layer kind. Higher = in front. Reproduces the old fixed order, so existing templates look identical.
+ *  z >= OVERLAY_Z is drawn on top of effects, vignette and grain (this is where text lived before). A layer's own `z` always wins. */
+export const OVERLAY_Z = 100;
+export const DEFAULT_Z = { image: 0, line: 10, sticker: 20, shape: 30, text: OVERLAY_Z };
+export function zOf(layer, kind) {
+    if (Number.isFinite(layer.z)) return layer.z;
+    if (layer.behind) return kind === 'shape' ? -20 : kind === 'text' ? -10 : DEFAULT_Z[kind]; // legacy "behind" flag
+    return DEFAULT_Z[kind];
+}
 export function sample(track, t, fallback) {
     if (!track || track.length === 0)
         return fallback;
@@ -85,7 +105,7 @@ export function evaluate(tpl, time) {
         };
     });
     const effects = [];
-    let camera = { dx: 0, dy: 0, rot: 0, sy: 1 };
+    let camera = { dx: 0, dy: 0, rot: 0, sy: 1, sx: 1, zoom: 1 };
     for (const effect of tpl.effects) {
         if (effect.hidden)
             continue;
@@ -93,18 +113,24 @@ export function evaluate(tpl, time) {
         for (const s of starts) {
             if (time >= s && time < s + effect.duration) {
                 const progress = (time - s) / effect.duration;
-                const intensity = (effect.intensity ?? 1) * (1 - progress);
+                const intensity = (effect.intensity ?? 1) * envelope(effect.curve, progress);
                 effects.push({ effect, progress, intensity });
                 if (effect.type === 'shake') {
                     const f = Math.floor(time * tpl.fps);
-                    camera = { ...camera, dx: camera.dx + noise(f, 3) * 30 * intensity, dy: camera.dy + noise(f, 4) * 30 * intensity };
+                    const amt = effect.amount ?? 30; // max pixels at intensity 1
+                    camera = { ...camera, dx: camera.dx + noise(f, 3) * amt * intensity, dy: camera.dy + noise(f, 4) * amt * intensity, rot: camera.rot + noise(f, 5) * (effect.rotate ?? 0) * intensity };
                 }
+                // zoom: punch-in / pull-out of the whole frame (negative amount = pull out)
+                if (effect.type === 'zoom')
+                    camera = { ...camera, zoom: camera.zoom * Math.max(0.05, 1 + (effect.amount ?? 0.15) * intensity) };
                 // whip: the whole frame tilts and settles back (leaves black wedges at the corners)
                 if (effect.type === 'whip')
                     camera = { ...camera, rot: camera.rot + (effect.angle ?? 7) * intensity, dy: camera.dy + (effect.dy ?? 0) * intensity };
                 // collapse: frame squashes to a thin horizontal line (CRT switch-off)
-                if (effect.type === 'collapse')
-                    camera = { ...camera, sy: Math.max(0.012, 1 - Math.pow(progress, 1.5)) };
+                if (effect.type === 'collapse') {
+                    const k = Math.max(0.012, 1 - Math.pow(progress, 1.5));
+                    camera = effect.direction === 'h' ? { ...camera, sx: k } : { ...camera, sy: k };
+                }
             }
         }
     }

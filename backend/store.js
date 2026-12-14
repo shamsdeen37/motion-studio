@@ -12,7 +12,11 @@ export async function ensureSchema() {
 // ---------------------------------------------------------------- validation (mirrors the editor's schema + engine)
 export const ID_RE = /^[a-z0-9_-]{1,80}$/;
 const EASES = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'punch', 'hold', 'back', 'bounce', 'elastic'];
-const FX = ['flash', 'shake', 'rgb-split', 'glitch', 'whip', 'collapse', 'fade', 'textwall', 'vslice', 'spotlight'];
+const FX = ['flash', 'shake', 'rgb-split', 'glitch', 'whip', 'collapse', 'fade', 'textwall', 'vslice', 'spotlight', 'zoom', 'blur', 'pixelate', 'scanlines', 'letterbox', 'tint'];
+const CURVES = ['decay', 'attack', 'pulse', 'bell', 'hold', 'flat'];
+const BLENDS = ['source-over', 'screen', 'lighter', 'overlay', 'multiply', 'soft-light', 'hard-light', 'color-dodge', 'difference'];
+const FX_NUM = { intensity: [0, 10], amount: [-5, 500], rotate: [0, 45], shift: [0, 1000], slices: [1, 40], maxHeight: [1, 1000], count: [2, 40], size: [1, 2000], gap: [2, 50], alpha: [0, 1], bar: [0, 0.5], softness: [0.5, 10], radius: [0, 3], x: [-1, 2], y: [-1, 2], angle: [-360, 360], dy: [-1000, 1000], travel: [0, 10], blur: [0, 200] };
+const Z_LIMIT = 100_000;
 const TRACKS = {
     imageLayers: ['x', 'y', 'scale', 'rotation', 'opacity', 'blur', 'echo', 'bx', 'by', 'bw', 'bh'],
     textLayers: ['mx', 'my', 'scale', 'rot', 'opacity'],
@@ -51,6 +55,7 @@ export function lint(b) {
             if (!(l.start >= 0) || !(l.end > l.start)) errors.push(`${w}: need 0 ≤ start < end.`);
             else if (l.end > D + 0.01) errors.push(`${w}: end ${l.end} is after duration ${D}.`);
             for (const k of TRACKS[list]) if (l[k] !== undefined) keys(w, k, l[k]);
+            if (l.z !== undefined && !(Number.isFinite(l.z) && Math.abs(l.z) <= Z_LIMIT)) errors.push(`${w}: "z" (layer order) must be a number between -${Z_LIMIT} and ${Z_LIMIT}.`);
             if (list === 'imageLayers') {
                 for (const [k, s] of [['slot', l.slot], ['fallback', l.fallback]]) if ((s !== undefined || k === 'slot') && !(Number.isInteger(s) && s >= 0 && s < slots)) errors.push(`${w}: "${k}" must be an integer in 0…${slots - 1}.`);
                 used.add(l.slot); if (l.fallback !== undefined) used.add(l.fallback);
@@ -72,6 +77,9 @@ export function lint(b) {
         const w = `effects[${i}]`;
         if (!FX.includes(e.type)) errors.push(`${w}: unknown type "${e.type}".`);
         if (!(e.duration > 0)) errors.push(`${w}: "duration" must be > 0.`);
+        if (e.curve !== undefined && !CURVES.includes(e.curve)) errors.push(`${w}: unknown curve "${e.curve}" (use ${CURVES.join(', ')}).`);
+        if (e.blend !== undefined && !BLENDS.includes(e.blend)) errors.push(`${w}: unknown blend "${e.blend}".`);
+        for (const [k, [lo, hi]] of Object.entries(FX_NUM)) if (e[k] !== undefined && !(Number.isFinite(e[k]) && e[k] >= lo && e[k] <= hi)) errors.push(`${w}: "${k}" must be a number from ${lo} to ${hi}.`);
         if (e.trigger === 'beat') { if (!Array.isArray(b.beats) || !b.beats.length) errors.push(`${w}: trigger "beat" needs a non-empty top-level "beats" array.`); }
         else if (!(e.start >= 0)) errors.push(`${w}: "start" is required (or use trigger "beat").`);
         else if (e.start + e.duration > D + 0.01) warnings.push(`${w}: runs past the end of the video.`);
@@ -79,7 +87,36 @@ export function lint(b) {
     for (const k of ['z', 'x', 'y']) if (b.scene?.[k] !== undefined) keys('scene', k, b.scene[k]);
     if (b.background !== undefined && !BG_TYPES.includes(b.background?.type ?? 'radial')) errors.push(`background.type must be one of ${BG_TYPES.join(', ')}.`);
     for (let s = 0; s < b.requiredImages; s++) if (!used.has(s)) warnings.push(`Photo slot ${s} is never used by an image layer.`);
+    const seen = new Set();
+    for (const list of Object.keys(TRACKS)) for (const l of b[list] ?? []) if (l.id) { if (seen.has(l.id)) warnings.push(`Layer id "${l.id}" is used more than once.`); seen.add(l.id); }
     return { errors, warnings };
+}
+
+// ---------------------------------------------------------------- start a template from scratch
+export const FORMATS = { vertical: [1080, 1920], horizontal: [1920, 1080], square: [1080, 1080] };
+/**
+ * A valid, empty-but-working template for the admin to start from: one photo layer per slot (each with a punch-in), a title text,
+ * a background, and no effects. Layer order is explicit (z), so text/lines/shapes can be moved in front of or behind the photos.
+ * opts: { name, format: vertical|horizontal|square, width?, height?, duration?, fps?, photos? }
+ */
+export function blank(opts = {}) {
+    const [fw, fh] = FORMATS[opts.format] ?? FORMATS.vertical;
+    const num = (v, d, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+    const width = Math.round(num(opts.width, fw, 120, 4000)), height = Math.round(num(opts.height, fh, 120, 4000));
+    const duration = num(opts.duration, 8, 1, 120), fps = Math.round(num(opts.fps, 30, 12, 60)), photos = Math.round(num(opts.photos, 3, 1, 20));
+    const name = String(opts.name ?? '').trim().slice(0, 120) || 'New template';
+    const r = (n) => +n.toFixed(3), seg = duration / photos;
+    return {
+        id: slug(name) || 'new_template', name, width, height, duration: r(duration), fps, requiredImages: photos, beats: [],
+        background: { type: 'linear', from: '#1e1b4b', to: '#8B5CF6', angle: 180 }, vignette: 0.4, grain: 0,
+        imageLayers: Array.from({ length: photos }, (_, i) => ({
+            id: `photo_${i + 1}`, slot: i, start: r(i * seg), end: r((i + 1) * seg), fit: 'cover', z: i,
+            scale: [{ t: 0, v: 1.15 }, { t: 0.4, v: 1, ease: 'punch' }],
+        })),
+        textLayers: [{ id: 'title', text: 'YOUR TITLE', start: 0, end: r(Math.min(duration, 3)), x: width / 2, y: Math.round(height * 0.82), size: Math.round(height * 0.07), fill: '#ffffff', stroke: '#000000', strokeW: 8, weight: 900, z: 100,
+            scale: [{ t: 0, v: 0 }, { t: 0.18, v: 1.15, ease: 'easeOut' }, { t: 0.32, v: 1, ease: 'easeInOut' }] }],
+        lineLayers: [], stickerLayers: [], shapeLayers: [], effects: [],
+    };
 }
 
 // ---------------------------------------------------------------- normalise one template -> DB row

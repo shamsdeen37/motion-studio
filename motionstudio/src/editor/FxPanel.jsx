@@ -13,6 +13,13 @@ export const EFFECTS = [
     E('fade', '◑', 'Fade', { duration: 0.8 }),
     E('vslice', '▥', 'Slices', { duration: 0.5, intensity: 1, count: 6 }),
     E('spotlight', '◎', 'Spotlight', { duration: 1.5, intensity: 0.8 }),
+    E('zoom', '⊕', 'Zoom punch', { duration: 0.4, intensity: 1, amount: 0.25, curve: 'pulse' }),
+    E('blur', '◌', 'Blur', { duration: 0.5, intensity: 1, amount: 16, curve: 'pulse' }),
+    E('pixelate', '▦', 'Pixelate', { duration: 0.4, intensity: 1, size: 32, curve: 'pulse' }),
+    E('scanlines', '☰', 'Scanlines', { duration: 1.5, intensity: 1, curve: 'hold' }),
+    E('letterbox', '▬', 'Cinema bars', { duration: 2, intensity: 1, bar: 0.12, curve: 'hold' }),
+    E('tint', '◐', 'Colour tint', { duration: 1, intensity: 0.6, color: '#ff3366', blend: 'overlay', curve: 'hold' }),
+    E('collapse', '═', 'Collapse', { duration: 0.5 }),
 ];
 
 // touch screens: a draggable button swallows the swipe, so the list would not scroll

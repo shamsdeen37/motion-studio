@@ -63,6 +63,15 @@ app.get('/api/admin/templates/:id', auth, h(async (req, res) => {
 const split = (raw) => { const { meta, ...body } = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}; return { body, meta }; };
 const nameOf = (body) => body.id ?? body.name ?? '(unnamed)';
 
+// Start from scratch: returns a valid blank template body (not saved). Query: ?name=&format=vertical|horizontal|square&duration=&photos=&fps=
+// The admin page turns it into a draft, opens it in the editor, and uploads it like any other template.
+app.get('/api/admin/blank', auth, h(async (req, res) => {
+    const body = S.blank(req.query);
+    const r = S.build({ body });
+    if (r.errors) return res.status(500).json({ error: r.errors.join(' ') });
+    res.json({ body: r.body, warnings: r.warnings });
+}));
+
 // Dry run: runs the exact same checks as a real save, writes nothing, touches no database. The admin page calls this while you edit.
 app.post('/api/admin/validate', auth, h(async (req, res) => {
     const list = req.body?.templates;

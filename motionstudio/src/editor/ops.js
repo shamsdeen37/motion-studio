@@ -1,6 +1,6 @@
 import { KINDS } from './schema';
 import { uid } from './useProject';
-import { sample } from '../engine/animation';
+import { sample, zOf, OVERLAY_Z } from '../engine/animation';
 
 export const listOf = (d, kind) => d[KINDS[kind].list] ?? (d[KINDS[kind].list] = []);
 export const getLayer = (p, sel) => (!sel ? null : sel.kind === 'audio' ? (p.audio ?? null) : sel.kind === 'scene' ? (p.scene ?? {}) : (p[KINDS[sel.kind].list] ?? [])[sel.i]);
@@ -17,6 +17,39 @@ export function defaultLayer(kind, t, W, H) {
         default: return null;
     }
 }
+
+// ---------------------------------------------------------------- layer order (z): what is in front of what
+export const Z_KINDS = ['image', 'line', 'sticker', 'shape', 'text']; // tie-break order when two layers have the same z (same as the renderer)
+/** Every visual layer, back -> front, exactly as the renderer stacks them. */
+export function zStack(d) {
+    const all = [];
+    Z_KINDS.forEach((kind, rank) => (d[KINDS[kind].list] ?? []).forEach((l, i) => all.push({ kind, i, l, rank, z: zOf(l, kind) })));
+    return all.sort((a, b) => a.z - b.z || a.rank - b.rank || a.i - b.i);
+}
+const overlaps = (a, b) => a.start < b.end && b.start < a.end;
+/**
+ * Moves one layer in the stack: 'front' | 'back' | 'forward' | 'backward'.
+ * forward/backward hop over the next layer that is on screen at the same time (so one click always changes something you can see).
+ * Afterwards every layer gets an explicit, evenly spaced z, so the order is exact and survives saving. Layers that were above effects
+ * (text by default) stay in that band unless they are moved out of it. Returns the target's new z.
+ */
+export function moveZ(d, kind, i, dir) {
+    const st = zStack(d).map(x => ({ ...x, over: x.z >= OVERLAY_Z }));
+    const at = st.findIndex(x => x.kind === kind && x.i === i);
+    if (at < 0) return null;
+    const [me] = st.splice(at, 1);
+    let to;
+    if (dir === 'front') to = st.length;
+    else if (dir === 'back') to = 0;
+    else if (dir === 'forward') { const k = st.findIndex((x, n) => n >= at && overlaps(x.l, me.l)); to = k < 0 ? st.length : k + 1; }
+    else { let k = -1; for (let n = Math.min(at, st.length) - 1; n >= 0; n--) if (overlaps(st[n].l, me.l)) { k = n; break; } to = k < 0 ? 0 : k; }
+    st.splice(to, 0, me);
+    me.over = st[to + 1]?.over ?? st[to - 1]?.over ?? false; // join the band of the layer it now sits next to
+    const w = st.filter(x => !x.over).length;
+    st.forEach((x, n) => { x.l.z = x.over ? OVERLAY_Z + (n - w) * 10 + 10 : (n - w) * 10; delete x.l.behind; });
+    return me.l.z;
+}
+export function setZ(d, kind, i, z) { const l = d[KINDS[kind].list]?.[i]; if (l && Number.isFinite(z)) { l.z = z; delete l.behind; } }
 export function addLayer(d, kind, t) { const l = defaultLayer(kind, t, d.width, d.height); listOf(d, kind).push(l); return listOf(d, kind).length - 1; }
 export const removeLayer = (d, kind, i) => { listOf(d, kind).splice(i, 1); };
 export function duplicateLayer(d, kind, i) {

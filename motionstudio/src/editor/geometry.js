@@ -1,4 +1,4 @@
-import { evaluate } from '../engine/animation';
+import { evaluate, zOf } from '../engine/animation';
 
 // ---- 2D affine matrices [a, b, c, d, e, f] (same convention as canvas setTransform)
 export const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
@@ -52,8 +52,7 @@ export function computeFrames(tpl, sources, time, measure) {
         const m = mul(mul(T((L.x ?? W / 2) + s.x, (L.y ?? H / 2) + s.y), R((L.rotation ?? 0) + s.rot)), S(sx, sy));
         return rectFrame('shape', tpl.shapeLayers.indexOf(L), m, ox, oy, w, h);
     };
-    for (const s of st.shapes) if (s.layer.behind) { const f = shapeFrame(s); if (f) frames.push(f); }
-    for (const t of st.texts) if (t.layer.behind) frames.push(textFrame(t));
+    const put = (kind, rank, layer, f) => { f.z = zOf(layer, kind); f.rank = rank; frames.push(f); }; // sorted back -> front at the end, same rule as the renderer
 
     for (const im of st.images) {
         const L = im.layer, src = L.vid ? sources.video?.(L, time) : sources[L.slot] ?? (L.fallback != null ? sources[L.fallback] : null);
@@ -88,7 +87,7 @@ export function computeFrames(tpl, sources, time, measure) {
             if (x1 - x0 < 4 || y1 - y0 < 4) continue; // nothing of it is on screen
             f.outline = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
         }
-        frames.push(f);
+        put('image', 0, L, f);
     }
 
     for (const ln of st.lines) {
@@ -98,7 +97,7 @@ export function computeFrames(tpl, sources, time, measure) {
         const poly = Array.from({ length: 25 }, (_, k) => { const t = a + ((b - a) * k) / 24, u = 1 - t; return [u * u * pts[0][0] + 2 * u * t * pts[1][0] + t * t * pts[2][0], u * u * pts[0][1] + 2 * u * t * pts[1][1] + t * t * pts[2][1]]; });
         const bb = aabb(pts), pad = (L.width ?? 3) + 8;
         const corners = [[bb.x0 - pad, bb.y0 - pad], [bb.x1 + pad, bb.y0 - pad], [bb.x1 + pad, bb.y1 + pad], [bb.x0 - pad, bb.y1 + pad]];
-        frames.push({
+        put('line', 1, L, {
             kind: 'line', i: tpl.lineLayers.indexOf(L), corners, outline: corners, center: [(bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2], rotation: 0, handles: 'points', points: pts,
             hit: (p, tol = 12) => { const r = Math.max((L.width ?? 3) / 2, tol); for (let k = 0; k < poly.length - 1; k++) if (distSeg(p, poly[k], poly[k + 1]) <= r) return true; return false; },
         });
@@ -109,12 +108,12 @@ export function computeFrames(tpl, sources, time, measure) {
         if (L.kind !== 'heart' || s.heart * s.scale < 0.02) continue;
         const u = ((L.size ?? 150) / 100) * Math.max(s.heart, 0.35);
         const m = mul(mul(T(L.x + s.x, L.y + s.y), R((L.angle ?? 0) + s.rotation)), S(s.scale));
-        frames.push(rectFrame('sticker', tpl.stickerLayers.indexOf(L), m, -75 * u, -70 * u, 150 * u, 108 * u));
+        put('sticker', 2, L, rectFrame('sticker', tpl.stickerLayers.indexOf(L), m, -75 * u, -70 * u, 150 * u, 108 * u));
     }
 
-    for (const s of st.shapes) if (!s.layer.behind) { const f = shapeFrame(s); if (f) frames.push(f); }
-    for (const t of st.texts) if (!t.layer.behind) frames.push(textFrame(t));
-    return frames;
+    for (const s of st.shapes) { const f = shapeFrame(s); if (f) put('shape', 3, s.layer, f); }
+    for (const t of st.texts) put('text', 4, t.layer, textFrame(t));
+    return frames.map((f, n) => [f, n]).sort(([a, i], [b, j]) => a.z - b.z || a.rank - b.rank || i - j).map(([f]) => f);
 }
 
 function distSeg(p, a, b) {

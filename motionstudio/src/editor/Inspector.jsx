@@ -1,7 +1,7 @@
-import { Copy, Trash2, Diamond, BookmarkPlus, ChevronLeft, ChevronRight, Crosshair } from 'lucide-react';
-import { EASES, sample } from '../engine/animation';
+import { Copy, Trash2, Diamond, BookmarkPlus, ChevronLeft, ChevronRight, Crosshair, ChevronsUp, ChevronsDown, ArrowUp, ArrowDown } from 'lucide-react';
+import { EASES, sample, zOf } from '../engine/animation';
 import { DEFAULT_NESTED, FIELDS, FONTS, FX_FIELDS, FX_TYPES, GRADES, KINDS, SCENE_TRACKS } from './schema';
-import { addLayer, duplicateLayer, getLayer, removeLayer, writeTrack } from './ops';
+import { addLayer, duplicateLayer, getLayer, moveZ, removeLayer, setZ, writeTrack } from './ops';
 import { curve, getPath, keyIndexAt, patchKey, removeKey, setPath, upsertKey } from './tracks';
 import { allKeys, deleteKey, neighborKey } from './keyframes';
 
@@ -122,7 +122,15 @@ export default function Inspector({ project, sel, setSel, time, setTime, commit,
         {!isFx && <>
             <div className="ed-field"><label>Start (s)</label><Num v={layer.start} min={0} max={project.duration} step={0.05} onChange={v => commit(d => { const l = getLayer(d, sel), len = l.end - l.start; l.start = v; l.end = +(v + len).toFixed(3); }, `st-${kind}-${sel.i}`)} /></div>
             <div className="ed-field"><label>End (s)</label><Num v={layer.end} min={0} max={project.duration + 5} step={0.05} onChange={v => set('end', Math.max(layer.start + 0.05, v))} /></div></>}
-        {fields.map(f => <Field key={f.p} f={f} layer={layer} set={set} slots={slotCount} />)}
+        {!isFx && kind !== 'sound' && <div className="ed-field"><label>Layer order <small>(front = on top)</small></label>
+            <div className="ed-kbar">
+                <button className="ed-ib" title="Bring to front" onClick={() => commit(d => moveZ(d, kind, sel.i, 'front'))}><ChevronsUp size={14} /></button>
+                <button className="ed-ib" title="Bring forward (over the next layer on screen)" onClick={() => commit(d => moveZ(d, kind, sel.i, 'forward'))}><ArrowUp size={14} /></button>
+                <button className="ed-ib" title="Send backward (under the previous layer on screen)" onClick={() => commit(d => moveZ(d, kind, sel.i, 'backward'))}><ArrowDown size={14} /></button>
+                <button className="ed-ib" title="Send to back" onClick={() => commit(d => moveZ(d, kind, sel.i, 'back'))}><ChevronsDown size={14} /></button>
+                <input className="in" type="number" step="1" title="z value: higher = in front. 100 and above is drawn over effects, vignette and grain." value={zOf(layer, kind)} onChange={e => e.target.value !== '' && commit(d => setZ(d, kind, sel.i, +e.target.value), `z-${kind}-${sel.i}`)} />
+            </div></div>}
+        {fields.filter(f => !(f.p === 'behind')).map(f => <Field key={f.p} f={f} layer={layer} set={set} slots={slotCount} />)}
         {!isFx && KINDS[kind].tracks.length > 0 && <Keyframes sel={sel} layer={layer} tracksDef={KINDS[kind].tracks} time={time} setTime={setTime} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKey} setSelKey={setSelKey} commit={commit} dur={dur} />}
         {isFx && <div className="ed-field"><label>Trigger</label><select className="in" value={layer.trigger ?? 'time'} onChange={e => set('trigger', e.target.value)}><option value="time">at start time</option><option value="beat">on every beat</option></select></div>}
     </div>);

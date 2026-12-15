@@ -1,4 +1,4 @@
-import { TRANSITIONS } from './transitions';
+import { TRANSITIONS, transitionById } from './transitions';
 
 /** Phone sheet: pick how the selected photo changes into the next one. */
 export default function TransitionSheet({ cut, hasCut, dur, setDur, all, setAll, onPick, onRemove, onDone }) {
@@ -6,6 +6,7 @@ export default function TransitionSheet({ cut, hasCut, dur, setDur, all, setAll,
         <div className="ts-head"><div className="ts-tabs"><button className={'ts-chip' + (all ? ' on' : '')} onClick={() => setAll(!all)}>Apply to all</button></div><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
         <div className="ts-body">
             {!hasCut && !all ? <p className="ts-h">There is no photo after this one. Select a photo that has another photo right after it.</p> : <>
+                <p className="ts-h">{cut?.id ? `Current transition: ${transitionById(cut.id)?.name ?? cut.id}` : 'No transition yet. Pick one below.'}</p>
                 <div className="ts-list">
                     <button className={'ts-chip' + (!cut?.id ? ' on' : '')} onClick={onRemove}>None</button>
                     {TRANSITIONS.map(t => <button key={t.id} className={'ts-chip' + (cut?.id === t.id ? ' on' : '')} title={t.desc} onClick={() => onPick(t.id)}>{t.icon} {t.name}</button>)}

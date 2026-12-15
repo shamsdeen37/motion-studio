@@ -254,3 +254,8 @@
 .ts-body,.ed-left.sheet,.ed-right.sheet{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
 .ts-tabs{overscroll-behavior-x:contain;touch-action:pan-x}
 .ed-tl{touch-action:pan-x pan-y}
+
+/* ======================================================= editor is full screen (no site header/footer) */
+.ed{height:100vh;height:100dvh}
+body:has(.ed){overflow:hidden;overscroll-behavior:none}
+.ed-cut.has{background:var(--a);border-color:#fff;box-shadow:0 0 0 2px #000a}

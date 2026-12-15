@@ -9,7 +9,9 @@ import { About, Privacy, Terms } from './Legal';
 const Admin = lazy(() => import('./Admin')); // admin code is never shipped to normal visitors
 export default function App() {
     return (<BrowserRouter><Routes><Route element={<Layout />}>
-    <Route index element={<Home />}/><Route path="explore" element={<Explore />}/><Route path="editor/:id" element={<Editor />}/><Route path="studio" element={<Studio />}/><Route path="studio/:pid" element={<StudioEditor />}/><Route path="admin" element={<Suspense fallback={null}><Admin /></Suspense>}/><Route path="creator" element={<Suspense fallback={null}><Admin /></Suspense>}/>
+    <Route index element={<Home />}/><Route path="explore" element={<Explore />}/><Route path="studio" element={<Studio />}/><Route path="admin" element={<Suspense fallback={null}><Admin /></Suspense>}/><Route path="creator" element={<Suspense fallback={null}><Admin /></Suspense>}/>
     <Route path="about" element={<About />}/><Route path="privacy" element={<Privacy />}/><Route path="terms" element={<Terms />}/>
-  </Route></Routes></BrowserRouter>);
+  </Route>
+  {/* the editors are full-screen apps: no site header or footer, so every pixel is the editor */}
+  <Route path="editor/:id" element={<Editor />}/><Route path="studio/:pid" element={<StudioEditor />}/></Routes></BrowserRouter>);
 }

@@ -34,7 +34,7 @@ export function drawEffectAt(canvas, photo, fx, t) {
         if (canvas.width !== PREVIEW_W) { canvas.width = PREVIEW_W; canvas.height = PREVIEW_H; }
         const f = scaleFx(fx), dur = Math.min(2.4, Math.max(0.1, f.duration ?? 0.5)), total = PRE + dur + POST;
         const tpl = { width: PREVIEW_W, height: PREVIEW_H, fps: 30, duration: total, vignette: 0, grain: 0, beats: [], textLayers: [], lineLayers: [], stickerLayers: [], shapeLayers: [],
-            imageLayers: [{ slot: 0, start: 0, end: total }], effects: [{ ...f, start: PRE, duration: dur, trigger: undefined }] };
+            imageLayers: [{ slot: 0, start: 0, end: total }], effects: [{ ...f, start: PRE, duration: dur, trigger: undefined, hold: false }] };
         renderFrame(canvas.getContext('2d'), tpl, [photo], Math.min(total - 0.001, Math.max(0, t)));
         return true;
     } catch { return false; }

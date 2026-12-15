@@ -157,9 +157,10 @@ export function renderFrame(ctx, tpl, images, time) {
         const bx = im.bx * W, by = im.by * H, bw = im.bw * W, bh = im.bh * H;
         if (bw < 1 || bh < 1) return;
         // Puts the photo in place on g (move, rotate, flip, turn). Afterwards (-w*fill/2, -h*fill/2, w*fill, h*fill) is exactly the photo's own rectangle.
+        let pad = 1; // > 1 only while the RGB-split passes are drawn: a little overscan so the shifted channels never leave coloured bars at the edge
         const place = (g, ox, oy, k) => {
             const fit = im.layer.fit === 'contain' ? Math.min : Math.max;
-            const fill = (im.layer.fit === 'height' ? bh / vh : fit(bw / vw, bh / vh)) * im.scale * k;
+            const fill = (im.layer.fit === 'height' ? bh / vh : fit(bw / vw, bh / vh)) * im.scale * k * pad;
             const cy = im.layer.anchor === 'bottom' ? by + bh - (vh * fill) / 2 : by + bh / 2; // `anchor: 'bottom'` keeps cut-out people standing on the bottom edge of their box while scaling
             g.translate(bx + bw / 2 + im.x + ox, cy + im.y + oy);
             g.rotate((im.rotation * Math.PI) / 180);
@@ -215,6 +216,7 @@ export function renderFrame(ctx, tpl, images, time) {
             // Each colour channel is drawn on its own offscreen canvas and added to the frame. (The old version multiplied a colour over the WHOLE frame, which wiped out the other channels and made the effect look broken.)
             const o = (rgb.effect.amount ?? 18) * rgb.intensity, ang = ((rgb.effect.angle ?? 0) * Math.PI) / 180, ox = Math.cos(ang) * o, oy = Math.sin(ang) * o, lc = scratch('rgbpass', W, H);
             if (lc) {
+                pad = 1 + 2 * Math.max(Math.abs(ox) / W, Math.abs(oy) / H);
                 const cam = ctx.getTransform ? ctx.getTransform() : null;
                 for (const [col, dx, dy] of [['#ff0000', -ox, -oy], ['#00ff00', 0, 0], ['#0000ff', ox, oy]]) {
                     const g = lc.g; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
@@ -223,6 +225,7 @@ export function renderFrame(ctx, tpl, images, time) {
                     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = col; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
                     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(lc.c, 0, 0); ctx.restore();
                 }
+                pad = 1;
             } else draw(0, 1, im.opacity, im.blur);
         } else draw(0, 1, im.opacity, im.blur);
         ctx.restore();
@@ -282,13 +285,13 @@ export function renderFrame(ctx, tpl, images, time) {
         }
         // vertical slices: strips of the frame slide apart (alternating up / down) and settle back
         else if (effect.type === 'vslice') {
-            const n = Math.max(2, Math.min(40, Math.round(effect.count ?? 6))), sw = W / n;
+            const n = Math.max(2, Math.min(40, Math.round(effect.count ?? 6))), sw = W / n, vs = snap(ctx, W, H);
             for (let i = 0; i < n; i++) {
                 const dy = Math.round((i % 2 ? 1 : -1) * H * (effect.amount ?? 0.25) * intensity), x = Math.floor(i * sw), w = Math.ceil(sw);
                 if (!dy) continue;
-                ctx.drawImage(ctx.canvas, x, 0, w, H, x, dy, w, H);
-                ctx.fillStyle = effect.color ?? '#000';
-                ctx.fillRect(x, dy > 0 ? 0 : H + dy, w, Math.abs(dy));
+                ctx.drawImage(vs, x, 0, w, H, x, dy, w, H);
+                if (effect.color) { ctx.fillStyle = effect.color; ctx.fillRect(x, dy > 0 ? 0 : H + dy, w, Math.abs(dy)); } // gap colour only if asked for; by default the strip wraps round, so no black holes
+                else ctx.drawImage(vs, x, 0, w, H, x, dy + (dy > 0 ? -H : H), w, H);
             }
         }
         // spotlight: darkens everything outside a soft circle; x, y and radius are fractions of the frame
@@ -302,11 +305,11 @@ export function renderFrame(ctx, tpl, images, time) {
             ctx.globalAlpha = 1;
         }
         else if (effect.type === 'glitch') {
-            const n = Math.max(1, Math.min(40, Math.round(effect.slices ?? 6)));
+            const n = Math.max(1, Math.min(40, Math.round(effect.slices ?? 6))), gs = snap(ctx, W, H);
             for (let i = 0; i < n; i++) {
                 const y = Math.floor(((noise(f, i) + 1) / 2) * H), sh = 20 + Math.floor(((noise(f, i + 9) + 1) / 2) * (effect.maxHeight ?? 80));
                 const dx = noise(f, i + 20) * (effect.shift ?? 60) * intensity;
-                ctx.drawImage(ctx.canvas, 0, y, W, sh, dx, y, W, sh);
+                ctx.drawImage(gs, 0, y, W, sh, dx, y, W, sh); ctx.drawImage(gs, 0, y, W, sh, dx + (dx > 0 ? -W : W), y, W, sh); // from a copy, wrapped: no self-draw, no gaps
             }
         }
         // whole-frame blur (amount = px at intensity 1)

@@ -56,12 +56,12 @@ export const EFFECT_PRESETS = [
     { name: 'White flash', fx: { type: 'flash', duration: 0.15, color: '#ffffff', intensity: 0.9 } },
     { name: 'Cream flash', fx: { type: 'flash', duration: 0.15, color: '#fff6e0', intensity: 0.9 } },
     { name: 'Red flash', fx: { type: 'flash', duration: 0.18, color: '#ff0000', intensity: 0.8 } },
-    { name: 'Camera shake', fx: { type: 'shake', duration: 0.3, intensity: 1 } },
+    { name: 'Camera shake', fx: { type: 'shake', duration: 0.3, intensity: 1, cover: true } },
     { name: 'RGB split', fx: { type: 'rgb-split', duration: 0.25, intensity: 1 } },
     { name: 'Glitch burst', fx: { type: 'glitch', duration: 0.25, intensity: 1 } },
     { name: 'Whip tilt', fx: { type: 'whip', duration: 0.5, angle: 6 } },
-    { name: 'CRT collapse', fx: { type: 'collapse', duration: 0.5 } },
-    { name: 'Fade to black', fx: { type: 'fade', duration: 1 } },
+    { name: 'CRT collapse', fx: { type: 'collapse', duration: 0.5, hold: true } },
+    { name: 'Fade to black', fx: { type: 'fade', duration: 1, hold: true } },
     { name: 'Big text wall', fx: { type: 'textwall', duration: 0.8, text: 'WORD', size: 520, angle: -10, blur: 6, color: '#ffffff', weight: 900 } },
 ];
 

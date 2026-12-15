@@ -60,10 +60,11 @@ export function blurInto(g, src, px, W, H) {
 /** Splits the frame into red / green / blue copies and offsets them. Each channel is isolated on its own canvas, so nothing darkens the others. */
 function channels(ctx, src, W, H, ox, oy) {
     const lc = scratch('chan', W, H); if (!lc) return false;
+    const z = 1 + 2 * Math.max(Math.abs(ox) / W, Math.abs(oy) / H), dw = W * z, dh = H * z, x0 = (W - dw) / 2, y0 = (H - dh) / 2; // slight overscan: the shifted channels never leave coloured bars at the frame edge
     ctx.save(); ID(ctx); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
     for (const [col, dx, dy] of [['#ff0000', -ox, -oy], ['#00ff00', 0, 0], ['#0000ff', ox, oy]]) {
         const g = lc.g; ID(g); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-        g.drawImage(src, dx, dy, W, H);
+        g.drawImage(src, x0 + dx, y0 + dy, dw, dh);
         g.globalCompositeOperation = 'multiply'; g.fillStyle = col; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
         ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(lc.c, 0, 0);
     }

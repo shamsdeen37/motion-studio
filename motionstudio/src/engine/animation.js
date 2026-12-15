@@ -111,26 +111,29 @@ export function evaluate(tpl, time) {
             continue;
         const starts = effect.trigger === 'beat' ? tpl.beats : [effect.start ?? 0];
         for (const s of starts) {
-            if (time >= s && time < s + effect.duration) {
-                const progress = (time - s) / effect.duration;
+            // hold: true = the effect stays at its END state until the photo that was on screen when it began ends (a fade-out stays dark, a dolly stays zoomed)
+            // instead of snapping back the moment it finishes. Only for effects that ask for it, so existing templates look exactly as before.
+            const end = effect.hold && effect.trigger !== 'beat' ? Math.min(tpl.duration, Math.max(s + effect.duration, ...tpl.imageLayers.filter(l => !l.hidden && l.start <= s + 1e-6 && l.end > s).map(l => l.end))) : s + effect.duration;
+            if (time >= s && time < end) {
+                const progress = Math.min(1, (time - s) / effect.duration);
                 const intensity = (effect.intensity ?? 1) * envelope(effect.curve, progress);
                 effects.push({ effect, progress, intensity });
                 if (effect.type === 'shake') {
                     const f = Math.floor(time * tpl.fps);
                     const amt = effect.amount ?? 30; // max pixels at intensity 1
-                    camera = { ...camera, dx: camera.dx + noise(f, 3) * amt * intensity, dy: camera.dy + noise(f, 4) * amt * intensity, rot: camera.rot + noise(f, 5) * (effect.rotate ?? 0) * intensity };
+                    camera = { ...camera, dx: camera.dx + noise(f, 3) * amt * intensity, dy: camera.dy + noise(f, 4) * amt * intensity, rot: camera.rot + noise(f, 5) * (effect.rotate ?? 0) * intensity, mv: camera.mv || effect.cover === true, cover: camera.cover || (effect.cover === true && !!effect.rotate) }; // cover: true = zoom in just enough that the shake never shows black edges
                 }
                 // zoom: punch-in / pull-out of the whole frame (negative amount = pull out)
                 if (effect.type === 'zoom')
                     camera = { ...camera, zoom: camera.zoom * Math.max(0.05, 1 + (effect.amount ?? 0.15) * intensity) };
                 // whip: the whole frame tilts and settles back (leaves black wedges at the corners)
                 if (effect.type === 'whip')
-                    camera = { ...camera, rot: camera.rot + (effect.angle ?? 7) * intensity, dy: camera.dy + (effect.dy ?? 0) * intensity };
+                    camera = { ...camera, rot: camera.rot + (effect.angle ?? 7) * intensity, dy: camera.dy + (effect.dy ?? 0) * intensity, cover: effect.cover !== false }; // cover (default on): zoom in just enough that the tilt never shows black wedges
                 // collapse: frame squashes to a thin horizontal line (CRT switch-off)
                 // --- camera effects added for the big effects pack. `cover` (default on) zooms in just enough that rotated frames never show black corners.
                 if (effect.type === 'spin') { const e = ease.easeInOut(progress); camera = { ...camera, rot: camera.rot + 360 * (effect.turns ?? 1) * (effect.direction === 'ccw' ? -1 : 1) * e, cover: effect.cover !== false }; }
                 if (effect.type === 'swing') camera = { ...camera, rot: camera.rot + (effect.angle ?? 6) * Math.sin(Math.PI * 2 * (effect.cycles ?? 2) * progress) * intensity, cover: effect.cover !== false };
-                if (effect.type === 'bounce') camera = { ...camera, dy: camera.dy - (effect.amount ?? 0.06) * tpl.height * Math.abs(Math.sin(Math.PI * (effect.cycles ?? 2) * progress)) * intensity };
+                if (effect.type === 'bounce') camera = { ...camera, dy: camera.dy - (effect.amount ?? 0.06) * tpl.height * Math.abs(Math.sin(Math.PI * (effect.cycles ?? 2) * progress)) * intensity, mv: camera.mv || effect.cover === true };
                 if (effect.type === 'heartbeat') { const b = progress < 0.2 ? Math.sin(Math.PI * progress / 0.2) : progress >= 0.3 && progress < 0.5 ? 0.7 * Math.sin(Math.PI * (progress - 0.3) / 0.2) : 0; camera = { ...camera, zoom: camera.zoom * (1 + (effect.amount ?? 0.12) * b * (effect.intensity ?? 1)) }; }
                 if (effect.type === 'drift') camera = { ...camera, zoom: camera.zoom * (1 + (effect.amount ?? 0.12) * progress * (effect.intensity ?? 1)), dx: camera.dx + (effect.pan ?? 0) * tpl.width * (progress - 0.5) * (effect.intensity ?? 1) };
                 if (effect.type === 'flip') { const c = Math.cos(Math.PI * 2 * progress), v = Math.abs(c) < 0.012 ? 0.012 : c; camera = effect.direction === 'v' ? { ...camera, sy: camera.sy * v } : { ...camera, sx: camera.sx * v }; }
@@ -141,6 +144,7 @@ export function evaluate(tpl, time) {
             }
         }
     }
+    if (camera.mv) camera = { ...camera, zoom: camera.zoom * (1 + 2 * Math.max(Math.abs(camera.dx) / tpl.width, Math.abs(camera.dy) / tpl.height)) }; // enough zoom that the move never shows the edge
     if (camera.cover && camera.rot) { // zoom so a tilted frame still covers the screen
         const th = (((Math.abs(camera.rot) % 180) + 180) % 180), a = ((th > 90 ? 180 - th : th) * Math.PI) / 180, r = Math.max(tpl.width / tpl.height, tpl.height / tpl.width);
         camera = { ...camera, zoom: camera.zoom * (Math.cos(a) + Math.sin(a) * r) };

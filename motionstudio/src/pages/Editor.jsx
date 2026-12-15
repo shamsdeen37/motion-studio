@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Diamond, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop } from 'lucide-react';
+import { ChevronLeft, Diamond, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
 import { DKEY, call, getUser, hasToken } from './adminApi';
@@ -546,7 +546,11 @@ function EditorInner({ base, admin = null, studio = null }) {
     const removeTx = (c) => commit(d => { (c ? [c] : cutsOf(d)).forEach(x => removeTransition(d, x.a, x.b)); });
     const addEffect = (id, at) => commit(d => { placeEffect(d, EFFECTS.find(x => x.id === id).fx, 'playhead', +at.toFixed(3), []); });
     const grade = (n, list) => commit(d => { applyGrade(d, list, GRADES[n][1]); });
-    function onCut(c) { setSel(null); setCutSel(c); setPlaying(false); setTime(clamp(c.t, 0, tpl.duration - 1 / tpl.fps)); openTab('fx'); }
+    function onCut(c) {
+        const at = clamp(c.t, 0, tpl.duration - 1 / tpl.fps);
+        if (mobile) { setSel({ kind: 'image', i: c.a }); setCutSel(c); setPlaying(false); setTime(at); setBig(false); setSheet('tx'); return; } // phone: the + opens the transition picker
+        setSel(null); setCutSel(c); setPlaying(false); setTime(at); openTab('fx');
+    }
     function onDropFx(p, to) {
         if (p.type === 'photo') addPhoto(p.id, to.time);
         else if (p.type === 'text') addStyledText(p.id, to.time);
@@ -570,6 +574,9 @@ function EditorInner({ base, admin = null, studio = null }) {
         },
     };
     const tabs = [['media', 'Media', ImageIcon], ['text', 'Text', TypeIcon], ['layers', 'Layers', Layers], ['presets', 'Presets', PresetIcon], ['fx', 'Transitions', Sparkles], ['audio', 'Audio', Music], ['export', 'Export', ExportIcon]];
+    const [fs, setFs] = useState(false); // full-screen preview (works everywhere; also asks the browser for real full screen)
+    const goFs = (on) => { setFs(on); if (on) { setSheet(null); setPlaying(false); document.documentElement.requestFullscreen?.().catch(() => { }); } else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => { }); };
+    useEffect(() => { const h = () => { if (!document.fullscreenElement) setFs(false); }; document.addEventListener('fullscreenchange', h); return () => document.removeEventListener('fullscreenchange', h); }, []);
     const [big, setBig] = useState(false); // big preview: side panels away, short timeline
     const closePanel = (side) => { setSheet(null); if (!mobile) L({ [side]: false }); };
     const openTab = (id) => { setTab(id); setBig(false); if (mobile) setSheet('left'); else L({ left: true }); };
@@ -656,11 +663,12 @@ function EditorInner({ base, admin = null, studio = null }) {
         </>}
       </aside>
 
-      <main className="ed-stage">
+      <main className={'ed-stage' + (fs ? ' fs' : '')}>
         <div className="ed-tools">
           <Link to={admin ? (getUser()?.role === 'creator' ? '/creator' : '/admin') : '/explore'} className="btn sm ghost" title={admin ? 'Back to admin' : 'Back to templates'}><ChevronLeft size={14}/></Link>
           <button className={'btn sm ghost ed-desk' + (layout.left ? ' lit' : '')} onClick={() => L({ left: !layout.left })} title="Show / hide the media panel"><PanelLeft size={14}/></button>
           <button className={'btn sm ghost' + (big ? ' lit' : '')} onClick={() => { setBig(b => !b); setSheet(null); }} title={big ? 'Show the panels again' : 'Bigger video'} aria-label={big ? 'Show the panels again' : 'Bigger video'}>{big ? <SmallIcon size={14}/> : <BigIcon size={14}/>}</button>
+          <button className="btn sm ghost" onClick={() => goFs(true)} title="Full screen preview" aria-label="Full screen preview"><Maximize size={14}/></button>
           <b className="ed-name">{base.name ?? tpl.name}</b>
           <span className="grow"/>
           <button className="btn sm ghost" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={14}/></button>
@@ -680,7 +688,8 @@ function EditorInner({ base, admin = null, studio = null }) {
         </div>
         {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? (admin.state === 'draft' ? `editing the DRAFT “${admin.id}” (not visible to visitors)` : admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
-        <Stage tpl={tpl} sources={stageSources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={visualSel} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
+        {fs && <div className="ed-fsbar"><button onClick={() => setPlaying(p => !p)} aria-label={playing ? 'Pause' : 'Play'}>{playing ? <Pause size={22}/> : <Play size={22}/>}</button><span>{time.toFixed(1)}s / {tpl.duration.toFixed(1)}s</span><button onClick={() => goFs(false)} aria-label="Exit full screen"><X size={22}/></button></div>}
+        <Stage tpl={tpl} sources={stageSources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={fs ? null : visualSel} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
         <QuickBar project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del}/>
         <div className="ed-transport">
           <button className="btn sm ghost" onClick={() => { setTime(0); setPlaying(false); }} title="Back to start (Home)"><SkipBack size={14}/></button>

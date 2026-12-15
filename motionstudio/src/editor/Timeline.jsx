@@ -52,8 +52,21 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
             pending.current = ((el.scrollLeft + cx - LABEL) / p) * np + LABEL - cx;
             setPps(np);
         };
+        // two-finger pinch on a phone zooms the same way, keeping the time between the fingers fixed
+        let d0 = 0, p0 = 0;
+        const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+        const onTs = (e) => { if (e.touches.length === 2) { d0 = dist(e.touches); p0 = ppsRef.current; } else d0 = 0; };
+        const onTm = (e) => {
+            if (e.touches.length !== 2 || !d0) return;
+            e.preventDefault();
+            const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - el.getBoundingClientRect().left, p = ppsRef.current, np = clamp((p0 * dist(e.touches)) / d0, MIN_PPS, MAX_PPS);
+            pending.current = ((el.scrollLeft + mx - LABEL) / p) * np + LABEL - mx;
+            setPps(np);
+        };
+        const onTe = () => { d0 = 0; };
         el.addEventListener('wheel', onWheel, { passive: false });
-        return () => el.removeEventListener('wheel', onWheel);
+        el.addEventListener('touchstart', onTs, { passive: true }); el.addEventListener('touchmove', onTm, { passive: false }); el.addEventListener('touchend', onTe);
+        return () => { el.removeEventListener('wheel', onWheel); el.removeEventListener('touchstart', onTs); el.removeEventListener('touchmove', onTm); el.removeEventListener('touchend', onTe); };
     }, [setPps]);
     useLayoutEffect(() => { if (pending.current != null) { scroller.current.scrollLeft = Math.max(0, pending.current); pending.current = null; } }, [pps]);
     // keep the playhead on screen while playing / scrubbing

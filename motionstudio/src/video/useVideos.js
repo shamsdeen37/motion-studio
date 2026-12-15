@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { decodeFile } from '../audio/audio';
+import { extractAudio } from '../audio/extract';
 import { loadAudio as loadFile, saveAudio as saveFile } from '../audio/store'; // a plain on-device file store
 import { sourceTime } from './videoClips';
 
@@ -17,7 +17,7 @@ export function useVideos(projectId, project, time, playing) {
         if (!Number.isFinite(v.duration)) throw new Error('This video has no length information. Convert it to MP4 (H.264) and try again.');
         const c = document.createElement('canvas'); c.width = 90; c.height = Math.round((90 * v.videoHeight) / v.videoWidth) || 160;
         c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-        const audio = await decodeFile(blob).catch(() => null); // null = the video has no sound
+        const audio = await extractAudio(blob, { keepBlob: false }).then(r => r.buffer).catch(() => null); // null = the video has no sound
         const file = { blob, url, duration: v.duration, thumb: c.toDataURL('image/jpeg', 0.6), audio };
         setFiles(f => ({ ...f, [src]: file }));
         return file;

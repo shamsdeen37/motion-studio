@@ -280,3 +280,19 @@ body:has(.ed){overflow:hidden;overscroll-behavior:none}
 .ed-chips::-webkit-scrollbar{display:none}
 .ed-chips button{flex:0 0 auto;background:var(--card);border:1px solid var(--line);color:#fff;border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer}
 .ed-chips button.on{border-color:var(--p);background:color-mix(in srgb,var(--p) 25%,transparent)}
+
+/* ======================================================= desktop + tablet: phone sheets shown inside the right-hand panel */
+.ed-sect{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:var(--bg)}
+.ed-sect>summary{cursor:pointer;padding:9px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--m);list-style:none;user-select:none}
+.ed-sect>summary::-webkit-details-marker{display:none}
+.ed-sect>summary::before{content:'\25B8';display:inline-block;margin-right:7px;transition:transform .12s}
+.ed-sect[open]>summary::before{transform:rotate(90deg)}
+.ed-sect[open]>summary{color:#fff}
+.ed-right .ed-tsheet{position:static;max-height:none;border:0;border-radius:0;box-shadow:none;background:transparent;z-index:auto}
+.ed-right .ts-done{display:none}
+.ed-right .ts-head{padding:0 8px 4px}
+.ed-right .ts-tabs{flex-wrap:wrap;overflow:visible}
+.ed-right .ts-chip{min-height:30px;padding:0 11px;font-size:12px}
+.ed-right .ts-body{overflow:visible;padding:4px 12px 12px}
+.ed-right .ts-sw button,.ed-right .ts-pick{width:28px;height:28px}
+.ed-right .ts-r input{height:22px}

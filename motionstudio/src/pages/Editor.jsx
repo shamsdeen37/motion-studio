@@ -16,6 +16,7 @@ import { deleteKey, keyAt, keyAtTime, neighborKey, toggleKeyAt, tracksOf } from 
 import { moveLayer } from '../editor/gestures';
 import AudioPanel from '../editor/AudioPanel';
 import { decodeFile, peaks as makePeaks } from '../audio/audio';
+import { baseName, bufferToWav, downloadBlob, exportAudioFile, extractAudio, isVideoFile } from '../audio/extract';
 import { deleteAudio, loadAudio, saveAudio } from '../audio/store';
 import Timeline, { fmtTime } from '../editor/Timeline';
 import Stage from '../editor/Stage';
@@ -25,6 +26,7 @@ import TransitionSheet from '../editor/TransitionSheet';
 import BackgroundSheet from '../editor/BackgroundSheet';
 import PhotoSheet from '../editor/PhotoSheet';
 import FilterSheet from '../editor/FilterSheet';
+import LookPicker from '../editor/LookPicker';
 import { applyLook } from '../editor/filters';
 import { LayerList, PresetPanel, QuickBar } from '../editor/Library';
 import { ensureIds, isStacked, magnet } from '../editor/magnet';
@@ -245,12 +247,16 @@ function EditorInner({ base, admin = null, studio = null }) {
         if (tpl.audio && !audioBuf) loadAudio(base.id).then(b => b && decodeFile(b)).then(buf => buf && setAudioBuf(buf)).catch(() => { });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+    // Any audio file OR any video file: the music is pulled out of it (see audio/extract.js).
+    const progressMsg = (name) => (p) => setMsg(`Extracting sound from “${name}”… ${Math.round(p * 100)}%`);
     async function importAudio(file) {
         try {
-            const buf = await decodeFile(file);
-            setAudioBuf(buf); saveAudio(base.id, file);
-            commit(d => { d.audio = { name: file.name, start: 0, trimStart: 0, trimEnd: +buf.duration.toFixed(2), fileDuration: +buf.duration.toFixed(2), volume: 1, fadeIn: 0, fadeOut: 0 }; });
-            setMsg(`Added “${file.name}” (${buf.duration.toFixed(1)}s). Use “Detect beats” in the Audio tab to sync effects to it.`);
+            setMsg(`Reading “${file.name}”…`);
+            const { buffer: buf, blob } = await extractAudio(file, { onProgress: progressMsg(file.name) });
+            setAudioBuf(buf); saveAudio(base.id, blob); // for a video this stores only its sound, not the whole video
+            const name = isVideoFile(file) ? `${baseName(file.name)} (music)` : file.name;
+            commit(d => { d.audio = { name, start: 0, trimStart: 0, trimEnd: +buf.duration.toFixed(2), fileDuration: +buf.duration.toFixed(2), volume: 1, fadeIn: 0, fadeOut: 0 }; });
+            setMsg(`Added “${name}” (${buf.duration.toFixed(1)}s). Use “Detect beats” in the Audio tab to sync effects to it.`);
         } catch (e) { setMsg(e.message); }
     }
     function removeAudio() { commit(d => { delete d.audio; }); setAudioBuf(null); deleteAudio(base.id); setSelRaw(r => (r?.kind === 'audio' ? null : r)); }
@@ -265,6 +271,26 @@ function EditorInner({ base, admin = null, studio = null }) {
             let ni = -1;
             commitM(d => { ni = addVideoLayer(d, info, at, uid('vclip')); });
             setSel({ kind: 'image', i: ni }); setMsg(null);
+        } catch (e) {
+            // this browser cannot play the video (MKV, AVI, WMV, HEVC...), but its sound can still be used as music
+            try { await importSound(file, at); setMsg(`This browser can’t play that video, so only its sound was added as music. (${e.message})`); } catch { setMsg(e.message); }
+        }
+    }
+    /** Turns the sound of a video clip already on the timeline into a music clip (or downloads it). */
+    function clipSoundAsMusic(l) {
+        const buf = videos.files[l.vid]?.audio;
+        if (!buf) return setMsg('This video has no sound.');
+        const src = uid('file'), name = `${baseName(l.name ?? 'video')} (music)`;
+        keep(src, buf); saveAudio(`${base.id}:${src}`, bufferToWav(buf)); placeSound(src, name, buf.duration, time);
+        setMsg(`Added the video’s sound as music: “${name}”. Mute the clip’s own sound with Clip volume if you don’t want it twice.`);
+    }
+    async function saveClipSound(l, format) {
+        const buf = videos.files[l.vid]?.audio;
+        if (!buf) return setMsg('This video has no sound.');
+        try {
+            setMsg(`Preparing ${format.toUpperCase()}…`);
+            const blob = format === 'wav' ? bufferToWav(buf) : await exportAudioFile(buf, { format });
+            downloadBlob(blob, `${baseName(l.name ?? 'video')}.${format}`); setMsg(null);
         } catch (e) { setMsg(e.message); }
     }
     const videoClip = selOk?.kind === 'image' && tpl.imageLayers[selOk.i]?.vid ? tpl.imageLayers[selOk.i] : null;
@@ -293,8 +319,10 @@ function EditorInner({ base, admin = null, studio = null }) {
     }
     async function importSound(file, at) {
         try {
-            const buf = await decodeFile(file), src = uid('file');
-            keep(src, buf); saveAudio(`${base.id}:${src}`, file); placeSound(src, file.name, buf.duration, at);
+            setMsg(`Reading “${file.name}”…`);
+            const { buffer: buf, blob } = await extractAudio(file, { onProgress: progressMsg(file.name) }), src = uid('file');
+            const name = isVideoFile(file) ? `${baseName(file.name)} (music)` : file.name;
+            keep(src, buf); saveAudio(`${base.id}:${src}`, blob); placeSound(src, name, buf.duration, at); setMsg(null);
         } catch (e) { setMsg(e.message); }
     }
     const addSfx = (id, at) => { const s = SFX.find(x => x.id === id); placeSound(`sfx:${id}`, s.name, s.len, at); };
@@ -551,8 +579,13 @@ function EditorInner({ base, admin = null, studio = null }) {
     /** Starts playing a short stretch around [from, from+len] on a loop, so a new effect can be judged repeatedly. Pause (or touching the timeline) stops it. */
     const loopStretch = (from, len) => { const a = Math.max(0, from - 0.4), b = Math.min(tpl.duration, from + len + 0.5); if (b - a < 0.3) return; loopRef.current = { a, b }; timeRef.current = a; setTime(a); setPlaying(true); setMsg('Looping the effect. Press Pause to stop.'); };
     const fxTry = useRef({ at: null, keys: [] });
-    const addEffect = (id, at, stack = false) => { const fx = EFFECTS.find(x => x.id === id).fx, t0 = +at.toFixed(3); if (fxTry.current.at !== t0) fxTry.current = { at: t0, keys: [] }; commit(d => { fxTry.current.keys = tryEffect(d, fx, 'playhead', t0, [], fxTry.current.keys, stack); }); loopStretch(t0, Math.min(fx.duration, 4)); };
-    const grade = (n, list) => commit(d => { applyGrade(d, list, GRADES[n][1]); });
+    const addEffect = (id, at, stack = false, where = 'playhead') => {
+        const fx = EFFECTS.find(x => x.id === id).fx, clip = selOk?.kind === 'image' ? tpl.imageLayers[selOk.i] : null, w = clip ? where : 'playhead';
+        const t0 = +(w === 'starts' ? clip.start : w === 'ends' ? Math.max(clip.start, clip.end - fx.duration) : at).toFixed(3), mark = `${w}@${t0}`;
+        if (fxTry.current.at !== mark) fxTry.current = { at: mark, keys: [] };
+        commit(d => { fxTry.current.keys = tryEffect(d, fx, w, t0, w === 'playhead' ? [] : items, fxTry.current.keys, stack); });
+        loopStretch(t0, Math.min(fx.duration, 4));
+    };
     function onCut(c) {
         const at = clamp(c.t, 0, tpl.duration - 1 / tpl.fps);
         if (mobile) { setSel({ kind: 'image', i: c.a }); setCutSel(c); setPlaying(false); setTime(at); setBig(false); setSheet('tx'); return; } // phone: the + opens the transition picker
@@ -581,7 +614,7 @@ function EditorInner({ base, admin = null, studio = null }) {
             here: !!trackDef && !!keyHolder && keyAtTime(keyHolder, selOk.kind, trackKey, time) >= 0, canDelete: !!selKeyOk,
         },
     };
-    const tabs = [['media', 'Media', ImageIcon], ['text', 'Text', TypeIcon], ['layers', 'Layers', Layers], ['presets', 'Presets', PresetIcon], ['fx', 'Transitions', Sparkles], ['audio', 'Audio', Music], ['export', 'Export', ExportIcon]];
+    const tabs = [['media', 'Media', ImageIcon], ['text', 'Text', TypeIcon], ['layers', 'Layers', Layers], ['presets', 'Presets', PresetIcon], ['fx', 'Transitions', Shuffle], ['effects', 'Effects', Sparkles], ['audio', 'Audio', Music], ['export', 'Export', ExportIcon]];
     const [fs, setFs] = useState(false); // full-screen preview (works everywhere; also asks the browser for real full screen)
     const goFs = (on) => { setFs(on); if (on) { setSheet(null); setPlaying(false); document.documentElement.requestFullscreen?.().catch(() => { }); } else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => { }); };
     useEffect(() => { const h = () => { if (!document.fullscreenElement) setFs(false); }; document.addEventListener('fullscreenchange', h); return () => document.removeEventListener('fullscreenchange', h); }, []);
@@ -632,6 +665,10 @@ function EditorInner({ base, admin = null, studio = null }) {
           <h4>Video clips</h4>
           <label className="btn ghost sm" style={{ cursor: 'pointer' }}>Add video<input type="file" hidden accept="video/mp4,video/webm,video/quicktime" onChange={e => { if (e.target.files[0]) addVideo(e.target.files[0], time); e.target.value = ''; }}/></label>
           <p className="ed-hint">Goes on the photo track at the playhead. You can also drag a video file onto the timeline.</p>
+          {videoClip && <div className="ed-chips">
+            <button className="cat" onClick={() => clipSoundAsMusic(videoClip)}>Use its sound as music</button>
+            <button className="cat" onClick={() => saveClipSound(videoClip, 'mp3')}>Save audio (MP3)</button>
+            <button className="cat" onClick={() => saveClipSound(videoClip, 'wav')}>Save audio (WAV)</button></div>}
           {videoClip && <label className="ed-field">Clip volume<input type="range" min={0} max={2} step={0.05} value={videoClip.volume ?? 1} onChange={e => commit(d => { d.imageLayers[selOk.i].volume = +e.target.value; }, `vol-${selOk.i}`)}/></label>}
           <AdSlot label="Below preview"/>
         </>}
@@ -654,7 +691,8 @@ function EditorInner({ base, admin = null, studio = null }) {
         {tab === 'layers' && <LayerList project={tpl} sel={selOk} setSel={setSel} time={time} commit={commitM}/>}
         {tab === 'presets' && <PresetPanel project={tpl} sel={visualSel} setSel={setSel} time={time} commit={commit} userPresets={userPresets} setUserPresets={setUserPresets}/>}
 
-        {tab === 'fx' && <FxPanel cut={activeCut} dur={txDur} setDur={setTxDur} onTransition={(id, all) => transition(id, pairsToUse(all))} onAll={removeTx} onRemove={() => removeTx(activeCut)} onEffect={(id, stack) => addEffect(id, time, stack)} onGrade={(n) => grade(n, items)} photo={previewPhoto} layer={sel?.kind === 'image' ? selLayer : undefined} onLook={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/>}
+        {tab === 'effects' && <FxPanel mode="effects" hasClip={sel?.kind === 'image' && !!selLayer} photo={previewPhoto} onEffect={(id, stack, where) => addEffect(id, time, stack, where)}/>}
+        {tab === 'fx' && <FxPanel cut={activeCut} dur={txDur} setDur={setTxDur} onTransition={(id, all) => transition(id, pairsToUse(all))} onAll={removeTx} onRemove={() => removeTx(activeCut)} onGrade={(n) => grade(n, items)} photo={previewPhoto} layer={sel?.kind === 'image' ? selLayer : undefined} onLook={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/>}
 
         {tab === 'audio' && <AudioPanel project={tpl} buffer={audioBuf} commit={commit} time={time} onImport={importAudio} onRemove={removeAudio} setMsg={setMsg}/>}
         {tab === 'audio' && <SoundPanel clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null} onFile={(f) => importSound(f, time)} onSfx={(id) => addSfx(id, time)} dragSfx={(id) => dragItem('sfx', id)} onSet={(k, v) => commit(d => { d.audioClips[selOk.i][k] = v; }, `snd-${k}-${selOk.i}`)} onBeatCut={beatCut}/>}
@@ -708,10 +746,17 @@ function EditorInner({ base, admin = null, studio = null }) {
         </div>
       </main>
 
-      <Timeline buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (f.type.startsWith('video/') ? addVideo(f, at) : importSound(f, at)))} magnetOn={!!layout.magnet} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} sel={selOk} setSel={(v) => { setPlaying(false); setSel(v); }} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
+      <Timeline buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (isVideoFile(f) ? addVideo(f, at) : importSound(f, at)))} magnetOn={!!layout.magnet} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} sel={selOk} setSel={(v) => { setPlaying(false); setSel(v); }} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
 
       <aside className={'ed-right' + (layout.right ? '' : ' off') + (sheet === 'right' ? ' sheet' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('right')} title="Close this panel"><Check size={18}/> Done</button>
+        {!mobile && sel?.kind === 'text' && selLayer && <details className="ed-sect" open><summary>Text style</summary><TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => { }}/></details>}
+        {!mobile && sel?.kind === 'image' && selLayer && <>
+          <details className="ed-sect" open><summary>Filter</summary><LookPicker photo={previewPhoto} layer={selLayer} onPick={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/></details>
+          <details className="ed-sect"><summary>Crop and turn</summary>{(() => { const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height); return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => { }}/>; })()}</details>
+          <details className="ed-sect"><summary>Background</summary><BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => { }}/></details>
+          <details className="ed-sect"><summary>Transition to next photo</summary>{(() => { const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null; return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => { }}/>; })()}</details>
+        </>}
         <Inspector project={tpl} sel={visualSel} setSel={setSel} time={time} setTime={setTime} commit={commitM} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} slotCount={base.requiredImages + (base.cutouts ?? 0)} onSavePreset={savePreset}/>
       </aside>
 

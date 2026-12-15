@@ -97,12 +97,18 @@ function Card({ type, id, icon, name, title, on, onClick, thumb }) {
         {thumb ?? <i aria-hidden="true">{icon}</i>}<span>{name}</span></button>;
 }
 
-export default function FxPanel({ cut, dur, setDur, onTransition, onAll, onRemove, onEffect, onGrade, photo, layer, onLook }) {
+const WHERE = [['playhead', 'At the playhead'], ['starts', 'Start of clip'], ['ends', 'End of clip']];
+
+/** mode 'effects' = the Effects tab on its own; otherwise the Transitions tab (Transitions + Filters). hasClip: a clip is selected, so "start / end of clip" make sense. */
+export default function FxPanel({ mode, hasClip, cut, dur, setDur, onTransition, onAll, onRemove, onEffect, onGrade, photo, layer, onLook }) {
+    const effectsOnly = mode === 'effects';
     const [all, setAll] = useState(false), [view, setView] = useState('tx'), [cat, setCat] = useState('all');
+    const [where, setWhere] = useState('playhead'), [stack, setStack] = useState(false);
+    const place = hasClip ? where : 'playhead';
     const shown = cat === 'all' ? EFFECTS : EFFECTS.filter(x => x.cat === cat);
     return (<>
-        <div className="ed-subtabs">{[['tx', 'Transitions'], ['fx', 'Effects'], ['grade', 'Filters']].map(([id, n]) => <button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)}>{n}</button>)}</div>
-        {view === 'tx' && <>
+        {!effectsOnly && <div className="ed-subtabs">{[['tx', 'Transitions'], ['grade', 'Filters']].map(([id, n]) => <button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)}>{n}</button>)}</div>}
+        {!effectsOnly && view === 'tx' && <>
         <p className="ed-hint">{cut ? 'Cut selected. Pick a transition for it.' : 'Drag one onto a ◇ between two photos, or select a photo and click one.'}</p>
         <div className="ed-fxgrid">{TRANSITIONS.map(t => <Card key={t.id} type="tx" id={t.id} icon={t.icon} name={t.name} title={t.desc} on={cut?.id === t.id} onClick={() => onTransition(t.id, all)} />)}</div>
         <label className="ed-field">Length {dur.toFixed(1)}s<input type="range" min={0.2} max={1.5} step={0.1} value={dur} onChange={e => setDur(+e.target.value)} /></label>
@@ -112,12 +118,13 @@ export default function FxPanel({ cut, dur, setDur, onTransition, onAll, onRemov
             <button className="ed-ib" onClick={() => onAll(null)}>Remove all</button>
         </div>
         </>}
-        {view === 'fx' && <>
-        <p className="ed-hint">Click to try an effect at the playhead (the next click replaces it; hold Shift to stack), or drag onto the timeline. The picture plays the effect on a loop until you press pause.</p>
+        {effectsOnly && <>
+        <p className="ed-hint">Click an effect to try it (the next click replaces it, or turn on Stack to layer several), or drag it onto the timeline. It plays on a loop until you press pause.</p>
+        <div className="ed-chips">{(hasClip ? WHERE : WHERE.slice(0, 1)).map(([v, n]) => <button key={v} className={place === v ? 'on' : ''} onClick={() => setWhere(v)}>{n}</button>)}<button className={stack ? 'on' : ''} onClick={() => setStack(s => !s)}>{stack ? 'Stack: on' : 'Stack: off'}</button></div>
         <div className="ed-chips" role="tablist">{FX_CATS.map(([id, n]) => <button key={id} role="tab" aria-selected={cat === id} className={cat === id ? 'on' : ''} onClick={() => setCat(id)}>{n}</button>)}</div>
-        <div className="ed-fxgrid">{shown.map(x => <Card key={x.id} type="fx" id={x.id} icon={x.icon} name={x.name} thumb={photo ? <FxThumb photo={photo} fx={x.fx} icon={x.icon} /> : undefined} onClick={(e) => onEffect(x.id, e.shiftKey)} />)}</div>
+        <div className="ed-fxgrid">{shown.map(x => <Card key={x.id} type="fx" id={x.id} icon={x.icon} name={x.name} thumb={photo ? <FxThumb photo={photo} fx={x.fx} icon={x.icon} /> : undefined} onClick={(e) => onEffect(x.id, stack || e.shiftKey, place)} />)}</div>
         </>}
-        {view === 'grade' && <>
+        {!effectsOnly && view === 'grade' && <>
         <p className="ed-hint">Applies to the selected photos, or all photos if none are selected.</p>
         {onLook ? <LookPicker photo={photo} layer={layer} onPick={onLook} />
             : <div className="ed-fxgrid">{GRADES.map(([name], n) => <Card key={name} type="grade" id={n} icon="◍" name={name} onClick={() => onGrade(n)} />)}</div>}

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { SFX } from '../audio/sounds';
+import { MEDIA_ACCEPT } from '../audio/extract';
 
 const SLIDERS = [['volume', 'Volume', 0, 2], ['fadeIn', 'Fade in (s)', 0, 5], ['fadeOut', 'Fade out (s)', 0, 5]];
 
@@ -7,7 +8,7 @@ export default function SoundPanel({ clip, onFile, onSfx, onSet, onBeatCut, drag
     const [step, setStep] = useState(2);
     return (<>
         <h4>Extra music and sounds</h4>
-        <label className="btn ghost sm" style={{ cursor: 'pointer' }}>Add audio file<input type="file" hidden accept="audio/*" onChange={e => { if (e.target.files[0]) onFile(e.target.files[0]); e.target.value = ''; }} /></label>
+        <label className="btn ghost sm" style={{ cursor: 'pointer' }}>Add audio or video file<input type="file" hidden accept={MEDIA_ACCEPT} onChange={e => { if (e.target.files[0]) onFile(e.target.files[0]); e.target.value = ''; }} /></label>
         <p className="ed-hint">Each one goes on the timeline at the playhead. Drag a sound effect or an audio file onto the timeline to choose the spot.</p>
         <div className="ed-fxgrid">{SFX.map(s => <button key={s.id} className="ed-fx" data-sfx={s.id} draggable onDragStart={dragSfx(s.id)} onClick={() => onSfx(s.id)}><i>♪</i><span>{s.name}</span></button>)}</div>
         {clip && <>

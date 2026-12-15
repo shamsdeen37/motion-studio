@@ -11,10 +11,10 @@
     "templates": "node scripts/build-template-index.mjs",
     "predev": "npm run templates",
     "prebuild": "npm run templates"
- 
   },
-
   "dependencies": {
+    "@ffmpeg/ffmpeg": "^0.12.15",
+    "@ffmpeg/util": "^0.12.2",
     "@imgly/background-removal": "^1.7.0",
     "lucide-react": "^0.460.0",
     "mediabunny": "^1.0.0",

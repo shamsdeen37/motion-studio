@@ -127,12 +127,23 @@ export function evaluate(tpl, time) {
                 if (effect.type === 'whip')
                     camera = { ...camera, rot: camera.rot + (effect.angle ?? 7) * intensity, dy: camera.dy + (effect.dy ?? 0) * intensity };
                 // collapse: frame squashes to a thin horizontal line (CRT switch-off)
+                // --- camera effects added for the big effects pack. `cover` (default on) zooms in just enough that rotated frames never show black corners.
+                if (effect.type === 'spin') { const e = ease.easeInOut(progress); camera = { ...camera, rot: camera.rot + 360 * (effect.turns ?? 1) * (effect.direction === 'ccw' ? -1 : 1) * e, cover: effect.cover !== false }; }
+                if (effect.type === 'swing') camera = { ...camera, rot: camera.rot + (effect.angle ?? 6) * Math.sin(Math.PI * 2 * (effect.cycles ?? 2) * progress) * intensity, cover: effect.cover !== false };
+                if (effect.type === 'bounce') camera = { ...camera, dy: camera.dy - (effect.amount ?? 0.06) * tpl.height * Math.abs(Math.sin(Math.PI * (effect.cycles ?? 2) * progress)) * intensity };
+                if (effect.type === 'heartbeat') { const b = progress < 0.2 ? Math.sin(Math.PI * progress / 0.2) : progress >= 0.3 && progress < 0.5 ? 0.7 * Math.sin(Math.PI * (progress - 0.3) / 0.2) : 0; camera = { ...camera, zoom: camera.zoom * (1 + (effect.amount ?? 0.12) * b * (effect.intensity ?? 1)) }; }
+                if (effect.type === 'drift') camera = { ...camera, zoom: camera.zoom * (1 + (effect.amount ?? 0.12) * progress * (effect.intensity ?? 1)), dx: camera.dx + (effect.pan ?? 0) * tpl.width * (progress - 0.5) * (effect.intensity ?? 1) };
+                if (effect.type === 'flip') { const c = Math.cos(Math.PI * 2 * progress), v = Math.abs(c) < 0.012 ? 0.012 : c; camera = effect.direction === 'v' ? { ...camera, sy: camera.sy * v } : { ...camera, sx: camera.sx * v }; }
                 if (effect.type === 'collapse') {
                     const k = Math.max(0.012, 1 - Math.pow(progress, 1.5));
                     camera = effect.direction === 'h' ? { ...camera, sx: k } : { ...camera, sy: k };
                 }
             }
         }
+    }
+    if (camera.cover && camera.rot) { // zoom so a tilted frame still covers the screen
+        const th = (((Math.abs(camera.rot) % 180) + 180) % 180), a = ((th > 90 ? 180 - th : th) * Math.PI) / 180, r = Math.max(tpl.width / tpl.height, tpl.height / tpl.width);
+        camera = { ...camera, zoom: camera.zoom * (Math.cos(a) + Math.sin(a) * r) };
     }
     // shared scene camera for layers flagged `scene: true` (zoom + pan about the bottom centre)
     const scene = { z: sample(tpl.scene?.z, time, 1), x: sample(tpl.scene?.x, time, 0), y: sample(tpl.scene?.y, time, 0) };

@@ -5,23 +5,87 @@ import LookPicker from './LookPicker';
 import FxThumb from './FxThumb';
 
 export const FX_MIME = 'application/x-motionstudio-fx';
-const E = (id, icon, name, fx) => ({ id, icon, name, fx: { type: id, ...fx } });
+// E(id, icon, name, category, fx). `id` is unique (drag & drop and "add" look the effect up by id); `fx.type` is what the engine draws.
+// Sizes: the older effects (shake, blur, pixelate, glitch...) use pixels of a 1080-wide video. The newer ones use fractions of the frame (0.03 = 3% of the width).
+const E = (id, icon, name, cat, fx) => ({ id, icon, name, cat, fx: { type: id, ...fx } });
+const V = (id, type, icon, name, cat, fx) => ({ id, icon, name, cat, fx: { type, ...fx } }); // a variant: same engine type, different look
+export const FX_CATS = [['all', 'All'], ['camera', 'Camera'], ['glitch', 'Glitch'], ['color', 'Colour'], ['light', 'Light'], ['blur', 'Blur'], ['fun', 'Fun'], ['film', 'Film']];
 export const EFFECTS = [
-    E('flash', '⚡', 'Flash', { duration: 0.18, color: '#ffffff', intensity: 0.9 }),
-    E('shake', '≋', 'Shake', { duration: 0.35, intensity: 1.2 }),
-    E('rgb-split', '◫', 'RGB split', { duration: 0.3, intensity: 1 }),
-    E('glitch', '▒', 'Glitch', { duration: 0.3, intensity: 1 }),
-    E('whip', '⤺', 'Whip', { duration: 0.5, angle: 6, intensity: 1 }),
-    E('fade', '◑', 'Fade', { duration: 0.8 }),
-    E('vslice', '▥', 'Slices', { duration: 0.5, intensity: 1, count: 6 }),
-    E('spotlight', '◎', 'Spotlight', { duration: 1.5, intensity: 0.8 }),
-    E('zoom', '⊕', 'Zoom punch', { duration: 0.4, intensity: 1, amount: 0.25, curve: 'pulse' }),
-    E('blur', '◌', 'Blur', { duration: 0.5, intensity: 1, amount: 16, curve: 'pulse' }),
-    E('pixelate', '▦', 'Pixelate', { duration: 0.4, intensity: 1, size: 32, curve: 'pulse' }),
-    E('scanlines', '☰', 'Scanlines', { duration: 1.5, intensity: 1, curve: 'hold' }),
-    E('letterbox', '▬', 'Cinema bars', { duration: 2, intensity: 1, bar: 0.12, curve: 'hold' }),
-    E('tint', '◐', 'Colour tint', { duration: 1, intensity: 0.6, color: '#ff3366', blend: 'overlay', curve: 'hold' }),
-    E('collapse', '═', 'Collapse', { duration: 0.5 }),
+    // ---- camera
+    E('shake', '≋', 'Shake', 'camera', { duration: 0.35, intensity: 1.2 }),
+    V('earthquake', 'shake', '⌇', 'Earthquake', 'camera', { duration: 0.7, intensity: 1.3, amount: 70, rotate: 3 }),
+    V('handheld', 'shake', '✋', 'Handheld', 'camera', { duration: 2, intensity: 1, amount: 9, rotate: 0.5, curve: 'flat' }),
+    E('zoom', '⊕', 'Zoom punch', 'camera', { duration: 0.4, intensity: 1, amount: 0.25, curve: 'pulse' }),
+    V('zoom-out', 'zoom', '⊖', 'Zoom out', 'camera', { duration: 0.5, intensity: 1, amount: -0.2, curve: 'pulse' }),
+    V('slam', 'zoom', '⬤', 'Slam in', 'camera', { duration: 0.35, intensity: 1, amount: 0.4, curve: 'decay' }),
+    V('dolly', 'zoom', '⇲', 'Dolly in', 'camera', { duration: 1.5, intensity: 1, amount: 0.3, curve: 'attack' }),
+    E('heartbeat', '♥', 'Heartbeat', 'camera', { duration: 1, amount: 0.12 }),
+    E('whip', '⤺', 'Whip', 'camera', { duration: 0.5, angle: 6, intensity: 1 }),
+    E('swing', '⟲', 'Swing', 'camera', { duration: 1.2, intensity: 1, angle: 5, cycles: 2, curve: 'bell' }),
+    E('spin', '↻', 'Spin', 'camera', { duration: 0.8, turns: 1 }),
+    V('spin2', 'spin', '⟳', 'Spin ×2', 'camera', { duration: 1.2, turns: 2, direction: 'ccw' }),
+    E('bounce', '⤒', 'Bounce', 'camera', { duration: 0.9, intensity: 1, amount: 0.05, cycles: 3 }),
+    E('drift', '◧', 'Ken Burns', 'camera', { duration: 3, amount: 0.15, pan: 0.04 }),
+    E('flip', '⇋', 'Flip', 'camera', { duration: 0.7 }),
+    V('flip-v', 'flip', '⇅', 'Flip up', 'camera', { duration: 0.7, direction: 'v' }),
+    E('collapse', '═', 'Collapse', 'camera', { duration: 0.5 }),
+    // ---- glitch
+    E('glitch', '▒', 'Glitch', 'glitch', { duration: 0.3, intensity: 1 }),
+    V('glitch-heavy', 'glitch', '▓', 'Heavy glitch', 'glitch', { duration: 0.5, intensity: 1.3, slices: 14, shift: 140, maxHeight: 120 }),
+    E('rgb-split', '◫', 'RGB split', 'glitch', { duration: 0.3, intensity: 1 }),
+    E('chroma', '◨', 'Chroma', 'glitch', { duration: 0.6, intensity: 1, amount: 0.02, curve: 'pulse' }),
+    V('chroma-v', 'chroma', '◩', 'Chroma up', 'glitch', { duration: 0.6, intensity: 1, amount: 0.02, angle: 90, curve: 'pulse' }),
+    E('vhs', '📼', 'VHS', 'glitch', { duration: 1.5, intensity: 1, curve: 'hold' }),
+    E('vslice', '▥', 'Slices', 'glitch', { duration: 0.5, intensity: 1, count: 6 }),
+    E('hslice', '▤', 'Row slices', 'glitch', { duration: 0.5, intensity: 1, count: 8 }),
+    E('pixelate', '▦', 'Pixelate', 'glitch', { duration: 0.4, intensity: 1, size: 32, curve: 'pulse' }),
+    V('mosaic', 'pixelate', '▩', 'Mosaic', 'glitch', { duration: 0.6, intensity: 1, size: 80, curve: 'pulse' }),
+    E('wave', '≈', 'Wave', 'glitch', { duration: 1, intensity: 1, amount: 0.03, curve: 'bell' }),
+    E('flicker', '☇', 'Flicker', 'glitch', { duration: 1, intensity: 1, curve: 'flat' }),
+    E('strobe', '✺', 'Strobe', 'glitch', { duration: 1, intensity: 1, rate: 3, curve: 'flat' }),
+    // ---- colour
+    E('tint', '◐', 'Colour tint', 'color', { duration: 1, intensity: 0.6, color: '#ff3366', blend: 'overlay', curve: 'hold' }),
+    V('tint-warm', 'tint', '☀', 'Warm', 'color', { duration: 1.5, intensity: 0.7, color: '#ff8a3d', blend: 'soft-light', curve: 'hold' }),
+    V('tint-cool', 'tint', '❄', 'Cool', 'color', { duration: 1.5, intensity: 0.7, color: '#3d8bff', blend: 'soft-light', curve: 'hold' }),
+    V('tint-green', 'tint', '☘', 'Matrix', 'color', { duration: 1.5, intensity: 0.6, color: '#00ff66', blend: 'overlay', curve: 'hold' }),
+    V('bw', 'filter', '◑', 'Black & white', 'color', { duration: 1.5, intensity: 1, mode: 'grayscale', curve: 'hold' }),
+    V('sepia', 'filter', '☕', 'Sepia', 'color', { duration: 1.5, intensity: 1, mode: 'sepia', curve: 'hold' }),
+    V('invert', 'filter', '◒', 'Invert', 'color', { duration: 0.6, intensity: 1, mode: 'invert', curve: 'hold' }),
+    V('rainbow', 'filter', '🌈', 'Rainbow', 'color', { duration: 2, intensity: 0.9, mode: 'hue', curve: 'hold' }),
+    V('vivid', 'filter', '✿', 'Vivid', 'color', { duration: 1.5, intensity: 1, mode: 'vivid', curve: 'hold' }),
+    V('duotone', 'filter', '◭', 'Duotone', 'color', { duration: 1.5, intensity: 1, mode: 'duotone', curve: 'hold' }),
+    V('night', 'filter', '☾', 'Night', 'color', { duration: 1.5, intensity: 1, mode: 'dark', color: '#0a1a5a', curve: 'hold' }),
+    // ---- light
+    E('flash', '⚡', 'Flash', 'light', { duration: 0.18, color: '#ffffff', intensity: 0.9 }),
+    V('flash-red', 'flash', '⚠', 'Red flash', 'light', { duration: 0.25, color: '#ff2a2a', intensity: 0.8 }),
+    E('spotlight', '◎', 'Spotlight', 'light', { duration: 1.5, intensity: 0.8 }),
+    E('glow', '✧', 'Glow', 'light', { duration: 1.5, intensity: 1, amount: 0.03, curve: 'hold' }),
+    V('dream', 'glow', '☁', 'Dream', 'light', { duration: 2, intensity: 1, amount: 0.07, alpha: 0.9, curve: 'hold' }),
+    E('leak', '☄', 'Light leak', 'light', { duration: 1.5, intensity: 1, curve: 'hold' }),
+    E('vignette', '◉', 'Vignette', 'light', { duration: 2, intensity: 1, curve: 'hold' }),
+    E('fade', '◑', 'Fade out', 'light', { duration: 0.8 }),
+    V('fade-in', 'fade', '◐', 'Fade in', 'light', { duration: 0.8, mode: 'in' }),
+    V('fade-white', 'fade', '○', 'Fade white', 'light', { duration: 0.8, color: '#ffffff' }),
+    // ---- blur
+    E('blur', '◌', 'Blur', 'blur', { duration: 0.5, intensity: 1, amount: 16, curve: 'pulse' }),
+    V('blur-heavy', 'blur', '●', 'Heavy blur', 'blur', { duration: 1, intensity: 1, amount: 40, curve: 'pulse' }),
+    E('zoomblur', '✷', 'Zoom blur', 'blur', { duration: 0.5, intensity: 1, amount: 0.2, curve: 'pulse' }),
+    E('motionblur', '⇶', 'Motion blur', 'blur', { duration: 0.5, intensity: 1, amount: 0.06, angle: 0, curve: 'pulse' }),
+    V('motionblur-v', 'motionblur', '⇵', 'Motion blur up', 'blur', { duration: 0.5, intensity: 1, amount: 0.06, angle: 90, curve: 'pulse' }),
+    // ---- fun
+    E('sparkle', '✦', 'Sparkle', 'fun', { duration: 1.5, intensity: 1, count: 28 }),
+    V('sparkle-gold', 'sparkle', '★', 'Gold sparkle', 'fun', { duration: 2, intensity: 1, count: 40, color: '#ffd76a', size: 0.035, seed: 7 }),
+    E('confetti', '🎉', 'Confetti', 'fun', { duration: 2.2, intensity: 1, count: 80 }),
+    // ---- film
+    E('scanlines', '☰', 'Scanlines', 'film', { duration: 1.5, intensity: 1, curve: 'hold' }),
+    E('letterbox', '▬', 'Cinema bars', 'film', { duration: 2, intensity: 1, bar: 0.12, curve: 'hold' }),
+    E('filmgrain', '▨', 'Film grain', 'film', { duration: 2, intensity: 1, curve: 'hold' }),
+    E('iris', '◍', 'Iris out', 'film', { duration: 0.9 }),
+    V('iris-in', 'iris', '◌', 'Iris in', 'film', { duration: 0.9, mode: 'in' }),
+    E('curtain', '▮', 'Curtain', 'film', { duration: 1, intensity: 1, curve: 'bell' }),
+    E('mirror', '◧', 'Mirror', 'film', { duration: 1.5, intensity: 1, mode: 'h', curve: 'hold' }),
+    V('mirror-v', 'mirror', '⬓', 'Mirror down', 'film', { duration: 1.5, intensity: 1, mode: 'v', curve: 'hold' }),
+    V('kaleido', 'mirror', '❖', 'Kaleidoscope', 'film', { duration: 1.5, intensity: 1, mode: 'quad', curve: 'hold' }),
 ];
 
 // touch screens: a draggable button swallows the swipe, so the list would not scroll
@@ -34,7 +98,8 @@ function Card({ type, id, icon, name, title, on, onClick, thumb }) {
 }
 
 export default function FxPanel({ cut, dur, setDur, onTransition, onAll, onRemove, onEffect, onGrade, photo, layer, onLook }) {
-    const [all, setAll] = useState(false), [view, setView] = useState('tx');
+    const [all, setAll] = useState(false), [view, setView] = useState('tx'), [cat, setCat] = useState('all');
+    const shown = cat === 'all' ? EFFECTS : EFFECTS.filter(x => x.cat === cat);
     return (<>
         <div className="ed-subtabs">{[['tx', 'Transitions'], ['fx', 'Effects'], ['grade', 'Filters']].map(([id, n]) => <button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)}>{n}</button>)}</div>
         {view === 'tx' && <>
@@ -48,8 +113,9 @@ export default function FxPanel({ cut, dur, setDur, onTransition, onAll, onRemov
         </div>
         </>}
         {view === 'fx' && <>
-        <p className="ed-hint">Click to add at the playhead, or drag onto the timeline.</p>
-        <div className="ed-fxgrid">{EFFECTS.map(x => <Card key={x.id} type="fx" id={x.id} icon={x.icon} name={x.name} thumb={photo ? <FxThumb photo={photo} fx={x.fx} icon={x.icon} /> : undefined} onClick={() => onEffect(x.id)} />)}</div>
+        <p className="ed-hint">Click to add at the playhead, or drag onto the timeline. The picture plays the effect on a loop until you press pause.</p>
+        <div className="ed-chips" role="tablist">{FX_CATS.map(([id, n]) => <button key={id} role="tab" aria-selected={cat === id} className={cat === id ? 'on' : ''} onClick={() => setCat(id)}>{n}</button>)}</div>
+        <div className="ed-fxgrid">{shown.map(x => <Card key={x.id} type="fx" id={x.id} icon={x.icon} name={x.name} thumb={photo ? <FxThumb photo={photo} fx={x.fx} icon={x.icon} /> : undefined} onClick={() => onEffect(x.id)} />)}</div>
         </>}
         {view === 'grade' && <>
         <p className="ed-hint">Applies to the selected photos, or all photos if none are selected.</p>

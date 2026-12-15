@@ -276,3 +276,7 @@ body:has(.ed){overflow:hidden;overscroll-behavior:none}
 .lk-n{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lk-wrap .ts-r{margin:2px 4px 0}
 .ed-fx canvas{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px}
+.ed-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;margin:0 -2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.ed-chips::-webkit-scrollbar{display:none}
+.ed-chips button{flex:0 0 auto;background:var(--card);border:1px solid var(--line);color:#fff;border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer}
+.ed-chips button.on{border-color:var(--p);background:color-mix(in srgb,var(--p) 25%,transparent)}

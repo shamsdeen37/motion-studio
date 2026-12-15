@@ -216,7 +216,7 @@ function EditorInner({ base, admin = null, studio = null }) {
 
     // ---- music
     const [audioBuf, setAudioBuf] = useState(null), [muted, setMuted] = useState(false);
-    const pv = useRef(new Mixer()), timeRef = useRef(0), mobileRef = useRef(mobile);
+    const pv = useRef(new Mixer()), timeRef = useRef(0), mobileRef = useRef(mobile), loopRef = useRef(null); // loopRef: {a, b} = replay this stretch again and again (set when an effect is added, cleared on pause)
     mobileRef.current = mobile;
     const peaksArr = useMemo(() => (audioBuf ? makePeaks(audioBuf) : null), [audioBuf]);
     const [selKey, setSelKey] = useState(null); // the selected keyframe: { kind, i, track, idx }
@@ -323,14 +323,16 @@ function EditorInner({ base, admin = null, studio = null }) {
     timeRef.current = time;
     const audioKey = JSON.stringify([tpl.audio ?? null, tpl.audioClips ?? [], (tpl.imageLayers ?? []).filter(l => l.vid)]);
     useEffect(() => { // playback: the clock drives the playhead and keeps the music in sync
-        if (!playing) { pv.current.stop(); return; }
+        if (!playing) { loopRef.current = null; pv.current.stop(); return; }
         const sounds = tracksFor(tpl, audioBuf, allBuffers);
         pv.current.play(sounds, timeRef.current, muted);
         let last = performance.now(), raf = 0;
         const tick = (n) => {
             const dt = (n - last) / 1000; last = n;
             let t = timeRef.current + dt, wrapped = false;
-            if (t >= tpl.duration) { t = 0; wrapped = true; }
+            const lp = loopRef.current;
+            if (lp && t >= lp.b) { t = lp.a; wrapped = true; } // effect preview: play the same stretch again and again
+            else if (t >= tpl.duration) { t = 0; wrapped = true; }
             timeRef.current = t; setTime(t);
             if (wrapped || (pv.current.active && Math.abs(pv.current.projectTime() - t) > 0.2)) pv.current.play(sounds, t, muted);
             raf = requestAnimationFrame(tick);
@@ -546,7 +548,9 @@ function EditorInner({ base, admin = null, studio = null }) {
     }
     const pairsToUse = (all) => (all ? cutsOf(tpl).map(c => [c.a, c.b]) : activeCut ? [[activeCut.a, activeCut.b]] : pairsFor(tpl, items));
     const removeTx = (c) => commit(d => { (c ? [c] : cutsOf(d)).forEach(x => removeTransition(d, x.a, x.b)); });
-    const addEffect = (id, at) => commit(d => { placeEffect(d, EFFECTS.find(x => x.id === id).fx, 'playhead', +at.toFixed(3), []); });
+    /** Starts playing a short stretch around [from, from+len] on a loop, so a new effect can be judged repeatedly. Pause (or touching the timeline) stops it. */
+    const loopStretch = (from, len) => { const a = Math.max(0, from - 0.4), b = Math.min(tpl.duration, from + len + 0.5); if (b - a < 0.3) return; loopRef.current = { a, b }; timeRef.current = a; setTime(a); setPlaying(true); setMsg('Looping the effect. Press Pause to stop.'); };
+    const addEffect = (id, at) => { const fx = EFFECTS.find(x => x.id === id).fx, t0 = +at.toFixed(3); commit(d => { placeEffect(d, fx, 'playhead', t0, []); }); loopStretch(t0, Math.min(fx.duration, 4)); };
     const grade = (n, list) => commit(d => { applyGrade(d, list, GRADES[n][1]); });
     function onCut(c) {
         const at = clamp(c.t, 0, tpl.duration - 1 / tpl.fps);
@@ -715,7 +719,7 @@ function EditorInner({ base, admin = null, studio = null }) {
       {!mobile && tall && !big && <Splitter axis="x" dir={-1} value={videoW} min={260} max={Math.round(screen.w * 0.55)} onChange={v => L({ vw: v })} onReset={() => L({ vw: null })} className="v" style={{ right: 'calc(var(--vw) - 3px)' }}/>}
       <Splitter axis="y" dir={-1} value={layout.th} min={96} max={Math.max(200, (typeof window !== 'undefined' ? window.innerHeight : 800) - 260)} onChange={v => L({ th: v })} onReset={() => L({ th: DEFAULT_LAYOUT.th })} className="b" style={{ bottom: 'calc(var(--th) - 3px)' }}/>
 
-      {mobile && sheet === 'filt' && <FilterSheet items={sel?.kind === 'image' ? items : []} layer={sel?.kind === 'image' ? selLayer : undefined} photo={previewPhoto} time={time} commit={commitM} onPreview={(w) => { const at = w === 'starts' && selLayer ? selLayer.start : w === 'ends' && selLayer ? selLayer.end - 0.4 : time; setTime(Math.max(0, at - 0.3)); setPlaying(true); }} onDone={() => setSheet(null)}/>}
+      {mobile && sheet === 'filt' && <FilterSheet items={sel?.kind === 'image' ? items : []} layer={sel?.kind === 'image' ? selLayer : undefined} photo={previewPhoto} time={time} commit={commitM} onPreview={(w, d) => { const at = w === 'starts' && selLayer ? selLayer.start : w === 'ends' && selLayer ? selLayer.end - 0.4 : time; setTime(Math.max(0, at - 0.3)); setPlaying(true); if (d) loopStretch(Math.max(0, at - 0.3) + 0.3, Math.min(d, 4)); }} onDone={() => setSheet(null)}/>}
       {mobile && sheet === 'img' && sel?.kind === 'image' && selLayer && (() => {
         const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height);
         return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => setSheet(null)}/>;

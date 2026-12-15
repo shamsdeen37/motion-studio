@@ -1,4 +1,5 @@
 import { evaluate, noise, zOf, OVERLAY_Z } from './animation';
+import { drawPost, scratch, snap, blurInto } from './effects';
 const dims = (s) => ({ w: s.videoWidth || s.width, h: s.videoHeight || s.height });
 const FALLBACK_FONT = 'Impact, Arial Black, sans-serif';
 
@@ -152,46 +153,56 @@ export function renderFrame(ctx, tpl, images, time) {
         const { w: fw, h: fh } = dims(src), cr = im.layer.crop, sx = cr ? fw * (cr.l ?? 0) : 0, sy = cr ? fh * (cr.t ?? 0) : 0; // crop = fractions cut from each side
         const w = cr ? Math.max(1, fw * (1 - (cr.l ?? 0) - (cr.r ?? 0))) : fw, h = cr ? Math.max(1, fh * (1 - (cr.t ?? 0) - (cr.b ?? 0))) : fh;
         const odd = Math.abs((im.layer.turn ?? 0) / 90) % 2 === 1, vw = odd ? h : w, vh = odd ? w : h; // size as seen after turning 90°
-        const blit = (x, y, dw, dh) => (cr ? ctx.drawImage(src, sx, sy, w, h, x, y, dw, dh) : ctx.drawImage(src, x, y, dw, dh));
+        const blit = (g, x, y, dw, dh) => (cr ? g.drawImage(src, sx, sy, w, h, x, y, dw, dh) : g.drawImage(src, x, y, dw, dh));
         const bx = im.bx * W, by = im.by * H, bw = im.bw * W, bh = im.bh * H;
         if (bw < 1 || bh < 1) return;
-        const draw = (ox, k, alpha, blur, comp, tint, oy = 0) => {
-            ctx.save();
-            if (!im.layer.noclip) { ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.clip(); }
-            ctx.globalAlpha = alpha;
-            if (comp) ctx.globalCompositeOperation = comp;
+        const draw = (ox, k, alpha, blur, comp, tint, oy = 0, g = ctx) => { // g = the canvas to draw on (the frame, or an offscreen channel pass)
+            g.save();
+            if (!im.layer.noclip) { g.beginPath(); g.rect(bx, by, bw, bh); g.clip(); }
+            g.globalAlpha = alpha;
+            if (comp) g.globalCompositeOperation = comp;
             const back = im.layer.back; // what shows behind a photo that does not fill its box
             if (back && k === 1 && !comp) {
-                if (back.type === 'blur') { const cf = Math.max(bw / w, bh / h) * 1.2; ctx.save(); ctx.filter = `blur(${back.amount ?? 40}px) brightness(${back.dim ?? 0.8})`; blit(bx + bw / 2 - (w * cf) / 2, by + bh / 2 - (h * cf) / 2, w * cf, h * cf); ctx.restore(); }
-                else if (back.type === 'color') { ctx.fillStyle = back.color ?? '#000000'; ctx.fillRect(bx, by, bw, bh); }
-                else if (back.type === 'gradient') { const g = ctx.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, back.from ?? '#000000'); g.addColorStop(1, back.to ?? '#000000'); ctx.fillStyle = g; ctx.fillRect(bx, by, bw, bh); }
+                if (back.type === 'blur') { const cf = Math.max(bw / w, bh / h) * 1.2; g.save(); g.filter = `blur(${back.amount ?? 40}px) brightness(${back.dim ?? 0.8})`; blit(g, bx + bw / 2 - (w * cf) / 2, by + bh / 2 - (h * cf) / 2, w * cf, h * cf); g.restore(); }
+                else if (back.type === 'color') { g.fillStyle = back.color ?? '#000000'; g.fillRect(bx, by, bw, bh); }
+                else if (back.type === 'gradient') { const g = g.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, back.from ?? '#000000'); g.addColorStop(1, back.to ?? '#000000'); g.fillStyle = g; g.fillRect(bx, by, bw, bh); }
             }
             const f = `${grade} ${im.layer.filter ?? ''} ${blur > 0.5 ? `blur(${blur}px)` : ''}`.trim();
-            if (f) ctx.filter = f;
-            const m0 = im.layer.wash && k === 1 && !comp && !im.layer.noclip ? ctx.getTransform() : null; // look washes only on the main pass, never on echo / RGB-split passes
+            if (f) g.filter = f;
+            const m0 = im.layer.wash && k === 1 && !comp && !im.layer.noclip ? g.getTransform() : null; // look washes only on the main pass, never on echo / RGB-split passes
             const fit = im.layer.fit === 'contain' ? Math.min : Math.max;
             const fill = (im.layer.fit === 'height' ? bh / vh : fit(bw / vw, bh / vh)) * im.scale * k;
-            if (im.layer.glow) { ctx.shadowColor = im.layer.glowColor ?? '#ffffff'; ctx.shadowBlur = im.layer.glow; }
+            if (im.layer.glow) { g.shadowColor = im.layer.glowColor ?? '#ffffff'; g.shadowBlur = im.layer.glow; }
             // `anchor: 'bottom'` keeps cut-out people standing on the bottom edge of their box while scaling
             const cy = im.layer.anchor === 'bottom' ? by + bh - (vh * fill) / 2 : by + bh / 2;
-            ctx.translate(bx + bw / 2 + im.x + ox, cy + im.y + oy);
-            ctx.rotate((im.rotation * Math.PI) / 180);
-            if (im.layer.flipX || im.layer.flipY) ctx.scale(im.layer.flipX ? -1 : 1, im.layer.flipY ? -1 : 1);
-            if (im.layer.turn) ctx.rotate((im.layer.turn * Math.PI) / 180);
-            blit((-w * fill) / 2, (-h * fill) / 2, w * fill, h * fill);
-            if (tint) { ctx.filter = 'none'; ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = tint; ctx.fillRect(-W, -H, W * 2, H * 2); }
+            g.translate(bx + bw / 2 + im.x + ox, cy + im.y + oy);
+            g.rotate((im.rotation * Math.PI) / 180);
+            if (im.layer.flipX || im.layer.flipY) g.scale(im.layer.flipX ? -1 : 1, im.layer.flipY ? -1 : 1);
+            if (im.layer.turn) g.rotate((im.layer.turn * Math.PI) / 180);
+            blit(g, (-w * fill) / 2, (-h * fill) / 2, w * fill, h * fill);
+            if (tint) { g.filter = 'none'; g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(-W, -H, W * 2, H * 2); }
             if (m0) { // colour washes of a filter look (teal cast, night blue...): flat colour blended over the photo's box, which is still the active clip
-                ctx.setTransform(m0); ctx.filter = 'none'; ctx.shadowColor = 'transparent';
-                for (const w of [].concat(im.layer.wash)) { ctx.globalCompositeOperation = w.m ?? 'soft-light'; ctx.globalAlpha = Math.max(0, Math.min(1, alpha * (w.a ?? 0.3))); ctx.fillStyle = w.c ?? '#000000'; ctx.fillRect(bx, by, bw, bh); }
+                g.setTransform(m0); g.filter = 'none'; g.shadowColor = 'transparent';
+                for (const w of [].concat(im.layer.wash)) { g.globalCompositeOperation = w.m ?? 'soft-light'; g.globalAlpha = Math.max(0, Math.min(1, alpha * (w.a ?? 0.3))); g.fillStyle = w.c ?? '#000000'; g.fillRect(bx, by, bw, bh); }
             }
-            ctx.restore();
+            g.restore();
         };
         ctx.save();
         if (im.layer.scene) { ctx.translate(W / 2 + st.scene.x, H + st.scene.y); ctx.scale(st.scene.z, st.scene.z); ctx.translate(-W / 2, -H); }
         if (im.echo > 0.01) draw(0, 1.35, im.echo * im.opacity, 10);
         if (rgb) {
-            const o = (rgb.effect.amount ?? 18) * rgb.intensity, ang = ((rgb.effect.angle ?? 0) * Math.PI) / 180, ox = Math.cos(ang) * o, oy = Math.sin(ang) * o;
-            draw(-ox, 1, im.opacity, im.blur, 'lighter', '#ff0000', -oy); draw(0, 1, im.opacity, im.blur, 'lighter', '#00ff00'); draw(ox, 1, im.opacity, im.blur, 'lighter', '#0000ff', oy);
+            // Each colour channel is drawn on its own offscreen canvas and added to the frame. (The old version multiplied a colour over the WHOLE frame, which wiped out the other channels and made the effect look broken.)
+            const o = (rgb.effect.amount ?? 18) * rgb.intensity, ang = ((rgb.effect.angle ?? 0) * Math.PI) / 180, ox = Math.cos(ang) * o, oy = Math.sin(ang) * o, lc = scratch('rgbpass', W, H);
+            if (lc) {
+                const cam = ctx.getTransform ? ctx.getTransform() : null;
+                for (const [col, dx, dy] of [['#ff0000', -ox, -oy], ['#00ff00', 0, 0], ['#0000ff', ox, oy]]) {
+                    const g = lc.g; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+                    if (cam) g.setTransform(cam);
+                    draw(dx, 1, im.opacity, im.blur, null, null, dy, g);
+                    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = col; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
+                    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(lc.c, 0, 0); ctx.restore();
+                }
+            } else draw(0, 1, im.opacity, im.blur);
         } else draw(0, 1, im.opacity, im.blur);
         ctx.restore();
     };
@@ -280,12 +291,12 @@ export function renderFrame(ctx, tpl, images, time) {
         // whole-frame blur (amount = px at intensity 1)
         else if (effect.type === 'blur') {
             const px = (effect.amount ?? 14) * intensity;
-            if (px > 0.3) { ctx.save(); ctx.filter = `blur(${px}px)`; ctx.drawImage(ctx.canvas, 0, 0); ctx.restore(); }
+            if (px > 0.3) blurInto(ctx, snap(ctx, W, H), px, W, H); // blurred copy REPLACES the frame (before, it was drawn over the sharp one = ghosting)
         }
         // pixelate: block size in px at intensity 1
         else if (effect.type === 'pixelate') {
             const b = Math.max(1, Math.round((effect.size ?? 28) * intensity));
-            if (b > 1) { const sw = Math.max(1, Math.ceil(W / b)), sh = Math.max(1, Math.ceil(H / b)); ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(ctx.canvas, 0, 0, W, H, 0, 0, sw, sh); ctx.drawImage(ctx.canvas, 0, 0, sw, sh, 0, 0, W, H); ctx.restore(); }
+            if (b > 1) { const sw = Math.max(1, Math.ceil(W / b)), sh = Math.max(1, Math.ceil(H / b)), t = scratch('pix', sw, sh); ctx.save(); ctx.imageSmoothingEnabled = false; if (t) { t.g.drawImage(ctx.canvas, 0, 0, W, H, 0, 0, sw, sh); ctx.drawImage(t.c, 0, 0, sw, sh, 0, 0, W, H); } ctx.restore(); }
         }
         // scanlines (CRT / VHS look)
         else if (effect.type === 'scanlines') {
@@ -303,6 +314,7 @@ export function renderFrame(ctx, tpl, images, time) {
         else if (effect.type === 'tint') {
             ctx.save(); ctx.globalCompositeOperation = effect.blend ?? 'overlay'; ctx.globalAlpha = Math.max(0, Math.min(1, intensity)); ctx.fillStyle = effect.color ?? '#ff3366'; ctx.fillRect(0, 0, W, H); ctx.restore();
         }
+        else drawPost(ctx, effect, intensity, progress, f, W, H); // the big effects pack (effects.js)
     }
     // persistent look: vignette + grain
     const vig = tpl.vignette ?? 0.55;

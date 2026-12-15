@@ -16,7 +16,7 @@ const ALL_EFFECTS = [...EFFECT_PRESETS.map(p => ({ key: p.name, name: p.name, fx
 export default function FilterSheet({ items, layer, photo, time, commit, onPreview, onDone }) {
     const [tab, setTab] = useState('filters'), [where, setWhere] = useState(items.length ? 'starts' : 'playhead');
     const chip = (key, label, on, onClick) => <button key={key} className={'ts-chip' + (on ? ' on' : '')} onClick={onClick}>{label}</button>;
-    const addFx = (fx) => { commit(d => { placeEffect(d, { ...fx }, where, time, items); }); onPreview?.(where); };
+    const addFx = (fx) => { commit(d => { placeEffect(d, { ...fx }, where, time, items); }); onPreview?.(where, fx.duration); };
     const fxs = useMemo(() => ALL_EFFECTS, []);
     return (<div className="ed-tsheet" role="dialog" aria-label="Filters and effects">
         <div className="ts-head"><div className="ts-tabs">{chip('filters', 'Filters', tab === 'filters', () => setTab('filters'))}{chip('fx', 'Effects', tab === 'fx', () => setTab('fx'))}</div><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>

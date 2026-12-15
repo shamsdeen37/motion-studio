@@ -24,6 +24,7 @@ import TextSheet from '../editor/TextSheet';
 import TransitionSheet from '../editor/TransitionSheet';
 import BackgroundSheet from '../editor/BackgroundSheet';
 import PhotoSheet from '../editor/PhotoSheet';
+import FilterSheet from '../editor/FilterSheet';
 import { LayerList, PresetPanel, QuickBar } from '../editor/Library';
 import { ensureIds, isStacked, magnet } from '../editor/magnet';
 import { Mixer, SFX, makeSfx, mixTracks, tracksFor } from '../audio/sounds';
@@ -700,7 +701,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         </div>
       </main>
 
-      <Timeline buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (f.type.startsWith('video/') ? addVideo(f, at) : importSound(f, at)))} magnetOn={!!layout.magnet} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={setTime} sel={selOk} setSel={setSel} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
+      <Timeline buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (f.type.startsWith('video/') ? addVideo(f, at) : importSound(f, at)))} magnetOn={!!layout.magnet} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} sel={selOk} setSel={(v) => { setPlaying(false); setSel(v); }} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
 
       <aside className={'ed-right' + (layout.right ? '' : ' off') + (sheet === 'right' ? ' sheet' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('right')} title="Close this panel"><Check size={18}/> Done</button>
@@ -712,6 +713,7 @@ function EditorInner({ base, admin = null, studio = null }) {
       {!mobile && tall && !big && <Splitter axis="x" dir={-1} value={videoW} min={260} max={Math.round(screen.w * 0.55)} onChange={v => L({ vw: v })} onReset={() => L({ vw: null })} className="v" style={{ right: 'calc(var(--vw) - 3px)' }}/>}
       <Splitter axis="y" dir={-1} value={layout.th} min={96} max={Math.max(200, (typeof window !== 'undefined' ? window.innerHeight : 800) - 260)} onChange={v => L({ th: v })} onReset={() => L({ th: DEFAULT_LAYOUT.th })} className="b" style={{ bottom: 'calc(var(--th) - 3px)' }}/>
 
+      {mobile && sheet === 'filt' && <FilterSheet items={sel?.kind === 'image' ? items : []} current={sel?.kind === 'image' ? selLayer?.filter : undefined} time={time} commit={commitM} onPreview={(w) => { const at = w === 'starts' && selLayer ? selLayer.start : w === 'ends' && selLayer ? selLayer.end - 0.4 : time; setTime(Math.max(0, at - 0.3)); setPlaying(true); }} onDone={() => setSheet(null)}/>}
       {mobile && sheet === 'img' && sel?.kind === 'image' && selLayer && (() => {
         const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height);
         return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => setSheet(null)}/>;
@@ -726,6 +728,7 @@ function EditorInner({ base, admin = null, studio = null }) {
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
           {sel?.kind === 'image' && selLayer?.slot != null && !selLayer.vid && tool('Replace', RefreshCw, () => { target.current = selLayer.slot; pick.current?.click(); })}
           {sel?.kind === 'text' ? tool('Edit', TypeIcon, () => setSheet(v => (v === 'text' ? null : 'text')), sheet === 'text') : editTool('Edit')}
+          {sel.kind === 'image' && tool('Filter', Sparkles, () => setSheet(v => (v === 'filt' ? null : 'filt')), sheet === 'filt')}
           {sel.kind === 'image' && tool('Crop', Crop, () => setSheet(v => (v === 'img' ? null : 'img')), sheet === 'img')}
           {sel.kind === 'image' && tool('Background', ImageIcon, () => setSheet(v => (v === 'bg' ? null : 'bg')), sheet === 'bg')}
           {sel.kind === 'image' && tool('Transition', Shuffle, () => setSheet(v => (v === 'tx' ? null : 'tx')), sheet === 'tx')}
@@ -733,7 +736,7 @@ function EditorInner({ base, admin = null, studio = null }) {
           {sel.kind !== 'audio' && tool('Copy', Copy, act.dup)}
           {tool('Delete', Trash2, () => { act.del(); setSheet(null); })}
         </> : <>
-          {tabTool('media', 'Media', ImageIcon)}{tabTool('text', 'Text', TypeIcon)}{tabTool('audio', 'Audio', Music)}{tabTool('fx', 'Effects', Sparkles)}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', Layers)}{editTool('Canvas')}
+          {tabTool('media', 'Media', ImageIcon)}{tabTool('text', 'Text', TypeIcon)}{tabTool('audio', 'Audio', Music)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'filt' ? null : 'filt')), sheet === 'filt')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', Layers)}{editTool('Canvas')}
         </>}</nav>}
     </div></>);
 }

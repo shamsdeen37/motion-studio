@@ -168,6 +168,7 @@ export function renderFrame(ctx, tpl, images, time) {
             }
             const f = `${grade} ${im.layer.filter ?? ''} ${blur > 0.5 ? `blur(${blur}px)` : ''}`.trim();
             if (f) ctx.filter = f;
+            const m0 = im.layer.wash && k === 1 && !comp && !im.layer.noclip ? ctx.getTransform() : null; // look washes only on the main pass, never on echo / RGB-split passes
             const fit = im.layer.fit === 'contain' ? Math.min : Math.max;
             const fill = (im.layer.fit === 'height' ? bh / vh : fit(bw / vw, bh / vh)) * im.scale * k;
             if (im.layer.glow) { ctx.shadowColor = im.layer.glowColor ?? '#ffffff'; ctx.shadowBlur = im.layer.glow; }
@@ -179,6 +180,10 @@ export function renderFrame(ctx, tpl, images, time) {
             if (im.layer.turn) ctx.rotate((im.layer.turn * Math.PI) / 180);
             blit((-w * fill) / 2, (-h * fill) / 2, w * fill, h * fill);
             if (tint) { ctx.filter = 'none'; ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = tint; ctx.fillRect(-W, -H, W * 2, H * 2); }
+            if (m0) { // colour washes of a filter look (teal cast, night blue...): flat colour blended over the photo's box, which is still the active clip
+                ctx.setTransform(m0); ctx.filter = 'none'; ctx.shadowColor = 'transparent';
+                for (const w of [].concat(im.layer.wash)) { ctx.globalCompositeOperation = w.m ?? 'soft-light'; ctx.globalAlpha = Math.max(0, Math.min(1, alpha * (w.a ?? 0.3))); ctx.fillStyle = w.c ?? '#000000'; ctx.fillRect(bx, by, bw, bh); }
+            }
             ctx.restore();
         };
         ctx.save();

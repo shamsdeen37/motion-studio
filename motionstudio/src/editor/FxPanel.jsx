@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { GRADES } from './schema';
 import { TRANSITIONS } from './transitions';
+import LookPicker from './LookPicker';
+import FxThumb from './FxThumb';
 
 export const FX_MIME = 'application/x-motionstudio-fx';
 const E = (id, icon, name, fx) => ({ id, icon, name, fx: { type: id, ...fx } });
@@ -25,13 +27,13 @@ export const EFFECTS = [
 // touch screens: a draggable button swallows the swipe, so the list would not scroll
 const canDrag = () => typeof window === 'undefined' || !window.matchMedia?.('(pointer: coarse)').matches;
 
-function Card({ type, id, icon, name, title, on, onClick }) {
+function Card({ type, id, icon, name, title, on, onClick, thumb }) {
     return <button className={'ed-fx' + (on ? ' on' : '')} draggable={canDrag()} title={title} onClick={onClick}
         onDragStart={e => { e.dataTransfer.setData(FX_MIME, JSON.stringify({ type, id })); e.dataTransfer.effectAllowed = 'copy'; }}>
-        <i aria-hidden="true">{icon}</i><span>{name}</span></button>;
+        {thumb ?? <i aria-hidden="true">{icon}</i>}<span>{name}</span></button>;
 }
 
-export default function FxPanel({ cut, dur, setDur, onTransition, onAll, onRemove, onEffect, onGrade }) {
+export default function FxPanel({ cut, dur, setDur, onTransition, onAll, onRemove, onEffect, onGrade, photo, layer, onLook }) {
     const [all, setAll] = useState(false), [view, setView] = useState('tx');
     return (<>
         <div className="ed-subtabs">{[['tx', 'Transitions'], ['fx', 'Effects'], ['grade', 'Filters']].map(([id, n]) => <button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)}>{n}</button>)}</div>
@@ -47,11 +49,12 @@ export default function FxPanel({ cut, dur, setDur, onTransition, onAll, onRemov
         </>}
         {view === 'fx' && <>
         <p className="ed-hint">Click to add at the playhead, or drag onto the timeline.</p>
-        <div className="ed-fxgrid">{EFFECTS.map(x => <Card key={x.id} type="fx" id={x.id} icon={x.icon} name={x.name} onClick={() => onEffect(x.id)} />)}</div>
+        <div className="ed-fxgrid">{EFFECTS.map(x => <Card key={x.id} type="fx" id={x.id} icon={x.icon} name={x.name} thumb={photo ? <FxThumb photo={photo} fx={x.fx} icon={x.icon} /> : undefined} onClick={() => onEffect(x.id)} />)}</div>
         </>}
         {view === 'grade' && <>
         <p className="ed-hint">Applies to the selected photos, or all photos if none are selected.</p>
-        <div className="ed-fxgrid">{GRADES.map(([name], n) => <Card key={name} type="grade" id={n} icon="◍" name={name} onClick={() => onGrade(n)} />)}</div>
+        {onLook ? <LookPicker photo={photo} layer={layer} onPick={onLook} />
+            : <div className="ed-fxgrid">{GRADES.map(([name], n) => <Card key={name} type="grade" id={n} icon="◍" name={name} onClick={() => onGrade(n)} />)}</div>}
         </>}
     </>);
 }

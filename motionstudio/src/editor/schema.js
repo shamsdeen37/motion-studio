@@ -58,8 +58,9 @@ export const FIELDS = {
     sticker: [F('x', 'Position X', 'num', { min: -500, max: 3000, step: 1 }), F('y', 'Position Y', 'num', { min: -500, max: 3000, step: 1 }), F('size', 'Size', 'num', { min: 20, max: 800, step: 1 }), F('angle', 'Base angle °', 'num', { min: -180, max: 180, step: 0.5 })],
 };
 
-export const FX_TYPES = ['flash', 'shake', 'rgb-split', 'glitch', 'whip', 'collapse', 'fade', 'textwall', 'vslice', 'spotlight', 'zoom', 'blur', 'pixelate', 'scanlines', 'letterbox', 'tint'];
-export const BLENDS = ['', 'screen', 'lighter', 'overlay', 'multiply', 'soft-light', 'hard-light', 'color-dodge', 'difference'];
+export const FX_TYPES = ['flash', 'shake', 'rgb-split', 'glitch', 'whip', 'collapse', 'fade', 'textwall', 'vslice', 'spotlight', 'zoom', 'blur', 'pixelate', 'scanlines', 'letterbox', 'tint',
+    'spin', 'swing', 'bounce', 'heartbeat', 'drift', 'flip', 'mirror', 'wave', 'zoomblur', 'motionblur', 'vhs', 'chroma', 'filter', 'glow', 'leak', 'strobe', 'flicker', 'hslice', 'iris', 'curtain', 'sparkle', 'confetti', 'filmgrain', 'vignette']; // effects pack: see engine/effects.js
+export const BLENDS = ['', 'screen', 'lighter', 'overlay', 'multiply', 'soft-light', 'hard-light', 'color-dodge', 'difference', 'color', 'hue', 'saturation', 'luminosity', 'exclusion', 'lighten', 'darken'];
 const FXB = [F('start', 'Start (s)', 'num', { min: 0, max: 600, step: 0.05 }), F('duration', 'Duration (s)', 'num', { min: 0.02, max: 30, step: 0.05 })];
 // Intensity goes up to 10 (high levels); `curve` shapes how the strength rises and falls over the effect's life.
 const FXC = [...FXB, F('intensity', 'Intensity / level', 'num', { min: 0, max: 10, step: 0.05 }), F('curve', 'Strength curve', 'select', { options: CURVES })];
@@ -79,6 +80,31 @@ export const FX_FIELDS = {
     scanlines: [...FXC, F('gap', 'Line gap px', 'num', { min: 2, max: 20, step: 1 }), F('alpha', 'Line strength', 'num', { min: 0, max: 1, step: 0.05 }), F('color', 'Colour', 'color')],
     letterbox: [...FXC, F('bar', 'Bar height (× frame)', 'num', { min: 0.02, max: 0.45, step: 0.01 }), F('color', 'Colour', 'color')],
     tint: [...FXC, F('color', 'Colour', 'color'), F('blend', 'Blend mode', 'select', { options: BLENDS })],
+    // ---- effects pack. Sizes here are fractions of the frame (0.03 = 3% of the width).
+    spin: [...FXB, F('turns', 'Turns', 'num', { min: 0.25, max: 6, step: 0.25 }), F('direction', 'Direction', 'select', { options: ['cw', 'ccw'] })],
+    swing: [...FXC, F('angle', 'Tilt °', 'num', { min: 0, max: 30, step: 0.5 }), F('cycles', 'Swings', 'num', { min: 0.5, max: 10, step: 0.5 })],
+    bounce: [...FXC, F('amount', 'Height (× frame)', 'num', { min: 0, max: 0.3, step: 0.005 }), F('cycles', 'Bounces', 'num', { min: 1, max: 10, step: 1 })],
+    heartbeat: [...FXB, F('intensity', 'Strength', 'num', { min: 0, max: 3, step: 0.05 }), F('amount', 'Pump (× zoom)', 'num', { min: 0, max: 0.6, step: 0.01 })],
+    drift: [...FXB, F('intensity', 'Strength', 'num', { min: 0, max: 3, step: 0.05 }), F('amount', 'Zoom', 'num', { min: -0.5, max: 1, step: 0.01 }), F('pan', 'Pan (× width)', 'num', { min: -0.3, max: 0.3, step: 0.01 })],
+    flip: [...FXB, F('direction', 'Direction', 'select', { options: ['h', 'v'] })],
+    mirror: [...FXC, F('mode', 'Mode', 'select', { options: ['h', 'x', 'v', 'quad'] })],
+    wave: [...FXC, F('amount', 'Size (× width)', 'num', { min: 0, max: 0.2, step: 0.005 }), F('length', 'Wave length (× height)', 'num', { min: 0.03, max: 1, step: 0.01 }), F('speed', 'Speed', 'num', { min: 0, max: 10, step: 0.25 })],
+    zoomblur: [...FXC, F('amount', 'Length', 'num', { min: 0, max: 0.6, step: 0.01 }), F('x', 'Centre X (0–1)', 'num', { min: 0, max: 1, step: 0.01 }), F('y', 'Centre Y (0–1)', 'num', { min: 0, max: 1, step: 0.01 })],
+    motionblur: [...FXC, F('amount', 'Length (× width)', 'num', { min: 0, max: 0.3, step: 0.005 }), F('angle', 'Angle °', 'num', { min: -180, max: 180, step: 1 })],
+    vhs: [...FXC],
+    chroma: [...FXC, F('amount', 'Split (× width)', 'num', { min: 0, max: 0.08, step: 0.001 }), F('angle', 'Angle °', 'num', { min: -180, max: 180, step: 1 })],
+    filter: [...FXC, F('mode', 'Look', 'select', { options: ['grayscale', 'sepia', 'invert', 'hue', 'vivid', 'dark', 'duotone'] }), F('color', 'Colour (dark look)', 'color')],
+    glow: [...FXC, F('amount', 'Softness (× width)', 'num', { min: 0, max: 0.15, step: 0.005 }), F('alpha', 'Glow strength', 'num', { min: 0, max: 1, step: 0.05 }), F('blend', 'Blend mode', 'select', { options: BLENDS })],
+    leak: [...FXC, F('alpha', 'Strength', 'num', { min: 0, max: 1, step: 0.05 }), F('radius', 'Size (× height)', 'num', { min: 0.2, max: 1.5, step: 0.05 })],
+    strobe: [...FXC, F('rate', 'Frames per flash', 'num', { min: 1, max: 15, step: 1 }), F('alpha', 'Strength', 'num', { min: 0, max: 1, step: 0.05 }), F('color', 'Colour', 'color')],
+    flicker: [...FXC, F('alpha', 'Strength', 'num', { min: 0, max: 1, step: 0.05 }), F('color', 'Colour', 'color')],
+    hslice: [...FXC, F('count', 'Rows', 'num', { min: 2, max: 40, step: 1 }), F('amount', 'Travel (× width)', 'num', { min: 0, max: 1, step: 0.01 })],
+    iris: [...FXB, F('mode', 'Mode', 'select', { options: ['out', 'in'] }), F('x', 'Centre X (0–1)', 'num', { min: 0, max: 1, step: 0.01 }), F('y', 'Centre Y (0–1)', 'num', { min: 0, max: 1, step: 0.01 }), F('color', 'Colour', 'color')],
+    curtain: [...FXC, F('color', 'Colour', 'color')],
+    sparkle: [...FXC, F('count', 'Stars', 'num', { min: 1, max: 120, step: 1 }), F('size', 'Size (× width)', 'num', { min: 0.005, max: 0.12, step: 0.005 }), F('speed', 'Speed', 'num', { min: 0.25, max: 8, step: 0.25 }), F('color', 'Colour', 'color'), F('seed', 'Pattern', 'num', { min: 0, max: 1000, step: 1 })],
+    confetti: [...FXB, F('count', 'Pieces', 'num', { min: 1, max: 200, step: 1 })],
+    filmgrain: [...FXC],
+    vignette: [...FXC, F('alpha', 'Darkness', 'num', { min: 0, max: 1, step: 0.05 }), F('inner', 'Clear centre', 'num', { min: 0, max: 1, step: 0.05 }), F('color', 'Colour', 'color')],
     textwall: [...FXB, F('text', 'Text', 'str'), F('font', 'Font', 'font'), F('size', 'Size', 'num', { min: 80, max: 1200, step: 10 }), F('color', 'Colour', 'color'), F('angle', 'Angle °', 'num', { min: -45, max: 45, step: 1 }), F('blur', 'Blur', 'num', { min: 0, max: 30, step: 1 }), F('travel', 'Travel', 'num', { min: 0, max: 3, step: 0.05 }), F('alpha', 'Opacity', 'num', { min: 0, max: 1, step: 0.05 })],
 };
 

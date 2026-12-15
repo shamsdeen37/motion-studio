@@ -242,3 +242,43 @@ export function drawPost(ctx, e, k, p, f, W, H) {
         default: return false;
     }
 }
+
+// ---------------------------------------------------------------- CSS filter fallback (Safari / iPhone has no ctx.filter)
+export const FILTER_NATIVE = HAS_FILTER;
+const MUL = (a, b) => { // 3x4 colour matrices: rows r,g,b; columns r,g,b,offset. Result = b applied after a.
+    const o = [];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) o[r * 4 + c] = b[r * 4] * a[c] + b[r * 4 + 1] * a[4 + c] + b[r * 4 + 2] * a[8 + c] + (c === 3 ? b[r * 4 + 3] : 0);
+    return o;
+};
+const num = (v, d) => { const x = parseFloat(v); if (!Number.isFinite(x)) return d; return /%/.test(v) ? x / 100 : x; };
+/** Turns a CSS filter string ("contrast(1.1) saturate(1.3) blur(2px)") into { m: 3x4 colour matrix | null, blur: px }. Unknown functions are ignored. */
+export function parseFilter(str) {
+    let m = null, blur = 0;
+    for (const [, name, arg] of String(str).matchAll(/([a-z-]+)\(([^)]*)\)/gi)) {
+        let t = null;
+        const v = arg.trim();
+        if (name === 'blur') { blur += parseFloat(v) || 0; continue; }
+        if (name === 'grayscale') { const i = 1 - Math.min(1, num(v, 1)); t = [0.2126 + 0.7874 * i, 0.7152 - 0.7152 * i, 0.0722 - 0.0722 * i, 0, 0.2126 - 0.2126 * i, 0.7152 + 0.2848 * i, 0.0722 - 0.0722 * i, 0, 0.2126 - 0.2126 * i, 0.7152 - 0.7152 * i, 0.0722 + 0.9278 * i, 0]; }
+        else if (name === 'sepia') { const i = 1 - Math.min(1, num(v, 1)); t = [0.393 + 0.607 * i, 0.769 - 0.769 * i, 0.189 - 0.189 * i, 0, 0.349 - 0.349 * i, 0.686 + 0.314 * i, 0.168 - 0.168 * i, 0, 0.272 - 0.272 * i, 0.534 - 0.534 * i, 0.131 + 0.869 * i, 0]; }
+        else if (name === 'saturate') { const s = num(v, 1); t = [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s, 0, 0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s, 0, 0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s, 0]; }
+        else if (name === 'hue-rotate') { const a = (parseFloat(v) || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); t = [0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928, 0, 0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283, 0, 0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072, 0]; }
+        else if (name === 'brightness') { const b = num(v, 1); t = [b, 0, 0, 0, 0, b, 0, 0, 0, 0, b, 0]; }
+        else if (name === 'contrast') { const c = num(v, 1), o = 0.5 - 0.5 * c; t = [c, 0, 0, o, 0, c, 0, o, 0, 0, c, o]; }
+        else if (name === 'invert') { const a = Math.min(1, num(v, 1)), k = 1 - 2 * a; t = [k, 0, 0, a, 0, k, 0, a, 0, 0, k, a]; }
+        if (t) m = m ? MUL(m, t) : t;
+    }
+    return { m, blur };
+}
+/** Applies a 3x4 colour matrix to every pixel of g's canvas (a 2D loop; only used where ctx.filter is missing). */
+export function applyColorMatrix(g, W, H, m) {
+    let img; try { img = g.getImageData(0, 0, W, H); } catch { return; }
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3]) continue;
+        const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255;
+        d[i] = (m[0] * r + m[1] * gg + m[2] * b + m[3]) * 255;
+        d[i + 1] = (m[4] * r + m[5] * gg + m[6] * b + m[7]) * 255;
+        d[i + 2] = (m[8] * r + m[9] * gg + m[10] * b + m[11]) * 255;
+    }
+    g.putImageData(img, 0, 0);
+}

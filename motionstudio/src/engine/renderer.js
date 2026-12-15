@@ -1,5 +1,5 @@
 import { evaluate, noise, zOf, OVERLAY_Z } from './animation';
-import { drawPost, scratch, snap, blurInto } from './effects';
+import { drawPost, scratch, snap, blurInto, FILTER_NATIVE, parseFilter, applyColorMatrix } from './effects';
 const dims = (s) => ({ w: s.videoWidth || s.width, h: s.videoHeight || s.height });
 const FALLBACK_FONT = 'Impact, Arial Black, sans-serif';
 
@@ -156,19 +156,28 @@ export function renderFrame(ctx, tpl, images, time) {
         const blit = (g, x, y, dw, dh) => (cr ? g.drawImage(src, sx, sy, w, h, x, y, dw, dh) : g.drawImage(src, x, y, dw, dh));
         const bx = im.bx * W, by = im.by * H, bw = im.bw * W, bh = im.bh * H;
         if (bw < 1 || bh < 1) return;
-        const draw = (ox, k, alpha, blur, comp, tint, oy = 0, g = ctx) => { // g = the canvas to draw on (the frame, or an offscreen channel pass)
+        const draw = (ox, k, alpha, blur, comp, tint, oy = 0, g = ctx, emu = false) => { // g = the canvas to draw on (the frame, or an offscreen channel pass); emu = already inside the no-ctx.filter fallback
+            const fstr = `${grade} ${im.layer.filter ?? ''} ${blur > 0.5 ? `blur(${blur}px)` : ''}`.trim();
+            if (!FILTER_NATIVE && !emu && fstr) { // Safari / iPhone: no ctx.filter. Draw the photo alone on an offscreen canvas, apply the same colour maths by hand, then paste it.
+                const lc = scratch('emu', W, H), pf = parseFilter(fstr);
+                if (lc && (pf.m || pf.blur > 0.4)) {
+                    lc.g.setTransform(g.getTransform()); draw(ox, k, alpha, 0, comp, tint, oy, lc.g, true);
+                    lc.g.setTransform(1, 0, 0, 1, 0, 0); if (pf.m) applyColorMatrix(lc.g, W, H, pf.m);
+                    let out = lc.c; if (pf.blur > 0.4) { const b2 = scratch('emu2', W, H); if (b2) { blurInto(b2.g, lc.c, pf.blur, W, H); out = b2.c; } }
+                    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(out, 0, 0); g.restore(); return;
+                }
+            }
             g.save();
             if (!im.layer.noclip) { g.beginPath(); g.rect(bx, by, bw, bh); g.clip(); }
             g.globalAlpha = alpha;
             if (comp) g.globalCompositeOperation = comp;
             const back = im.layer.back; // what shows behind a photo that does not fill its box
             if (back && k === 1 && !comp) {
-                if (back.type === 'blur') { const cf = Math.max(bw / w, bh / h) * 1.2; g.save(); g.filter = `blur(${back.amount ?? 40}px) brightness(${back.dim ?? 0.8})`; blit(g, bx + bw / 2 - (w * cf) / 2, by + bh / 2 - (h * cf) / 2, w * cf, h * cf); g.restore(); }
+                if (back.type === 'blur') { const cf = Math.max(bw / w, bh / h) * 1.2; g.save(); if (FILTER_NATIVE) g.filter = `blur(${back.amount ?? 40}px) brightness(${back.dim ?? 0.8})`; blit(g, bx + bw / 2 - (w * cf) / 2, by + bh / 2 - (h * cf) / 2, w * cf, h * cf); if (!FILTER_NATIVE) { g.globalAlpha = 1 - (back.dim ?? 0.8); g.fillStyle = '#000'; g.fillRect(bx, by, bw, bh); } g.restore(); }
                 else if (back.type === 'color') { g.fillStyle = back.color ?? '#000000'; g.fillRect(bx, by, bw, bh); }
                 else if (back.type === 'gradient') { const g = g.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, back.from ?? '#000000'); g.addColorStop(1, back.to ?? '#000000'); g.fillStyle = g; g.fillRect(bx, by, bw, bh); }
             }
-            const f = `${grade} ${im.layer.filter ?? ''} ${blur > 0.5 ? `blur(${blur}px)` : ''}`.trim();
-            if (f) g.filter = f;
+            if (fstr && FILTER_NATIVE) g.filter = fstr;
             const m0 = im.layer.wash && k === 1 && !comp && !im.layer.noclip ? g.getTransform() : null; // look washes only on the main pass, never on echo / RGB-split passes
             const fit = im.layer.fit === 'contain' ? Math.min : Math.max;
             const fill = (im.layer.fit === 'height' ? bh / vh : fit(bw / vw, bh / vh)) * im.scale * k;

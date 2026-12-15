@@ -113,9 +113,9 @@ export default function FxPanel({ cut, dur, setDur, onTransition, onAll, onRemov
         </div>
         </>}
         {view === 'fx' && <>
-        <p className="ed-hint">Click to add at the playhead, or drag onto the timeline. The picture plays the effect on a loop until you press pause.</p>
+        <p className="ed-hint">Click to try an effect at the playhead (the next click replaces it; hold Shift to stack), or drag onto the timeline. The picture plays the effect on a loop until you press pause.</p>
         <div className="ed-chips" role="tablist">{FX_CATS.map(([id, n]) => <button key={id} role="tab" aria-selected={cat === id} className={cat === id ? 'on' : ''} onClick={() => setCat(id)}>{n}</button>)}</div>
-        <div className="ed-fxgrid">{shown.map(x => <Card key={x.id} type="fx" id={x.id} icon={x.icon} name={x.name} thumb={photo ? <FxThumb photo={photo} fx={x.fx} icon={x.icon} /> : undefined} onClick={() => onEffect(x.id)} />)}</div>
+        <div className="ed-fxgrid">{shown.map(x => <Card key={x.id} type="fx" id={x.id} icon={x.icon} name={x.name} thumb={photo ? <FxThumb photo={photo} fx={x.fx} icon={x.icon} /> : undefined} onClick={(e) => onEffect(x.id, e.shiftKey)} />)}</div>
         </>}
         {view === 'grade' && <>
         <p className="ed-hint">Applies to the selected photos, or all photos if none are selected.</p>

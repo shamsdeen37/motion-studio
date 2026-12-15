@@ -38,7 +38,7 @@ import { Upload as ExportIcon, Wand2 as PresetIcon, Maximize as BigIcon, Minimiz
 import { fileRefs, getProject, putProject } from '../editor/projects';
 import FxPanel, { FX_MIME, EFFECTS } from '../editor/FxPanel';
 import { cutsOf, removeTransition, setTransition } from '../editor/cuts';
-import { applyGrade, pairsFor, placeEffect } from '../editor/transitions';
+import { applyGrade, pairsFor, placeEffect, tryEffect } from '../editor/transitions';
 import { GRADES } from '../editor/schema';
 import '../editor/editor.css';
 
@@ -550,7 +550,8 @@ function EditorInner({ base, admin = null, studio = null }) {
     const removeTx = (c) => commit(d => { (c ? [c] : cutsOf(d)).forEach(x => removeTransition(d, x.a, x.b)); });
     /** Starts playing a short stretch around [from, from+len] on a loop, so a new effect can be judged repeatedly. Pause (or touching the timeline) stops it. */
     const loopStretch = (from, len) => { const a = Math.max(0, from - 0.4), b = Math.min(tpl.duration, from + len + 0.5); if (b - a < 0.3) return; loopRef.current = { a, b }; timeRef.current = a; setTime(a); setPlaying(true); setMsg('Looping the effect. Press Pause to stop.'); };
-    const addEffect = (id, at) => { const fx = EFFECTS.find(x => x.id === id).fx, t0 = +at.toFixed(3); commit(d => { placeEffect(d, fx, 'playhead', t0, []); }); loopStretch(t0, Math.min(fx.duration, 4)); };
+    const fxTry = useRef({ at: null, keys: [] });
+    const addEffect = (id, at, stack = false) => { const fx = EFFECTS.find(x => x.id === id).fx, t0 = +at.toFixed(3); if (fxTry.current.at !== t0) fxTry.current = { at: t0, keys: [] }; commit(d => { fxTry.current.keys = tryEffect(d, fx, 'playhead', t0, [], fxTry.current.keys, stack); }); loopStretch(t0, Math.min(fx.duration, 4)); };
     const grade = (n, list) => commit(d => { applyGrade(d, list, GRADES[n][1]); });
     function onCut(c) {
         const at = clamp(c.t, 0, tpl.duration - 1 / tpl.fps);
@@ -561,7 +562,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         if (p.type === 'photo') addPhoto(p.id, to.time);
         else if (p.type === 'text') addStyledText(p.id, to.time);
         else if (p.type === 'sfx') addSfx(p.id, to.time);
-        else if (p.type === 'fx') addEffect(p.id, to.time);
+        else if (p.type === 'fx') addEffect(p.id, to.time, true);
         else if (p.type === 'grade') { if (to.clip == null) setMsg('Drop the filter onto a photo clip.'); else grade(p.id, [{ kind: 'image', i: to.clip }]); }
         else if (to.cut) transition(p.id, [[to.cut.a, to.cut.b]]);
         else setMsg('Drop the transition onto a ◇ between two photos.');
@@ -653,7 +654,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         {tab === 'layers' && <LayerList project={tpl} sel={selOk} setSel={setSel} time={time} commit={commitM}/>}
         {tab === 'presets' && <PresetPanel project={tpl} sel={visualSel} setSel={setSel} time={time} commit={commit} userPresets={userPresets} setUserPresets={setUserPresets}/>}
 
-        {tab === 'fx' && <FxPanel cut={activeCut} dur={txDur} setDur={setTxDur} onTransition={(id, all) => transition(id, pairsToUse(all))} onAll={removeTx} onRemove={() => removeTx(activeCut)} onEffect={(id) => addEffect(id, time)} onGrade={(n) => grade(n, items)} photo={previewPhoto} layer={sel?.kind === 'image' ? selLayer : undefined} onLook={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/>}
+        {tab === 'fx' && <FxPanel cut={activeCut} dur={txDur} setDur={setTxDur} onTransition={(id, all) => transition(id, pairsToUse(all))} onAll={removeTx} onRemove={() => removeTx(activeCut)} onEffect={(id, stack) => addEffect(id, time, stack)} onGrade={(n) => grade(n, items)} photo={previewPhoto} layer={sel?.kind === 'image' ? selLayer : undefined} onLook={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/>}
 
         {tab === 'audio' && <AudioPanel project={tpl} buffer={audioBuf} commit={commit} time={time} onImport={importAudio} onRemove={removeAudio} setMsg={setMsg}/>}
         {tab === 'audio' && <SoundPanel clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null} onFile={(f) => importSound(f, time)} onSfx={(id) => addSfx(id, time)} dragSfx={(id) => dragItem('sfx', id)} onSet={(k, v) => commit(d => { d.audioClips[selOk.i][k] = v; }, `snd-${k}-${selOk.i}`)} onBeatCut={beatCut}/>}

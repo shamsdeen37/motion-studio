@@ -156,6 +156,30 @@ export function renderFrame(ctx, tpl, images, time) {
         const blit = (g, x, y, dw, dh) => (cr ? g.drawImage(src, sx, sy, w, h, x, y, dw, dh) : g.drawImage(src, x, y, dw, dh));
         const bx = im.bx * W, by = im.by * H, bw = im.bw * W, bh = im.bh * H;
         if (bw < 1 || bh < 1) return;
+        // Puts the photo in place on g (move, rotate, flip, turn). Afterwards (-w*fill/2, -h*fill/2, w*fill, h*fill) is exactly the photo's own rectangle.
+        const place = (g, ox, oy, k) => {
+            const fit = im.layer.fit === 'contain' ? Math.min : Math.max;
+            const fill = (im.layer.fit === 'height' ? bh / vh : fit(bw / vw, bh / vh)) * im.scale * k;
+            const cy = im.layer.anchor === 'bottom' ? by + bh - (vh * fill) / 2 : by + bh / 2; // `anchor: 'bottom'` keeps cut-out people standing on the bottom edge of their box while scaling
+            g.translate(bx + bw / 2 + im.x + ox, cy + im.y + oy);
+            g.rotate((im.rotation * Math.PI) / 180);
+            if (im.layer.flipX || im.layer.flipY) g.scale(im.layer.flipX ? -1 : 1, im.layer.flipY ? -1 : 1);
+            if (im.layer.turn) g.rotate((im.layer.turn * Math.PI) / 180);
+            return fill;
+        };
+        // Colour washes of a look (teal cast, night blue...) and tints. Painted ONLY on the photo's own rectangle. They used to fill the whole box, so during a
+        // slide / push the incoming clip's wash tinted the outgoing clip (and the other way round). Runs after the photo (and after the Safari colour matrix).
+        const over = (g, ox = 0, oy = 0, k = 1, alpha = im.opacity, tint = null) => {
+            const wash = im.layer.wash && k === 1 && !im.layer.noclip ? [].concat(im.layer.wash) : [];
+            if (!wash.length && !tint) return;
+            g.save();
+            if (!im.layer.noclip) { g.beginPath(); g.rect(bx, by, bw, bh); g.clip(); }
+            const fill = place(g, ox, oy, k), rw = w * fill, rh = h * fill;
+            g.filter = 'none'; g.shadowColor = 'transparent';
+            if (tint) { g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(-rw / 2, -rh / 2, rw, rh); }
+            for (const x of wash) { g.globalCompositeOperation = x.m ?? 'soft-light'; g.globalAlpha = Math.max(0, Math.min(1, alpha * (x.a ?? 0.3))); g.fillStyle = x.c ?? '#000000'; g.fillRect(-rw / 2, -rh / 2, rw, rh); }
+            g.restore();
+        };
         const draw = (ox, k, alpha, blur, comp, tint, oy = 0, g = ctx, emu = false) => { // g = the canvas to draw on (the frame, or an offscreen channel pass); emu = already inside the no-ctx.filter fallback
             const fstr = `${grade} ${im.layer.filter ?? ''} ${blur > 0.5 ? `blur(${blur}px)` : ''}`.trim();
             if (!FILTER_NATIVE && !emu && fstr) { // Safari / iPhone: no ctx.filter. Draw the photo alone on an offscreen canvas, apply the same colour maths by hand, then paste it.
@@ -164,7 +188,7 @@ export function renderFrame(ctx, tpl, images, time) {
                     lc.g.setTransform(g.getTransform()); draw(ox, k, alpha, 0, comp, tint, oy, lc.g, true);
                     lc.g.setTransform(1, 0, 0, 1, 0, 0); if (pf.m) applyColorMatrix(lc.g, W, H, pf.m);
                     let out = lc.c; if (pf.blur > 0.4) { const b2 = scratch('emu2', W, H); if (b2) { blurInto(b2.g, lc.c, pf.blur, W, H); out = b2.c; } }
-                    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(out, 0, 0); g.restore(); return;
+                    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(out, 0, 0); g.restore(); over(g); return;
                 }
             }
             g.save();
@@ -175,26 +199,14 @@ export function renderFrame(ctx, tpl, images, time) {
             if (back && k === 1 && !comp) {
                 if (back.type === 'blur') { const cf = Math.max(bw / w, bh / h) * 1.2; g.save(); if (FILTER_NATIVE) g.filter = `blur(${back.amount ?? 40}px) brightness(${back.dim ?? 0.8})`; blit(g, bx + bw / 2 - (w * cf) / 2, by + bh / 2 - (h * cf) / 2, w * cf, h * cf); if (!FILTER_NATIVE) { g.globalAlpha = 1 - (back.dim ?? 0.8); g.fillStyle = '#000'; g.fillRect(bx, by, bw, bh); } g.restore(); }
                 else if (back.type === 'color') { g.fillStyle = back.color ?? '#000000'; g.fillRect(bx, by, bw, bh); }
-                else if (back.type === 'gradient') { const g = g.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, back.from ?? '#000000'); g.addColorStop(1, back.to ?? '#000000'); g.fillStyle = g; g.fillRect(bx, by, bw, bh); }
+                else if (back.type === 'gradient') { const gr = g.createLinearGradient(0, by, 0, by + bh); gr.addColorStop(0, back.from ?? '#000000'); gr.addColorStop(1, back.to ?? '#000000'); g.fillStyle = gr; g.fillRect(bx, by, bw, bh); }
             }
             if (fstr && FILTER_NATIVE) g.filter = fstr;
-            const m0 = im.layer.wash && k === 1 && !comp && !im.layer.noclip ? g.getTransform() : null; // look washes only on the main pass, never on echo / RGB-split passes
-            const fit = im.layer.fit === 'contain' ? Math.min : Math.max;
-            const fill = (im.layer.fit === 'height' ? bh / vh : fit(bw / vw, bh / vh)) * im.scale * k;
             if (im.layer.glow) { g.shadowColor = im.layer.glowColor ?? '#ffffff'; g.shadowBlur = im.layer.glow; }
-            // `anchor: 'bottom'` keeps cut-out people standing on the bottom edge of their box while scaling
-            const cy = im.layer.anchor === 'bottom' ? by + bh - (vh * fill) / 2 : by + bh / 2;
-            g.translate(bx + bw / 2 + im.x + ox, cy + im.y + oy);
-            g.rotate((im.rotation * Math.PI) / 180);
-            if (im.layer.flipX || im.layer.flipY) g.scale(im.layer.flipX ? -1 : 1, im.layer.flipY ? -1 : 1);
-            if (im.layer.turn) g.rotate((im.layer.turn * Math.PI) / 180);
+            const fill = place(g, ox, oy, k);
             blit(g, (-w * fill) / 2, (-h * fill) / 2, w * fill, h * fill);
-            if (tint) { g.filter = 'none'; g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(-W, -H, W * 2, H * 2); }
-            if (m0) { // colour washes of a filter look (teal cast, night blue...): flat colour blended over the photo's box, which is still the active clip
-                g.setTransform(m0); g.filter = 'none'; g.shadowColor = 'transparent';
-                for (const w of [].concat(im.layer.wash)) { g.globalCompositeOperation = w.m ?? 'soft-light'; g.globalAlpha = Math.max(0, Math.min(1, alpha * (w.a ?? 0.3))); g.fillStyle = w.c ?? '#000000'; g.fillRect(bx, by, bw, bh); }
-            }
             g.restore();
+            if (!emu) over(g, ox, oy, k, alpha, tint);
         };
         ctx.save();
         if (im.layer.scene) { ctx.translate(W / 2 + st.scene.x, H + st.scene.y); ctx.scale(st.scene.z, st.scene.z); ctx.translate(-W / 2, -H); }

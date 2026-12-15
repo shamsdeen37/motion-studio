@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LOOKS, LOOK_CATEGORIES, ORIGINAL, applyLook, currentLook, lookById, lookCss, lookWash } from '../filters';
 import { drawEffectThumb, scaleFx } from '../fxPreview';
 
-const BLENDS = ['soft-light', 'overlay', 'multiply', 'screen'];
+const BLENDS = ['soft-light', 'overlay', 'multiply', 'screen', 'lighten'];
 const doc = () => ({ imageLayers: [{ slot: 0 }, { slot: 1 }, { slot: 2 }] });
 
 describe('look library', () => {
@@ -63,14 +63,14 @@ describe('applyLook', () => {
 
 describe('rendering', () => {
     const rec = () => { const calls = [], ctx = new Proxy({ canvas: { width: 0, height: 0 } }, { get: (t, k) => k in t ? t[k] : (...a) => { calls.push([k, a]); return k === 'getTransform' ? { m: 1 } : { addColorStop() { } }; }, set: (t, k, v) => { calls.push(['set:' + k, v]); return true; } }); return { calls, ctx }; };
-    it('draws washes over the photo box with their blend mode, and not when there are none', async () => {
+    it('draws washes on the photo itself (not the whole box) with their blend mode, and not when there are none', async () => {
         const { renderFrame } = await import('../../engine/renderer');
         const tpl = (wash) => ({ width: 100, height: 200, fps: 30, duration: 1, vignette: 0, grain: 0, beats: [], textLayers: [], effects: [], imageLayers: [{ slot: 0, start: 0, end: 1, ...(wash ? { wash } : {}) }] });
         const img = { width: 50, height: 50 };
         const a = rec(); renderFrame(a.ctx, tpl([{ c: '#12808c', m: 'soft-light', a: 0.4 }, { c: '#ff8a2a', m: 'overlay', a: 0.2 }]), [img], 0.5);
         expect(a.calls.filter(c => c[0] === 'set:globalCompositeOperation').map(c => c[1])).toEqual(expect.arrayContaining(['soft-light', 'overlay']));
-        expect(a.calls.filter(c => c[0] === 'setTransform')).toHaveLength(1);
-        expect(a.calls.filter(c => c[0] === 'fillRect' && c[1][0] === 0 && c[1][2] === 100 && c[1][3] === 200).length).toBeGreaterThanOrEqual(2);
+        // 50x50 photo covering a 100x200 box is drawn 200x200: the wash is that rectangle around the photo's centre, so it can never tint a neighbouring clip
+        expect(a.calls.filter(c => c[0] === 'fillRect' && c[1][0] === -100 && c[1][1] === -100 && c[1][2] === 200 && c[1][3] === 200).length).toBeGreaterThanOrEqual(2);
         const b = rec(); renderFrame(b.ctx, tpl(null), [img], 0.5);
         expect(b.calls.some(c => c[0] === 'getTransform' || c[0] === 'setTransform')).toBe(false);
     });

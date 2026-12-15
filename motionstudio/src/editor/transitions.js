@@ -11,10 +11,10 @@ const near = (a, b, e = 0.001) => Math.abs(a - b) < e;
 /** out/in: (W,H) -> { track: { to|from, ease? } }. fx: effects dropped on the cut (centred on it). */
 export const TRANSITIONS = [
     { id: 'dissolve', icon: '◐', name: 'Dissolve', desc: 'Cross-fade', out: () => ({ opacity: { to: 0 } }), in: () => ({ opacity: { from: 0 } }) },
-    { id: 'slide-left', icon: '←', name: 'Slide left', desc: 'Next photo pushes in from the right', out: (W) => ({ x: { to: -W, ease: 'easeInOut' } }), in: (W) => ({ x: { from: W, ease: 'easeInOut' } }) },
-    { id: 'slide-right', icon: '→', name: 'Slide right', desc: 'Next photo pushes in from the left', out: (W) => ({ x: { to: W, ease: 'easeInOut' } }), in: (W) => ({ x: { from: -W, ease: 'easeInOut' } }) },
-    { id: 'slide-up', icon: '↑', name: 'Slide up', desc: 'Next photo pushes up from the bottom', out: (W, H) => ({ y: { to: -H, ease: 'easeInOut' } }), in: (W, H) => ({ y: { from: H, ease: 'easeInOut' } }) },
-    { id: 'slide-down', icon: '↓', name: 'Slide down', desc: 'Next photo pushes down from the top', out: (W, H) => ({ y: { to: H, ease: 'easeInOut' } }), in: (W, H) => ({ y: { from: -H, ease: 'easeInOut' } }) },
+    { id: 'slide-left', icon: '←', name: 'Slide left', desc: 'Next photo pushes in from the right', out: (W) => ({ x: { to: -W, ease: 'easeInOut' }, blur: { to: 10 } }), in: (W) => ({ x: { from: W, ease: 'easeInOut' }, blur: { from: 10 } }) },
+    { id: 'slide-right', icon: '→', name: 'Slide right', desc: 'Next photo pushes in from the left', out: (W) => ({ x: { to: W, ease: 'easeInOut' }, blur: { to: 10 } }), in: (W) => ({ x: { from: -W, ease: 'easeInOut' }, blur: { from: 10 } }) },
+    { id: 'slide-up', icon: '↑', name: 'Slide up', desc: 'Next photo pushes up from the bottom', out: (W, H) => ({ y: { to: -H, ease: 'easeInOut' }, blur: { to: 10 } }), in: (W, H) => ({ y: { from: H, ease: 'easeInOut' }, blur: { from: 10 } }) },
+    { id: 'slide-down', icon: '↓', name: 'Slide down', desc: 'Next photo pushes down from the top', out: (W, H) => ({ y: { to: H, ease: 'easeInOut' }, blur: { to: 10 } }), in: (W, H) => ({ y: { from: -H, ease: 'easeInOut' }, blur: { from: 10 } }) },
     { id: 'zoom-in', icon: '⊕', name: 'Zoom in', desc: 'Fly into the next photo', out: () => ({ scale: { to: 1.6, ease: 'easeIn' }, opacity: { to: 0 } }), in: () => ({ scale: { from: 0.6, ease: 'easeOut' }, opacity: { from: 0 } }) },
     { id: 'zoom-out', icon: '⊖', name: 'Zoom out', desc: 'Pull back into the next photo', out: () => ({ scale: { to: 0.6, ease: 'easeIn' }, opacity: { to: 0 } }), in: () => ({ scale: { from: 1.6, ease: 'easeOut' }, opacity: { from: 0 } }) },
     { id: 'spin', icon: '↻', name: 'Spin', desc: 'Twist away, twist in', out: () => ({ rotation: { to: 120, ease: 'easeIn' }, scale: { to: 0.5 }, opacity: { to: 0 } }), in: () => ({ rotation: { from: -120, ease: 'easeOut' }, scale: { from: 0.5 }, opacity: { from: 0 } }) },
@@ -98,6 +98,18 @@ export function placeEffect(d, fx, where, time, items) {
     const eff = (d.effects = d.effects ?? []);
     for (const t of times) eff.push({ ...fx, start: r3(Math.max(0, Math.min(d.duration - 0.05, t))) });
     return times.length;
+}
+/**
+ * "Try an effect": like placeEffect, but first removes what the previous try added (unless `stack`), so auditioning ten effects leaves ONE on the timeline,
+ * not ten piled up on the same spot. `prev` = keys returned by the previous call ([] to start). Returns the new keys.
+ * An effect the user has since moved or retimed no longer matches its key, so it is never removed by accident.
+ */
+export function tryEffect(d, fx, where, time, items, prev = [], stack = false) {
+    const eff = (d.effects = d.effects ?? []), key = (e) => `${e.type}@${e.start}`;
+    if (!stack) for (const k of prev) { let i = eff.length; while (--i >= 0 && key(eff[i]) !== k); if (i >= 0) eff.splice(i, 1); }
+    const n = eff.length;
+    placeEffect(d, { ...fx }, where, time, items);
+    return (stack ? prev : []).concat(eff.slice(n).map(key));
 }
 /** Sets (or clears) the CSS colour grade on photo clips: the selected ones, or every photo if none are selected. */
 export function applyGrade(d, items, filter) {

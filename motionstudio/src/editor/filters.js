@@ -37,7 +37,7 @@ const L = (cat, id, name, p, w) => (w ? { cat, id, name, p, w } : { cat, id, nam
 
 export const LOOK_CATEGORIES = [
     ['basic', 'Basic'], ['portrait', 'Portrait'], ['life', 'Life'], ['scenery', 'Scenery'], ['food', 'Food'],
-    ['movie', 'Movie'], ['retro', 'Retro'], ['night', 'Night'], ['bw', 'B&W'], ['tint', 'Colour'],
+    ['pro', 'Pro'], ['movie', 'Movie'], ['retro', 'Retro'], ['night', 'Night'], ['bw', 'B&W'], ['tint', 'Colour'],
 ];
 
 export const LOOKS = [
@@ -114,6 +114,22 @@ export const LOOKS = [
     L('food', 'brunch', 'Brunch', { s: 0.1, sat: 1.2, con: 0.98, bri: 1.1 }),
     L('food', 'rustic', 'Rustic', { s: 0.35, sat: 1.1, con: 1.1, bri: 0.96 }),
     L('food', 'gourmet', 'Gourmet', { s: 0.12, sat: 1.15, con: 1.25, bri: 0.92 }),
+    // ---- Pro: graded looks. Shadows are tinted with 'screen', highlights with 'multiply', blacks are lifted with 'lighten' (matte / fade),
+    //      mids with 'soft-light'. Same wash engine as the other looks, so they work in preview, export and Safari, and the strength slider scales them.
+    L('pro', 'tealwarm', 'Teal shadows', { sat: 1.15, con: 1.18 }, [['#06485a', 'screen', 0.4], ['#ffd2a0', 'multiply', 0.35]]),
+    L('pro', 'filmicfade', 'Filmic fade', { sat: 0.92, con: 1.05 }, [['#2a2a2a', 'lighten', 0.55], ['#1b2a4a', 'screen', 0.25]]),
+    L('pro', 'goldmatte', 'Golden matte', { sat: 1.1, con: 1.05 }, [['#302418', 'lighten', 0.6], ['#ffb347', 'soft-light', 0.35]]),
+    L('pro', 'moodygreen', 'Moody green', { sat: 0.85, con: 1.2, bri: 0.97 }, [['#0e3b2e', 'screen', 0.35], ['#d8e8c0', 'multiply', 0.3]]),
+    L('pro', 'pastel', 'Pastel dream', { sat: 1.1, con: 0.85, bri: 1.1 }, [['#e0c8ff', 'screen', 0.25], ['#ffd6e8', 'multiply', 0.25]]),
+    L('pro', 'bolly', 'Bollywood warm', { sat: 1.35, con: 1.15 }, [['#ff7a2a', 'soft-light', 0.3], ['#2a0a3a', 'screen', 0.2]]),
+    L('pro', 'masspunch', 'Mass punch', { sat: 1.4, con: 1.35, bri: 0.96 }, [['#ff5a1a', 'overlay', 0.18], ['#0a2a4a', 'screen', 0.15]]),
+    L('pro', 'coldsteel', 'Cold steel', { sat: 0.6, con: 1.3 }, [['#1a3a5a', 'screen', 0.3], ['#c8dcff', 'multiply', 0.3]]),
+    L('pro', 'sunsetsplit', 'Sunset split', { sat: 1.3, con: 1.1 }, [['#3a1060', 'screen', 0.35], ['#ffb070', 'multiply', 0.4]]),
+    L('pro', 'liftedblack', 'Lifted blacks', { con: 0.9 }, [['#303030', 'lighten', 0.7]]),
+    L('pro', 'neonsplit', 'Neon split', { sat: 1.5, con: 1.2 }, [['#2a0a5a', 'screen', 0.4], ['#a0f0ff', 'multiply', 0.3]]),
+    L('pro', 'warmfilm', 'Warm film', { s: 0.2, sat: 1.1, con: 1.08 }, [['#2a1a10', 'lighten', 0.5], ['#ffc890', 'multiply', 0.25]]),
+    L('pro', 'cleanpop', 'Clean pop', { sat: 1.25, con: 1.18, bri: 1.04 }, [['#ffffff', 'soft-light', 0.15]]),
+    L('pro', 'skinglow', 'Skin glow', { sat: 1.08, con: 0.95, bri: 1.1 }, [['#ffb89a', 'soft-light', 0.3], ['#ffe8dc', 'screen', 0.12]]),
     // ---- Movie
     L('movie', 'cinematic', 'Cinematic', { sat: 0.85, con: 1.2, bri: 0.95 }, [['#1a6f80', 'soft-light', 0.3], ['#ff9a3c', 'overlay', 0.12]]),
     L('movie', 'blockbuster', 'Blockbuster', { sat: 1.3, con: 1.2 }, [['#0f6a7a', 'soft-light', 0.35], ['#ff8a2a', 'overlay', 0.18]]),

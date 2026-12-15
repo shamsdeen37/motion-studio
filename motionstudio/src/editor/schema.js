@@ -100,7 +100,7 @@ export const FX_FIELDS = {
     flicker: [...FXC, F('alpha', 'Strength', 'num', { min: 0, max: 1, step: 0.05 }), F('color', 'Colour', 'color')],
     hslice: [...FXC, F('count', 'Rows', 'num', { min: 2, max: 40, step: 1 }), F('amount', 'Travel (× width)', 'num', { min: 0, max: 1, step: 0.01 })],
     iris: [...FXB, F('mode', 'Mode', 'select', { options: ['out', 'in'] }), F('x', 'Centre X (0–1)', 'num', { min: 0, max: 1, step: 0.01 }), F('y', 'Centre Y (0–1)', 'num', { min: 0, max: 1, step: 0.01 }), F('color', 'Colour', 'color')],
-    curtain: [...FXC, F('color', 'Colour', 'color')],
+    curtain: [...FXC, F('cover', 'Closes to (0–1)', 'num', { min: 0.1, max: 1, step: 0.05 }), F('color', 'Colour', 'color')],
     sparkle: [...FXC, F('count', 'Stars', 'num', { min: 1, max: 120, step: 1 }), F('size', 'Size (× width)', 'num', { min: 0.005, max: 0.12, step: 0.005 }), F('speed', 'Speed', 'num', { min: 0.25, max: 8, step: 0.25 }), F('color', 'Colour', 'color'), F('seed', 'Pattern', 'num', { min: 0, max: 1000, step: 1 })],
     confetti: [...FXB, F('count', 'Pieces', 'num', { min: 1, max: 200, step: 1 })],
     filmgrain: [...FXC],

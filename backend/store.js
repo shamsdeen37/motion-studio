@@ -21,7 +21,7 @@ const FX = ['flash', 'shake', 'rgb-split', 'glitch', 'whip', 'collapse', 'fade',
     'spin', 'swing', 'bounce', 'heartbeat', 'drift', 'flip', 'mirror', 'wave', 'zoomblur', 'motionblur', 'vhs', 'chroma', 'filter', 'glow', 'leak', 'strobe', 'flicker', 'hslice', 'iris', 'curtain', 'sparkle', 'confetti', 'filmgrain', 'vignette'];
 const CURVES = ['decay', 'attack', 'pulse', 'bell', 'hold', 'flat'];
 const BLENDS = ['source-over', 'screen', 'lighter', 'overlay', 'multiply', 'soft-light', 'hard-light', 'color-dodge', 'difference', 'color', 'hue', 'saturation', 'luminosity', 'exclusion', 'lighten', 'darken'];
-const FX_NUM = { intensity: [0, 10], amount: [-5, 500], rotate: [0, 45], shift: [0, 1000], slices: [1, 40], maxHeight: [1, 1000], count: [1, 200], size: [0.001, 2000], gap: [2, 50], alpha: [0, 1], bar: [0, 0.5], softness: [0.5, 10], radius: [0, 3], x: [-1, 2], y: [-1, 2], angle: [-360, 360], dy: [-1000, 1000], travel: [0, 10], blur: [0, 200], turns: [0, 10], cycles: [0.5, 20], pan: [-1, 1], hue: [0, 360], inner: [0, 2], rate: [1, 30], length: [0.02, 3], speed: [0, 20], seed: [0, 1000] };
+const FX_NUM = { intensity: [0, 10], amount: [-5, 500], rotate: [0, 45], shift: [0, 1000], slices: [1, 40], maxHeight: [1, 1000], count: [1, 200], size: [0.001, 2000], gap: [2, 50], alpha: [0, 1], bar: [0, 0.5], softness: [0.5, 10], radius: [0, 3], x: [-1, 2], y: [-1, 2], angle: [-360, 360], dy: [-1000, 1000], travel: [0, 10], blur: [0, 200], turns: [0, 10], cycles: [0.5, 20], pan: [-1, 1], hue: [0, 360], inner: [0, 2], rate: [1, 30], length: [0.02, 3], speed: [0, 20], seed: [0, 1000], cover: [0.1, 1] };
 const Z_LIMIT = 100_000;
 const TRACKS = {
     imageLayers: ['x', 'y', 'scale', 'rotation', 'opacity', 'blur', 'echo', 'bx', 'by', 'bw', 'bh'],

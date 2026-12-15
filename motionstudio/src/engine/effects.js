@@ -54,7 +54,7 @@ export function blurInto(g, src, px, W, H) {
     a.g.imageSmoothingEnabled = true; a.g.imageSmoothingQuality = 'high'; a.g.drawImage(src, 0, 0, a.c.width, a.c.height);
     let mid = a.c;
     if (b) { b.g.imageSmoothingEnabled = true; b.g.imageSmoothingQuality = 'high'; b.g.drawImage(a.c, 0, 0, b.c.width, b.c.height); mid = b.c; }
-    g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(mid, -m / 2, -m / 2, W + m, H + m); g.restore();
+    g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(mid, -k, -k, W + 2 * k, H + 2 * k); g.restore(); // overscan by k px: the soft edge of the up-scaled copy falls outside the frame (was a light band at the edges)
 }
 
 /** Splits the frame into red / green / blue copies and offsets them. Each channel is isolated on its own canvas, so nothing darkens the others. */
@@ -198,8 +198,8 @@ export function drawPost(ctx, e, k, p, f, W, H) {
             ctx.save(); ctx.fillStyle = e.color ?? '#000'; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc((e.x ?? 0.5) * W, (e.y ?? 0.5) * H, r, 0, Math.PI * 2, true); ctx.fill('evenodd'); ctx.restore(); return true;
         }
         // curtain: two bars close from the sides, then open
-        case 'curtain': {
-            const w = (W / 2) * A; ctx.save(); ctx.fillStyle = e.color ?? '#000'; ctx.fillRect(0, 0, w, H); ctx.fillRect(W - w, 0, w, H); ctx.restore(); return true;
+        case 'curtain': { // never fully closes by default (cover 0.8), so the preview still shows the picture
+            const w = (W / 2) * clamp01(A) * (e.cover ?? 0.8); ctx.save(); ctx.fillStyle = e.color ?? '#000'; ctx.fillRect(0, 0, w, H); ctx.fillRect(W - w, 0, w, H); ctx.restore(); return true;
         }
         // sparkle: twinkling four-point stars
         case 'sparkle': {

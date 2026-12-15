@@ -6,6 +6,7 @@ import { getTemplateBody, resetCatalog } from '../templates/catalog';
 import { DKEY, call, getUser, hasToken } from './adminApi';
 import { exportMp4 } from '../video/export/exporter';
 import { useSlots } from '../hooks/useSlots';
+import { removeBg } from '../editor/bgRemoval';
 import { AdSlot } from '../components/Layout';
 import { useProject } from '../editor/useProject';
 import { KINDS, SCENE_TRACKS } from '../editor/schema';
@@ -132,7 +133,8 @@ function EditorInner({ base, admin = null, studio = null }) {
     const [fontTick, setFontTick] = useState(0);
     const abort = useRef(null), pick = useRef(null), target = useRef(0), openRef = useRef(null), clipboard = useRef(null);
     const cutPick = useRef(null), cutTarget = useRef(0);
-    const [busy, setBusy] = useState(-1);
+    const [cutJobs, setCutJobs] = useState({}); // cutout index -> { phase, pct } while its background is being removed
+    const running = useRef(new Set()), slotsRef = useRef(null), autoMade = useRef(new Map()), declined = useRef(new Map()); // autoMade: cutout k -> the photo file its cutout was made from; declined: k -> photo file we must not auto-process again
     const L = (patch) => setLayout(l => ({ ...l, ...patch }));
     useEffect(() => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch { /* ignore */ } }, [layout]);
 
@@ -488,20 +490,48 @@ function EditorInner({ base, admin = null, studio = null }) {
     // ---- photos / cutouts
     const filled = slots.slice(0, base.requiredImages).filter(s => s && !s.demo).length, ready = tpl.imageLayers.every(l => l.vid || !slots[l.slot]?.demo || l.slot >= base.requiredImages);
     const cutBase = base.requiredImages, cutCount = base.cutouts ?? 0;
-    async function autoRemove(k) {
-        const src = slots[k]; if (!src || src.demo) return;
-        setBusy(k); setErr(null);
+    slotsRef.current = slots;
+    const busyCount = Object.keys(cutJobs).length;
+    const cutLabel = (j) => j.phase === 'queued' ? 'Waiting…' : j.phase === 'download' ? `Model ${j.pct}%` : j.phase === 'process' ? `${j.pct}%` : 'Preparing…';
+    async function autoRemove(k, manual = false) {
+        const src = slots[k]; if (!src || src.demo || !src.file || running.current.has(k)) return;
+        if (manual) declined.current.delete(k);
+        running.current.add(k); setErr(null);
+        setCutJobs(j => ({ ...j, [k]: { phase: 'queued', pct: 0 } }));
         try {
-            const { removeBackground } = await import('@imgly/background-removal');
-            await load(cutBase + k, await removeBackground(src.file, { model: 'isnet' }));
-        } catch (e) { setErr('Background removal failed: ' + e.message); }
-        setBusy(-1);
+            const out = await removeBg(src.file, p => setCutJobs(j => (j[k] ? { ...j, [k]: p } : j)));
+            if (slotsRef.current[k]?.file === src.file) { autoMade.current.set(k, src.file); await load(cutBase + k, out); } // skip if the photo was replaced or removed meanwhile
+        } catch (e) { declined.current.set(k, src.file); setErr('Background removal failed: ' + e.message); }
+        running.current.delete(k);
+        setCutJobs(j => { const n = { ...j }; delete n[k]; return n; });
     }
-    async function autoRemoveAll() { for (let k = 0; k < Math.min(cutCount, cutBase); k++) if (slots[k] && !slots[k].demo) await autoRemove(k); }
+    const canAuto = slots.slice(0, Math.min(cutCount, cutBase)).some(s => s && !s.demo);
+    function autoRemoveAll() { for (let k = 0; k < Math.min(cutCount, cutBase); k++) autoRemove(k, true); } // the queue in bgRemoval runs them one by one
+    // Templates with cutouts: every photo gets its background removed automatically, no button needed.
+    // - waits until saved photos are restored (studio projects) so it never redoes a saved cutout
+    // - never overwrites a cutout the user uploaded themselves
+    // - a removed photo takes its automatic cutout with it
+    // - a failed or deleted cutout is not retried until that photo is replaced
+    useEffect(() => {
+        if (!restored) return;
+        for (let k = 0; k < Math.min(cutCount, cutBase); k++) {
+            const photo = slots[k], cut = slots[cutBase + k];
+            if (!photo || photo.demo || !photo.file) {
+                if (autoMade.current.has(k)) { autoMade.current.delete(k); if (cut && !cut.demo) remove(cutBase + k); }
+                declined.current.delete(k);
+                continue;
+            }
+            if (declined.current.get(k) === photo.file || autoMade.current.get(k) === photo.file) continue;
+            if (cut && !cut.demo && !autoMade.current.has(k)) continue; // the user's own cutout
+            autoRemove(k);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [slots, restored, busyCount]);
     const drop = (i) => (e) => { e.preventDefault(); setOver(-1); loadMany([...e.dataTransfer.files], i); };
 
     // ---- export / project files
     async function doExport() {
+        if (busyCount > 0) { setErr('Background removal is still running. Export once the loaders on the cutouts finish.'); return; }
         setErr(null); setUrl(null); setPlaying(false); abort.current = new AbortController();
         try {
             const sounds = tracksFor(tpl, audioBuf, allBuffers), mix = sounds.length ? await mixTracks(sounds, tpl.duration) : null;
@@ -634,7 +664,7 @@ function EditorInner({ base, admin = null, studio = null }) {
 
     return (<>
             <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
-    <input ref={cutPick} type="file" hidden accept="image/png,image/webp" onChange={e => { if (e.target.files[0]) load(cutBase + cutTarget.current, e.target.files[0]); e.target.value = ''; }}/>
+    <input ref={cutPick} type="file" hidden accept="image/png,image/webp" onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
     <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>
     <div className={'ed ' + (tall ? 'tall' : 'wide') + (layout.left ? '' : ' no-left') + (layout.right ? '' : ' no-right') + (big ? ' big' : '')} style={{ '--vw': videoW + 'px', '--lw': (layout.left ? layout.lw : 0) + 'px', '--rw': (layout.right ? layout.rw : 0) + 'px', '--th': (big ? 150 : layout.th) + 'px' }}>
       <aside className={'ed-left' + (layout.left ? '' : ' off') + (sheet === 'left' ? ' sheet' : '')}>
@@ -657,11 +687,12 @@ function EditorInner({ base, admin = null, studio = null }) {
           {cutCount > 0 && <>
             <h4>Cutouts (optional)</h4>
             <div className="ed-slots">{Array.from({ length: cutCount }, (_, k) => { const c = slots[cutBase + k]; return (
-              <div key={k} className="slot" title={`Cutout ${k + 1}`} onClick={() => { cutTarget.current = k; cutPick.current?.click(); }}>
-                {c ? <><img src={c.url} alt="" style={{ objectFit: 'contain', background: '#555' }}/>{c.demo ? <em className="demotag">DEMO</em> : <i onClick={e => { e.stopPropagation(); remove(cutBase + k); }}><X size={12}/></i>}</> : <span>{busy === k ? '…' : (base.cutoutLabels?.[k] ?? `P${k + 1}`)}</span>}
+              <div key={k} className="slot" title={`Cutout ${k + 1}`} onClick={() => { if (cutJobs[k]) return; cutTarget.current = k; cutPick.current?.click(); }} aria-busy={!!cutJobs[k]}>
+                {cutJobs[k] && <div className="cut-busy" role="status" aria-live="polite"><span className="cut-spin"/><b>{cutLabel(cutJobs[k])}</b></div>}
+                {c ? <><img src={c.url} alt="" style={{ objectFit: 'contain', background: '#555' }}/>{c.demo ? <em className="demotag">DEMO</em> : <i onClick={e => { e.stopPropagation(); declined.current.set(k, slots[k]?.file); autoMade.current.delete(k); remove(cutBase + k); }}><X size={12}/></i>}</> : <span>{base.cutoutLabels?.[k] ?? `P${k + 1}`}</span>}
               </div>); })}</div>
-            <p className="ed-hint">Transparent PNGs of the people from photos 1–{Math.min(cutCount, cutBase)}. Best quality: upload your own PNG. Or auto-remove in your browser (downloads a model on first use, slow).</p>
-            <button className="btn ghost sm" disabled={busy >= 0 || !slots[0] || slots[0].demo} onClick={autoRemoveAll}>{busy >= 0 ? 'Removing…' : 'Auto-remove all'}</button></>}
+            <p className="ed-hint">Transparent PNGs of the people from photos 1–{Math.min(cutCount, cutBase)}. Best quality: upload your own PNG. Or auto-remove in your browser (the first time it downloads a model, then it runs in the background while you keep editing).</p>
+            <button className="btn ghost sm" disabled={busyCount > 0 || !canAuto} onClick={autoRemoveAll}>{busyCount > 0 ? `Removing… (${busyCount} left)` : 'Auto-remove all'}</button></>}
           <h4>Video clips</h4>
           <label className="btn ghost sm" style={{ cursor: 'pointer' }}>Add video<input type="file" hidden accept="video/mp4,video/webm,video/quicktime" onChange={e => { if (e.target.files[0]) addVideo(e.target.files[0], time); e.target.value = ''; }}/></label>
           <p className="ed-hint">Goes on the photo track at the playhead. You can also drag a video file onto the timeline.</p>

@@ -332,6 +332,12 @@ function drawTexts(ctx, texts, W) {
         ctx.rotate((((layer.rotation ?? 0) + t.rot) * Math.PI) / 180);
         if (layer.skew) ctx.transform(1, 0, layer.skew, 1, 0, 0);
         if (t.scale !== 1) ctx.scale(t.scale, t.scale);
+        if (layer.box?.color) { // background box behind the text
+            const b = layer.box, w = ctx.measureText(layer.text ?? '').width, pad = b.pad ?? 20, h = layer.size * 1.15, ga = ctx.globalAlpha;
+            ctx.globalAlpha = ga * (b.alpha ?? 1); ctx.fillStyle = b.color; ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(-w / 2 - pad, -h / 2 - pad / 2, w + pad * 2, h + pad, Math.min(b.radius ?? 16, (h + pad) / 2)); else ctx.rect(-w / 2 - pad, -h / 2 - pad / 2, w + pad * 2, h + pad);
+            ctx.fill(); ctx.globalAlpha = ga;
+        }
         if (layer.shadow) { ctx.shadowColor = layer.shadow.color; ctx.shadowBlur = layer.shadow.blur ?? 0; ctx.shadowOffsetX = layer.shadow.dx ?? 0; ctx.shadowOffsetY = layer.shadow.dy ?? 0; }
         // 3D extrusion: stack offset copies behind the face
         if (layer.extrude) {

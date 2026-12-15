@@ -35,7 +35,7 @@ export const KINDS = {
 export const SCENE_TRACKS = [T('z', 'Zoom', 1, 0.2, 3, 0.01), T('x', 'Pan X', 0, -1500, 1500, 1), T('y', 'Pan Y', 0, -1500, 1500, 1)];
 
 const F = (p, l, t, extra = {}) => ({ p, l, t, ...extra });
-export const FONTS = ['', '"Pirata One"', '"Lily Script One"', 'Impact', '"Arial Black"', 'Georgia', '"Courier New"', '"Brush Script MT"'];
+export const FONTS = ['', '"Pirata One"', '"Lily Script One"', 'Impact', '"Arial Black"', 'Georgia', '"Courier New"', '"Brush Script MT"', '"Bebas Neue"', '"Anton"', '"Oswald"', '"Bangers"', '"Permanent Marker"', '"Pacifico"', '"Lobster"', '"Dancing Script"', '"Playfair Display"', '"Montserrat"', '"Poppins"', '"Righteous"', '"Fredoka"', '"Russo One"', '"Caveat"', '"Noto Sans Tamil"', '"Baloo Thambi 2"', '"Mukta Malar"', '"Catamaran"'];
 
 export const FIELDS = {
     text: [F('text', 'Text', 'str'), F('font', 'Font', 'font'), F('size', 'Size', 'num', { min: 10, max: 700, step: 1 }), F('weight', 'Weight', 'num', { min: 100, max: 900, step: 100 }),
@@ -44,6 +44,7 @@ export const FIELDS = {
         F('rotation', 'Base rotation °', 'num', { min: -180, max: 180, step: 0.5 }), F('skew', 'Skew', 'num', { min: -1, max: 1, step: 0.01 }),
         F('reveal', 'Reveal', 'select', { options: ['', 'chars', 'fade'] }), F('shake', 'Shake', 'bool'), F('behind', 'Behind people', 'bool'),
         F('extrude.color', '3D colour', 'color'), F('extrude.depth', '3D depth', 'num', { min: 0, max: 60, step: 1 }),
+        F('box.color', 'Box colour', 'color'), F('box.pad', 'Box padding', 'num', { min: 0, max: 80, step: 1 }), F('box.radius', 'Box roundness', 'num', { min: 0, max: 80, step: 1 }), F('box.alpha', 'Box opacity', 'num', { min: 0, max: 1, step: 0.05 }),
         F('shadow.color', 'Shadow colour', 'color'), F('shadow.blur', 'Shadow blur', 'num', { min: 0, max: 60, step: 1 }), F('shadow.dx', 'Shadow X', 'num', { min: -60, max: 60, step: 1 }), F('shadow.dy', 'Shadow Y', 'num', { min: -60, max: 60, step: 1 })],
     image: [F('slot', 'Photo slot', 'slot'), F('fit', 'Fit', 'select', { options: ['cover', 'contain', 'height'] }), F('anchor', 'Anchor', 'select', { options: ['', 'bottom'] }),
         F('glow', 'Glow size', 'num', { min: 0, max: 100, step: 1 }), F('glowColor', 'Glow colour', 'color'), F('filter', 'CSS filter', 'str'), F('scene', 'Follows camera', 'bool'), F('noclip', 'No box clip', 'bool')],
@@ -82,4 +83,4 @@ export const FX_FIELDS = {
 };
 
 export const GRADES = [['None', ''], ['Warm', 'contrast(1.05) saturate(1.1) sepia(0.15)'], ['Cool', 'contrast(1.05) saturate(1.05) hue-rotate(-12deg)'], ['Vivid', 'contrast(1.1) saturate(1.4)'], ['Black & white', 'grayscale(1) contrast(1.15)'], ['Faded', 'contrast(0.9) saturate(0.8) brightness(1.08)']];
-export const DEFAULT_NESTED = { extrude: { color: '#000000', depth: 0, dx: -1, dy: 1 }, shadow: { color: '#000000', blur: 0, dx: 0, dy: 0 } };
+export const DEFAULT_NESTED = { extrude: { color: '#000000', depth: 0, dx: -1, dy: 1 }, shadow: { color: '#000000', blur: 0, dx: 0, dy: 0 }, box: { color: '#000000', pad: 20, radius: 16, alpha: 1 } };

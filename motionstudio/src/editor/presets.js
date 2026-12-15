@@ -37,6 +37,9 @@ export const MOTIONS = [
     { id: 'line-erase', name: 'Erase', kinds: ['line'], raw: true, make: (W, H, d) => ({ tail: [k(Math.max(0, d - 0.6), 0), k(d, 1, 'easeIn')] }) },
 ];
 
+/** Removes every motion track a preset can set, so the layer just sits still. */
+export function clearMotion(layer, kind) { for (const real of Object.values(MAP[kind] ?? {})) delete layer[real]; }
+
 /** Applies a motion preset to the layer (replaces the tracks it touches). */
 export function applyMotion(layer, kind, preset, W, H) {
     const dur = Math.max(0.1, layer.end - layer.start);

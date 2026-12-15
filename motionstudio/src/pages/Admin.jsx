@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Copy, Eye, Pencil, Star, Trash2, Undo2, Upload } from 'lucide-react';
 import { labelOf } from '../templates/meta';
 import { resetCatalog, setDraftBody } from '../templates/catalog';
@@ -108,6 +108,8 @@ export default function Admin() {
     const edRef = useRef(null);
     const [scratch, setScratch] = useState({ name: '', format: 'vertical', duration: 8, photos: 3 });
     const isCreator = user?.role === 'creator';
+    const here = useLocation().pathname.startsWith('/creator') ? '/creator' : '/admin'; // creators work at /creator, admins at /admin
+    useEffect(() => { if (user && isCreator !== (here === '/creator')) nav(isCreator ? '/creator' : '/admin', { replace: true }); }, [user, isCreator, here]);
     const setNote = (text, bad = false) => setNoteState(text ? { text, bad } : null);
 
     const guard = useCallback(async (fn) => {

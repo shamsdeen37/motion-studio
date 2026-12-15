@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Pirata+One&family=Lily+Script+One&family=Noto+Sans+Tamil:wght@400;700;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Pirata+One&family=Lily+Script+One&family=Noto+Sans+Tamil:wght@400;700;900&family=Bebas+Neue&family=Anton&family=Oswald:wght@700&family=Bangers&family=Permanent+Marker&family=Pacifico&family=Lobster&family=Dancing+Script:wght@700&family=Playfair+Display:wght@700&family=Montserrat:wght@900&family=Poppins:wght@800&family=Righteous&family=Fredoka:wght@600&family=Russo+One&family=Caveat:wght@700&family=Baloo+Thambi+2:wght@800&family=Mukta+Malar:wght@800&family=Catamaran:wght@900&display=swap');
 :root{--bg:#0D0D12;--bg2:#171720;--card:#1E1E2A;--p:#8B5CF6;--a:#EC4899;--t:#fff;--m:#A1A1AA;--line:#2a2a3a}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font-family:Inter,system-ui,sans-serif}
 a{color:inherit;text-decoration:none}h1,h2,h3{margin:0}

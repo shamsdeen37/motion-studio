@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Diamond, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle } from 'lucide-react';
+import { ChevronLeft, Diamond, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
 import { DKEY, call, getUser, hasToken } from './adminApi';
@@ -22,6 +22,8 @@ import Stage from '../editor/Stage';
 import Inspector from '../editor/Inspector';
 import TextSheet from '../editor/TextSheet';
 import TransitionSheet from '../editor/TransitionSheet';
+import BackgroundSheet from '../editor/BackgroundSheet';
+import PhotoSheet from '../editor/PhotoSheet';
 import { LayerList, PresetPanel, QuickBar } from '../editor/Library';
 import { ensureIds, isStacked, magnet } from '../editor/magnet';
 import { Mixer, SFX, makeSfx, mixTracks, tracksFor } from '../audio/sounds';
@@ -701,6 +703,11 @@ function EditorInner({ base, admin = null, studio = null }) {
       {!mobile && tall && !big && <Splitter axis="x" dir={-1} value={videoW} min={260} max={Math.round(screen.w * 0.55)} onChange={v => L({ vw: v })} onReset={() => L({ vw: null })} className="v" style={{ right: 'calc(var(--vw) - 3px)' }}/>}
       <Splitter axis="y" dir={-1} value={layout.th} min={96} max={Math.max(200, (typeof window !== 'undefined' ? window.innerHeight : 800) - 260)} onChange={v => L({ th: v })} onReset={() => L({ th: DEFAULT_LAYOUT.th })} className="b" style={{ bottom: 'calc(var(--th) - 3px)' }}/>
 
+      {mobile && sheet === 'img' && sel?.kind === 'image' && selLayer && (() => {
+        const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height);
+        return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => setSheet(null)}/>;
+      })()}
+      {mobile && sheet === 'bg' && sel?.kind === 'image' && selLayer && <BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {mobile && sheet === 'tx' && sel?.kind === 'image' && (() => {
         const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null;
         return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => setSheet(null)}/>;
@@ -710,6 +717,8 @@ function EditorInner({ base, admin = null, studio = null }) {
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
           {sel?.kind === 'image' && selLayer?.slot != null && !selLayer.vid && tool('Replace', RefreshCw, () => { target.current = selLayer.slot; pick.current?.click(); })}
           {sel?.kind === 'text' ? tool('Edit', TypeIcon, () => setSheet(v => (v === 'text' ? null : 'text')), sheet === 'text') : editTool('Edit')}
+          {sel.kind === 'image' && tool('Crop', Crop, () => setSheet(v => (v === 'img' ? null : 'img')), sheet === 'img')}
+          {sel.kind === 'image' && tool('Background', ImageIcon, () => setSheet(v => (v === 'bg' ? null : 'bg')), sheet === 'bg')}
           {sel.kind === 'image' && tool('Transition', Shuffle, () => setSheet(v => (v === 'tx' ? null : 'tx')), sheet === 'tx')}
           {sel.kind !== 'audio' && sel.kind !== 'effect' && tool('Split', Scissors, act.split)}
           {sel.kind !== 'audio' && tool('Copy', Copy, act.dup)}

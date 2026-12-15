@@ -149,7 +149,10 @@ export function renderFrame(ctx, tpl, images, time) {
     const drawPhoto = (im) => {
         const src = im.layer.vid ? images.video?.(im.layer, time) : images[im.layer.slot] ?? (im.layer.fallback != null ? images[im.layer.fallback] : null);
         if (!src) return;
-        const { w, h } = dims(src);
+        const { w: fw, h: fh } = dims(src), cr = im.layer.crop, sx = cr ? fw * (cr.l ?? 0) : 0, sy = cr ? fh * (cr.t ?? 0) : 0; // crop = fractions cut from each side
+        const w = cr ? Math.max(1, fw * (1 - (cr.l ?? 0) - (cr.r ?? 0))) : fw, h = cr ? Math.max(1, fh * (1 - (cr.t ?? 0) - (cr.b ?? 0))) : fh;
+        const odd = Math.abs((im.layer.turn ?? 0) / 90) % 2 === 1, vw = odd ? h : w, vh = odd ? w : h; // size as seen after turning 90°
+        const blit = (x, y, dw, dh) => (cr ? ctx.drawImage(src, sx, sy, w, h, x, y, dw, dh) : ctx.drawImage(src, x, y, dw, dh));
         const bx = im.bx * W, by = im.by * H, bw = im.bw * W, bh = im.bh * H;
         if (bw < 1 || bh < 1) return;
         const draw = (ox, k, alpha, blur, comp, tint, oy = 0) => {
@@ -157,16 +160,24 @@ export function renderFrame(ctx, tpl, images, time) {
             if (!im.layer.noclip) { ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.clip(); }
             ctx.globalAlpha = alpha;
             if (comp) ctx.globalCompositeOperation = comp;
+            const back = im.layer.back; // what shows behind a photo that does not fill its box
+            if (back && k === 1 && !comp) {
+                if (back.type === 'blur') { const cf = Math.max(bw / w, bh / h) * 1.2; ctx.save(); ctx.filter = `blur(${back.amount ?? 40}px) brightness(${back.dim ?? 0.8})`; blit(bx + bw / 2 - (w * cf) / 2, by + bh / 2 - (h * cf) / 2, w * cf, h * cf); ctx.restore(); }
+                else if (back.type === 'color') { ctx.fillStyle = back.color ?? '#000000'; ctx.fillRect(bx, by, bw, bh); }
+                else if (back.type === 'gradient') { const g = ctx.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, back.from ?? '#000000'); g.addColorStop(1, back.to ?? '#000000'); ctx.fillStyle = g; ctx.fillRect(bx, by, bw, bh); }
+            }
             const f = `${grade} ${im.layer.filter ?? ''} ${blur > 0.5 ? `blur(${blur}px)` : ''}`.trim();
             if (f) ctx.filter = f;
             const fit = im.layer.fit === 'contain' ? Math.min : Math.max;
-            const fill = (im.layer.fit === 'height' ? bh / h : fit(bw / w, bh / h)) * im.scale * k;
+            const fill = (im.layer.fit === 'height' ? bh / vh : fit(bw / vw, bh / vh)) * im.scale * k;
             if (im.layer.glow) { ctx.shadowColor = im.layer.glowColor ?? '#ffffff'; ctx.shadowBlur = im.layer.glow; }
             // `anchor: 'bottom'` keeps cut-out people standing on the bottom edge of their box while scaling
-            const cy = im.layer.anchor === 'bottom' ? by + bh - (h * fill) / 2 : by + bh / 2;
+            const cy = im.layer.anchor === 'bottom' ? by + bh - (vh * fill) / 2 : by + bh / 2;
             ctx.translate(bx + bw / 2 + im.x + ox, cy + im.y + oy);
             ctx.rotate((im.rotation * Math.PI) / 180);
-            ctx.drawImage(src, (-w * fill) / 2, (-h * fill) / 2, w * fill, h * fill);
+            if (im.layer.flipX || im.layer.flipY) ctx.scale(im.layer.flipX ? -1 : 1, im.layer.flipY ? -1 : 1);
+            if (im.layer.turn) ctx.rotate((im.layer.turn * Math.PI) / 180);
+            blit((-w * fill) / 2, (-h * fill) / 2, w * fill, h * fill);
             if (tint) { ctx.filter = 'none'; ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = tint; ctx.fillRect(-W, -H, W * 2, H * 2); }
             ctx.restore();
         };

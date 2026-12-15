@@ -81,11 +81,14 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     }
 
+    const tap = useRef(null);
+    const onUp = (e) => { const t = tap.current; tap.current = null; if (t && !playing && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 6 && Date.now() - t.t < 400) setEditing(t.i); };
     const onDown = (e) => {
         if (e.button !== 0 || editing != null) return;
         if (playing) { onPause?.(); return; }
         const f = pickFrame(frames, toT(e), 10 / k, sel);
         if (!f) { setSel(null); return; }
+        tap.current = f.kind === 'text' && sel?.kind === 'text' && sel.i === f.i ? { i: f.i, x: e.clientX, y: e.clientY, t: Date.now() } : null; // a quick tap on text that is already selected edits it
         setSel({ kind: f.kind, i: f.i });
         startDrag(e, f, 'move');
     };
@@ -127,7 +130,7 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
     const editLayer = editing != null ? tpl.textLayers[editing] : null;
     return (<div className="ed-canvaswrap" ref={box}>
         <div ref={vp} className="ed-viewport" style={{ width: dw, height: dh, cursor: dragging ? 'grabbing' : hover ? 'move' : 'default' }}
-            onPointerDown={onDown} onPointerMove={onMove} onPointerLeave={() => setHover(null)} onDoubleClick={onDbl}>
+            onPointerDown={onDown} onPointerUp={onUp} onPointerMove={onMove} onPointerLeave={() => setHover(null)} onDoubleClick={onDbl}>
             <canvas ref={cv} width={pw} height={ph} />
             {!playing && <svg className="ed-ov" viewBox={`0 0 ${W} ${H}`} width={dw} height={dh}>
                 {guides?.x != null && <line x1={guides.x} x2={guides.x} y1={-40} y2={H + 40} className="ed-guide" vectorEffect="non-scaling-stroke" />}

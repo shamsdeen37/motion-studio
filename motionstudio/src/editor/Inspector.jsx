@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Copy, Trash2, Diamond, BookmarkPlus, ChevronLeft, ChevronRight, Crosshair, ChevronsUp, ChevronsDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { EASES, cameraLegacy, sample, zOf } from '../engine/animation';
 import { DEFAULT_NESTED, FIELDS, FONTS, FX_FIELDS, FX_TYPES, GRADES, KINDS, SCENE_TRACKS } from './schema';
 import { addLayer, duplicateLayer, getLayer, moveZ, removeLayer, setZ, writeTrack } from './ops';
 import { curve, getPath, keyIndexAt, patchKey, removeKey, setPath, upsertKey } from './tracks';
 import { allKeys, deleteKey, neighborKey } from './keyframes';
+import { CAM_MOVES, STRENGTHS, addCamMove } from './cameraMoves';
 
 const hex = (v) => {
     if (typeof v !== 'string') return '#ffffff';
@@ -110,6 +112,18 @@ function CameraOptions({ project, commit }) {
     </>);
 }
 
+/** One-click camera moves: no numbers to type. Each button adds keyframes at the playhead. */
+function CameraMoves({ project, time, commit }) {
+    const [len, setLen] = useState(1), [str, setStr] = useState(1);
+    return (<div className="ed-kf">
+        <h5>Quick moves <small>(starts at the playhead {time.toFixed(2)}s)</small></h5>
+        <div className="ed-field"><label>Takes (seconds)</label><Num v={len} min={0.2} max={5} step={0.1} onChange={v => setLen(Math.max(0.1, v))} /></div>
+        <div className="ed-field"><label>Strength</label><select className="in" value={str} onChange={e => setStr(+e.target.value)}>{STRENGTHS.map(([n, v]) => <option key={n} value={v}>{n}</option>)}</select></div>
+        <div className="ed-chips">{CAM_MOVES.map(([id, label]) => <button key={id} className="cat" onClick={() => commit(d => addCamMove(d, id, time, len, str, project.width, project.height))}>{label}</button>)}</div>
+        <p className="ed-hint">Press a button to add the move at the playhead. Press several in a row for a longer path (move the playhead between them). Fine-tune by dragging the picture in the preview.</p>
+    </div>);
+}
+
 export default function Inspector({ project, sel, setSel, time, setTime, commit, trackKey, setTrackKey, selKey, setSelKey, slotCount, onSavePreset }) {
     const layer = getLayer(project, sel);
     const kind = sel?.kind;
@@ -118,6 +132,7 @@ export default function Inspector({ project, sel, setSel, time, setTime, commit,
     if (!sel || !layer) return <Global project={project} commit={commit} time={time} setTime={setTime} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKey} setSelKey={setSelKey} />;
     if (kind === 'scene') return (<div><h4>Camera</h4><p className="ed-hint">Zoom, move left / right / up / down and rotate. Times here are absolute video seconds.</p>
         <CameraOptions project={project} commit={commit} />
+        <CameraMoves project={project} time={time} commit={commit} />
         <Keyframes sel={sel} layer={layer} tracksDef={SCENE_TRACKS} time={time} setTime={setTime} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKey} setSelKey={setSelKey} commit={commit} dur={project.duration} /></div>);
 
     const set = (path, value) => commit(d => { setPath(getLayer(d, sel), path, value, DEFAULT_NESTED); }, `f-${kind}-${sel.i}-${path}`);
@@ -182,6 +197,7 @@ function Global({ project: p, commit, time, setTime, trackKey, setTrackKey, selK
         <div className="ed-field"><label>Film grain</label><input type="checkbox" checked={p.grain !== 0} onChange={e => setP('grain', e.target.checked ? 1 : 0)} /></div>
         <h4>Camera</h4>
         <CameraOptions project={p} commit={commit} />
+        <CameraMoves project={p} time={time} commit={commit} />
         <Keyframes sel={{ kind: 'scene', i: 0 }} layer={p.scene ?? {}} tracksDef={SCENE_TRACKS} time={time} setTime={setTime} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKey} setSelKey={setSelKey} commit={commit} dur={p.duration} />
     </div>);
 }

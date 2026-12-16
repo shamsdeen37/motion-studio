@@ -1,5 +1,5 @@
 import { Copy, Trash2, Diamond, BookmarkPlus, ChevronLeft, ChevronRight, Crosshair, ChevronsUp, ChevronsDown, ArrowUp, ArrowDown } from 'lucide-react';
-import { EASES, sample, zOf } from '../engine/animation';
+import { EASES, cameraLegacy, sample, zOf } from '../engine/animation';
 import { DEFAULT_NESTED, FIELDS, FONTS, FX_FIELDS, FX_TYPES, GRADES, KINDS, SCENE_TRACKS } from './schema';
 import { addLayer, duplicateLayer, getLayer, moveZ, removeLayer, setZ, writeTrack } from './ops';
 import { curve, getPath, keyIndexAt, patchKey, removeKey, setPath, upsertKey } from './tracks';
@@ -101,7 +101,7 @@ function Keyframes({ sel, layer, tracksDef, time, setTime, trackKey, setTrackKey
 
 /** Camera options: what it moves, and whether a rotated picture is zoomed in to hide the black corners. */
 function CameraOptions({ project, commit }) {
-    const sc = project.scene ?? {}, legacy = sc.target === 'layers' || (sc.target == null && (project.imageLayers ?? []).some(l => l.scene));
+    const sc = project.scene ?? {}, legacy = cameraLegacy(project);
     const setS = (k, v) => commit(d => { d.scene = d.scene ?? {}; d.scene[k] = v; }, `scene-${k}`);
     return (<>
         <div className="ed-field"><label>Camera moves</label><select className="in" value={legacy ? 'layers' : 'all'} onChange={e => setS('target', e.target.value)}>

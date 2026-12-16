@@ -53,6 +53,12 @@ export function noise(seed, n) {
     const s = Math.sin(seed * 127.1 + n * 311.7) * 43758.5453;
     return (s - Math.floor(s)) * 2 - 1;
 }
+/** Old behaviour (camera moves only image layers flagged `scene: true`, pivot at the bottom centre) is used when the template asks for it (scene.target 'layers'),
+ *  or when it has no target but already has flagged layers AND an existing zoom / pan animation. A template whose camera is still empty (`"scene": {}`) gets the whole-screen camera. */
+export const cameraLegacy = (tpl) => {
+    const sc = tpl.scene ?? {};
+    return sc.target === 'layers' || (sc.target == null && ['z', 'x', 'y'].some(k => sc[k]?.length) && (tpl.imageLayers ?? []).some(l => l.scene));
+};
 /** Pure function of (template, time). Rendering the same time twice yields the same state. */
 export function evaluate(tpl, time) {
     const images = tpl.imageLayers
@@ -152,7 +158,7 @@ export function evaluate(tpl, time) {
     // shared scene camera for layers flagged `scene: true` (zoom + pan about the bottom centre)
     // target 'all' (default) = the whole picture; 'layers' = only image layers flagged `scene: true`, pivoting at the bottom centre (the old behaviour).
     // Templates that already have flagged layers and no explicit target keep the old behaviour.
-    const sc = tpl.scene ?? {}, legacy = sc.target === 'layers' || (sc.target == null && tpl.imageLayers.some(l => l.scene));
+    const sc = tpl.scene ?? {}, legacy = cameraLegacy(tpl);
     const sr = sample(sc.r, time, 0);
     let sz = sample(sc.z, time, 1);
     if (sc.cover && sr) { const th = ((Math.abs(sr) % 180) + 180) % 180, a = ((th > 90 ? 180 - th : th) * Math.PI) / 180, r = Math.max(tpl.width / tpl.height, tpl.height / tpl.width); sz *= Math.cos(a) + Math.sin(a) * r; } // fill the screen: no black corners when rotated

@@ -150,6 +150,12 @@ export function evaluate(tpl, time) {
         camera = { ...camera, zoom: camera.zoom * (Math.cos(a) + Math.sin(a) * r) };
     }
     // shared scene camera for layers flagged `scene: true` (zoom + pan about the bottom centre)
-    const scene = { z: sample(tpl.scene?.z, time, 1), x: sample(tpl.scene?.x, time, 0), y: sample(tpl.scene?.y, time, 0) };
+    // target 'all' (default) = the whole picture; 'layers' = only image layers flagged `scene: true`, pivoting at the bottom centre (the old behaviour).
+    // Templates that already have flagged layers and no explicit target keep the old behaviour.
+    const sc = tpl.scene ?? {}, legacy = sc.target === 'layers' || (sc.target == null && tpl.imageLayers.some(l => l.scene));
+    const sr = sample(sc.r, time, 0);
+    let sz = sample(sc.z, time, 1);
+    if (sc.cover && sr) { const th = ((Math.abs(sr) % 180) + 180) % 180, a = ((th > 90 ? 180 - th : th) * Math.PI) / 180, r = Math.max(tpl.width / tpl.height, tpl.height / tpl.width); sz *= Math.cos(a) + Math.sin(a) * r; } // fill the screen: no black corners when rotated
+    const scene = { z: sz, x: sample(sc.x, time, 0), y: sample(sc.y, time, 0), r: sr, all: !legacy };
     return { time, images, texts, lines, stickers, shapes, effects, camera, scene };
 }

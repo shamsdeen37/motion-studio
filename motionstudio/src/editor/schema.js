@@ -32,7 +32,7 @@ export const KINDS = {
 };
 
 // global camera tracks use absolute video time (not layer-relative)
-export const SCENE_TRACKS = [T('z', 'Zoom', 1, 0.2, 3, 0.01), T('x', 'Pan X', 0, -1500, 1500, 1), T('y', 'Pan Y', 0, -1500, 1500, 1)];
+export const SCENE_TRACKS = [T('z', 'Zoom', 1, 0.2, 5, 0.01), T('x', 'Move X (+ right / − left)', 0, -2500, 2500, 1), T('y', 'Move Y (+ down / − up)', 0, -2500, 2500, 1), T('r', 'Rotate °', 0, -360, 360, 0.5)];
 
 const F = (p, l, t, extra = {}) => ({ p, l, t, ...extra });
 export const FONTS = ['', '"Pirata One"', '"Lily Script One"', 'Impact', '"Arial Black"', 'Georgia', '"Courier New"', '"Brush Script MT"', '"Bebas Neue"', '"Anton"', '"Oswald"', '"Bangers"', '"Permanent Marker"', '"Pacifico"', '"Lobster"', '"Dancing Script"', '"Playfair Display"', '"Montserrat"', '"Poppins"', '"Righteous"', '"Fredoka"', '"Russo One"', '"Caveat"', '"Noto Sans Tamil"', '"Baloo Thambi 2"', '"Mukta Malar"', '"Catamaran"'];

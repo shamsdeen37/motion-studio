@@ -112,6 +112,15 @@ function drawShapes(ctx, shapes, W, H) {
     }
 }
 
+/** Scene camera: move (x, y in screen px), rotate, zoom - about the frame centre (whole-screen mode) or the bottom centre (legacy flagged layers). */
+function applyScene(ctx, sc, W, H) {
+    const py = sc.all ? H / 2 : H;
+    ctx.translate(W / 2 + sc.x, py + sc.y);
+    if (sc.r) ctx.rotate((sc.r * Math.PI) / 180);
+    if (sc.z !== 1) ctx.scale(sc.z, sc.z);
+    ctx.translate(-W / 2, -py);
+}
+
 /** Draws frame at `time` onto ctx. Shared by preview and export. */
 export function renderFrame(ctx, tpl, images, time) {
     const { width: W, height: H } = tpl;
@@ -126,6 +135,7 @@ export function renderFrame(ctx, tpl, images, time) {
     ctx.translate(-W / 2, -H / 2);
     // optional background
     if (tpl.background) drawBackground(ctx, tpl.background, W, H);
+    if (st.scene.all) applyScene(ctx, st.scene, W, H); // whole-screen camera: everything below (photos, text, shapes...) moves with it; background, effects, vignette stay put
     // big tiled text wall (transition) lives behind the people
     for (const { effect, progress } of st.effects) {
         if (effect.type !== 'textwall') continue;
@@ -210,7 +220,7 @@ export function renderFrame(ctx, tpl, images, time) {
             if (!emu) over(g, ox, oy, k, alpha, tint);
         };
         ctx.save();
-        if (im.layer.scene) { ctx.translate(W / 2 + st.scene.x, H + st.scene.y); ctx.scale(st.scene.z, st.scene.z); ctx.translate(-W / 2, -H); }
+        if (im.layer.scene && !st.scene.all) applyScene(ctx, st.scene, W, H);
         if (im.echo > 0.01) draw(0, 1.35, im.echo * im.opacity, 10);
         if (rgb) {
             // Each colour channel is drawn on its own offscreen canvas and added to the frame. (The old version multiplied a colour over the WHOLE frame, which wiped out the other channels and made the effect look broken.)
@@ -354,7 +364,10 @@ export function renderFrame(ctx, tpl, images, time) {
             ctx.fillStyle = `rgba(255,255,255,${0.04 + ((noise(f, i + 50) + 1) / 2) * 0.06})`;
             ctx.fillRect(((noise(f, i + 100) + 1) / 2) * W, ((noise(f, i + 200) + 1) / 2) * H, 3, 3);
         }
+    ctx.save();
+    if (st.scene.all) applyScene(ctx, st.scene, W, H); // text drawn above the effects follows the camera too
     for (const it of items) if (it.z >= OVERLAY_Z) it.run(); // overlay band: above effects, vignette and grain (text by default)
+    ctx.restore();
 }
 
 const SEG = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;

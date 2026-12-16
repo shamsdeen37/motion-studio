@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { renderFrame } from '../engine/renderer';
-import { aabb, computeFrames, pickFrame } from './geometry';
+import { aabb, cameraFrame, computeFrames, pickFrame } from './geometry';
 import { getLayer } from './ops';
 import { moveLayer, movePoint, normDeg, rotateLayer, scaleLayer, snapMove, snapRotation } from './gestures';
 
@@ -44,6 +44,9 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
     const measure = useMemo(() => { const ctx = document.createElement('canvas').getContext('2d'); return (font, text) => { ctx.font = font; return ctx.measureText(text).width; }; }, []);
     const frames = useMemo(() => (playing ? [] : computeFrames(tpl, sources, t, measure)), [playing, tpl, sources, t, measure, fontTick]);
     const cur = sel ? frames.find(f => isSel(f, sel)) : null;
+    // dotted camera reference: shown while the Camera is selected or has keyframes
+    const camOn = sel?.kind === 'scene' || ['z', 'x', 'y', 'r'].some(k => tpl.scene?.[k]?.length);
+    const cam = camOn && !playing ? cameraFrame(tpl, t) : null;
     const ef = editing != null ? frames.find(f => f.kind === 'text' && f.i === editing) : null;
     useEffect(() => { if (editing != null && !ef && !playing) setEditing(null); }, [editing, ef, playing]);
 
@@ -64,7 +67,8 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
                 moved = true;
                 const s = ev.altKey ? { dx, dy, guideX: null, guideY: null } : snapMove(bb, dx, dy, W, H, th);
                 setGuides({ x: s.guideX, y: s.guideY });
-                commit(d => moveLayer(getLayer(d, frame), frame.kind, snap, s.dx / z, s.dy / z, W, H, opts));
+                const [ddx, ddy] = frame.sceneDelta ? frame.sceneDelta(s.dx, s.dy) : [s.dx / z, s.dy / z]; // through the camera's zoom + rotation
+                commit(d => moveLayer(getLayer(d, frame), frame.kind, snap, ddx, ddy, W, H, opts));
             } else if (mode === 'scale') {
                 const r = Math.hypot(p[0] - c[0], p[1] - c[1]) / d0;
                 commit(d => scaleLayer(getLayer(d, frame), frame.kind, snap, r, opts));
@@ -72,7 +76,7 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
                 let dd = normDeg(((Math.atan2(p[1] - c[1], p[0] - c[0]) - a0) * 180) / Math.PI);
                 dd = snapRotation(frame.rotation, dd, ev.shiftKey);
                 commit(d => rotateLayer(getLayer(d, frame), frame.kind, snap, dd, opts));
-            } else if (mode === 'point') commit(d => movePoint(getLayer(d, frame), idx, p[0], p[1], W, H));
+            } else if (mode === 'point') { const q = frame.fromScreen ? frame.fromScreen(p) : p; commit(d => movePoint(getLayer(d, frame), idx, q[0], q[1], W, H)); }
         };
         const up = () => {
             window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
@@ -133,6 +137,11 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
             onPointerDown={onDown} onPointerUp={onUp} onPointerMove={onMove} onPointerLeave={() => setHover(null)} onDoubleClick={onDbl}>
             <canvas ref={cv} width={pw} height={ph} />
             {!playing && <svg className="ed-ov" viewBox={`0 0 ${W} ${H}`} width={dw} height={dh}>
+                {cam && <g>
+                    <rect x={0} y={0} width={W} height={H} className="ed-cam view" vectorEffect="non-scaling-stroke" />
+                    {!cam.rest && <polygon points={pts(cam.corners)} className="ed-cam" vectorEffect="non-scaling-stroke" />}
+                    <text x={10 / k} y={22 / k} className="ed-cam-label" fontSize={13 / k}>CAMERA{cam.rest ? '' : ` · ${cam.z.toFixed(2)}×${cam.r ? ` · ${cam.r.toFixed(1)}°` : ''}`}</text>
+                </g>}
                 {guides?.x != null && <line x1={guides.x} x2={guides.x} y1={-40} y2={H + 40} className="ed-guide" vectorEffect="non-scaling-stroke" />}
                 {guides?.y != null && <line y1={guides.y} y2={guides.y} x1={-40} x2={W + 40} className="ed-guide" vectorEffect="non-scaling-stroke" />}
                 {hoverFrame && <polygon points={pts(hoverFrame.outline)} className="ed-hover" vectorEffect="non-scaling-stroke" />}

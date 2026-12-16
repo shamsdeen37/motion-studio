@@ -25,6 +25,17 @@ function rectFrame(kind, i, M, lx, ly, lw, lh, extra = {}) {
     };
 }
 
+/** The camera's reference frame at `time`: the dotted outline of the original (un-moved) picture as the camera currently shows it, in template pixels.
+ *  null when the camera is not moving the whole screen or is at rest. Used by the Stage to draw the camera border. */
+export function cameraFrame(tpl, time) {
+    const { width: W, height: H } = tpl, sc = evaluate(tpl, time).scene;
+    if (!sc.all) return null;
+    const m = mul(mul(mul(T(W / 2 + sc.x, H / 2 + sc.y), R(sc.r)), S(sc.z)), T(-W / 2, -H / 2));
+    const corners = [[0, 0], [W, 0], [W, H], [0, H]].map(p => pt(m, p));
+    const rest = sc.z === 1 && !sc.x && !sc.y && !sc.r;
+    return { corners, rest, z: sc.z, x: sc.x, y: sc.y, r: sc.r };
+}
+
 /**
  * Where every visible layer is on the canvas at `time`, in template pixels, in draw order (back -> front).
  * Mirrors engine/renderer.js so the selection frame sits exactly on what is drawn.
@@ -33,7 +44,11 @@ function rectFrame(kind, i, M, lx, ly, lw, lh, extra = {}) {
 export function computeFrames(tpl, sources, time, measure) {
     const { width: W, height: H } = tpl;
     const st = evaluate(tpl, time), frames = [];
-    const sceneM = mul(mul(T(W / 2 + st.scene.x, H + st.scene.y), S(st.scene.z)), T(-W / 2, -H));
+    const sc = st.scene, py = sc.all ? H / 2 : H; // same pivot as applyScene() in engine/renderer.js
+    const sceneM = mul(mul(mul(T(W / 2 + sc.x, py + sc.y), R(sc.r)), S(sc.z)), T(-W / 2, -py));
+    const sceneInv = inv(sceneM);
+    const camOn = (L, kind) => sc.all || (kind === 'image' && !!L.scene); // does the camera move this layer?
+    const wrap = (m) => (sc.all ? mul(sceneM, m) : m);
 
     const textFrame = (t) => {
         const L = t.layer, size = L.size ?? 100, sw = L.strokeW ?? size / 14;
@@ -42,7 +57,7 @@ export function computeFrames(tpl, sources, time, measure) {
         let m = mul(T((L.x ?? W / 2) + t.dx + t.tx, (L.y ?? H / 2) + t.dy + t.ty), R((L.rotation ?? 0) + t.rot));
         if (L.skew) m = mul(m, K(L.skew));
         if (t.scale !== 1) m = mul(m, S(t.scale));
-        return rectFrame('text', tpl.textLayers.indexOf(L), m, -w / 2, -h / 2, w, h);
+        return rectFrame('text', tpl.textLayers.indexOf(L), wrap(m), -w / 2, -h / 2, w, h);
     };
 
     const shapeFrame = (s) => {
@@ -50,9 +65,16 @@ export function computeFrames(tpl, sources, time, measure) {
         if (Math.abs(sx) < 0.01 || Math.abs(sy) < 0.01) return null; // collapsed to nothing: not selectable
         const ox = L.anchor === 'left' ? 0 : L.anchor === 'right' ? -w : -w / 2, oy = L.anchor === 'top' ? 0 : L.anchor === 'bottom' ? -h : -h / 2;
         const m = mul(mul(T((L.x ?? W / 2) + s.x, (L.y ?? H / 2) + s.y), R((L.rotation ?? 0) + s.rot)), S(sx, sy));
-        return rectFrame('shape', tpl.shapeLayers.indexOf(L), m, ox, oy, w, h);
+        return rectFrame('shape', tpl.shapeLayers.indexOf(L), wrap(m), ox, oy, w, h);
     };
-    const put = (kind, rank, layer, f) => { f.z = zOf(layer, kind); f.rank = rank; frames.push(f); }; // sorted back -> front at the end, same rule as the renderer
+    const put = (kind, rank, layer, f) => {
+        f.z = zOf(layer, kind); f.rank = rank;
+        if (camOn(layer, kind) && sceneInv) { // lets the Stage turn a screen-space drag into the layer's own space (camera zoom + rotation)
+            f.sceneDelta = (dx, dy) => [sceneInv[0] * dx + sceneInv[2] * dy, sceneInv[1] * dx + sceneInv[3] * dy];
+            f.fromScreen = (p) => pt(sceneInv, p);
+        }
+        frames.push(f);
+    }; // sorted back -> front at the end, same rule as the renderer
 
     for (const im of st.images) {
         const L = im.layer, src = L.vid ? sources.video?.(L, time) : sources[L.slot] ?? (L.fallback != null ? sources[L.fallback] : null);
@@ -63,26 +85,26 @@ export function computeFrames(tpl, sources, time, measure) {
         const fill = (L.fit === 'height' ? bh / h : fit(bw / w, bh / h)) * im.scale;
         const cy = L.anchor === 'bottom' ? by + bh - (h * fill) / 2 : by + bh / 2;
         const local = mul(T(bx + bw / 2 + im.x, cy + im.y), R(im.rotation));
-        const M = L.scene ? mul(sceneM, local) : local, dw = w * fill, dh = h * fill;
-        const sInv = L.scene ? inv(sceneM) : null, imv = inv(M);
+        const on = camOn(L, 'image'), M = on ? mul(sceneM, local) : local, dw = w * fill, dh = h * fill;
+        const sInv = on ? sceneInv : null, imv = inv(M);
         const f = rectFrame('image', tpl.imageLayers.indexOf(L), M, -dw / 2, -dh / 2, dw, dh, {
-            sceneZ: L.scene ? st.scene.z : 1,
+            sceneZ: on ? sc.z : 1,
             hit: (p) => {
                 if (!imv) return false;
                 const [lx, ly] = pt(imv, p);
                 if (Math.abs(lx) > dw / 2 || Math.abs(ly) > dh / 2) return false;
-                if (L.noclip || (L.scene && !sInv)) return true;
+                if (L.noclip || (on && !sInv)) return true;
                 const [x, y] = sInv ? pt(sInv, p) : p; // photos are clipped to their box
                 return x >= bx && x <= bx + bw && y >= by && y <= by + bh;
             },
         });
         // Display outline: an un-rotated photo is usually bigger than the canvas, so draw its *visible* part
         // (otherwise the handles would sit off-screen). Moving/scaling still works from the true centre.
-        const rot = ((im.rotation % 180) + 180) % 180;
+        const rot = (((im.rotation + (on ? sc.r : 0)) % 180) + 180) % 180;
         if (rot < 0.01 || rot > 179.99) {
             let { x0, y0, x1, y1 } = aabb(f.corners);
             const lim = [{ x0: 0, y0: 0, x1: W, y1: H }];
-            if (!L.noclip) lim.push(aabb([[bx, by], [bx + bw, by + bh]].map(q => (L.scene ? pt(sceneM, q) : q))));
+            if (!L.noclip) lim.push(aabb([[bx, by], [bx + bw, by + bh]].map(q => (on ? pt(sceneM, q) : q))));
             for (const l of lim) { x0 = Math.max(x0, l.x0); y0 = Math.max(y0, l.y0); x1 = Math.min(x1, l.x1); y1 = Math.min(y1, l.y1); }
             if (x1 - x0 < 4 || y1 - y0 < 4) continue; // nothing of it is on screen
             f.outline = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -91,15 +113,15 @@ export function computeFrames(tpl, sources, time, measure) {
     }
 
     for (const ln of st.lines) {
-        const L = ln.layer, pts = L.path.map(([x, y]) => [x * W, y * H]);
+        const L = ln.layer, pts = L.path.map(([x, y]) => [x * W, y * H]), tp = (p) => (sc.all ? pt(sceneM, p) : p); // tp = to screen
         const a = Math.min(ln.head, ln.tail), b = Math.max(ln.head, ln.tail);
         if (b - a < 0.002) continue;
-        const poly = Array.from({ length: 25 }, (_, k) => { const t = a + ((b - a) * k) / 24, u = 1 - t; return [u * u * pts[0][0] + 2 * u * t * pts[1][0] + t * t * pts[2][0], u * u * pts[0][1] + 2 * u * t * pts[1][1] + t * t * pts[2][1]]; });
-        const bb = aabb(pts), pad = (L.width ?? 3) + 8;
+        const poly = Array.from({ length: 25 }, (_, k) => { const t = a + ((b - a) * k) / 24, u = 1 - t; return tp([u * u * pts[0][0] + 2 * u * t * pts[1][0] + t * t * pts[2][0], u * u * pts[0][1] + 2 * u * t * pts[1][1] + t * t * pts[2][1]]); });
+        const spts = pts.map(tp), bb = aabb(spts), pad = ((L.width ?? 3) + 8) * (sc.all ? sc.z : 1);
         const corners = [[bb.x0 - pad, bb.y0 - pad], [bb.x1 + pad, bb.y0 - pad], [bb.x1 + pad, bb.y1 + pad], [bb.x0 - pad, bb.y1 + pad]];
         put('line', 1, L, {
-            kind: 'line', i: tpl.lineLayers.indexOf(L), corners, outline: corners, center: [(bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2], rotation: 0, handles: 'points', points: pts,
-            hit: (p, tol = 12) => { const r = Math.max((L.width ?? 3) / 2, tol); for (let k = 0; k < poly.length - 1; k++) if (distSeg(p, poly[k], poly[k + 1]) <= r) return true; return false; },
+            kind: 'line', i: tpl.lineLayers.indexOf(L), corners, outline: corners, center: [(bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2], rotation: 0, handles: 'points', points: spts,
+            hit: (p, tol = 12) => { const r = Math.max(((L.width ?? 3) / 2) * (sc.all ? sc.z : 1), tol); for (let k = 0; k < poly.length - 1; k++) if (distSeg(p, poly[k], poly[k + 1]) <= r) return true; return false; },
         });
     }
 
@@ -108,7 +130,7 @@ export function computeFrames(tpl, sources, time, measure) {
         if (L.kind !== 'heart' || s.heart * s.scale < 0.02) continue;
         const u = ((L.size ?? 150) / 100) * Math.max(s.heart, 0.35);
         const m = mul(mul(T(L.x + s.x, L.y + s.y), R((L.angle ?? 0) + s.rotation)), S(s.scale));
-        put('sticker', 2, L, rectFrame('sticker', tpl.stickerLayers.indexOf(L), m, -75 * u, -70 * u, 150 * u, 108 * u));
+        put('sticker', 2, L, rectFrame('sticker', tpl.stickerLayers.indexOf(L), wrap(m), -75 * u, -70 * u, 150 * u, 108 * u));
     }
 
     for (const s of st.shapes) { const f = shapeFrame(s); if (f) put('shape', 3, s.layer, f); }

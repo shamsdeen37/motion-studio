@@ -99,13 +99,25 @@ function Keyframes({ sel, layer, tracksDef, time, setTime, trackKey, setTrackKey
     </div>);
 }
 
+/** Camera options: what it moves, and whether a rotated picture is zoomed in to hide the black corners. */
+function CameraOptions({ project, commit }) {
+    const sc = project.scene ?? {}, legacy = sc.target === 'layers' || (sc.target == null && (project.imageLayers ?? []).some(l => l.scene));
+    const setS = (k, v) => commit(d => { d.scene = d.scene ?? {}; d.scene[k] = v; }, `scene-${k}`);
+    return (<>
+        <div className="ed-field"><label>Camera moves</label><select className="in" value={legacy ? 'layers' : 'all'} onChange={e => setS('target', e.target.value)}>
+            <option value="all">Whole screen (everything)</option><option value="layers">Only layers marked “Follows camera”</option></select></div>
+        <div className="ed-field"><label>Fill screen when rotated</label><input type="checkbox" checked={!!sc.cover} onChange={e => setS('cover', e.target.checked)} /></div>
+    </>);
+}
+
 export default function Inspector({ project, sel, setSel, time, setTime, commit, trackKey, setTrackKey, selKey, setSelKey, slotCount, onSavePreset }) {
     const layer = getLayer(project, sel);
     const kind = sel?.kind;
 
     if (kind === 'audio') return <div><h4>Music</h4><p className="ed-hint">Volume, fades, trim and beats are in the <b>Audio</b> tab on the left. Drag the green clip on the timeline to move it; drag its edges to trim.</p></div>;
     if (!sel || !layer) return <Global project={project} commit={commit} time={time} setTime={setTime} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKey} setSelKey={setSelKey} />;
-    if (kind === 'scene') return (<div><h4>Camera (whole scene)</h4><p className="ed-hint">Zoom and pan for every layer marked “Follows camera”. Times here are absolute video seconds.</p>
+    if (kind === 'scene') return (<div><h4>Camera</h4><p className="ed-hint">Zoom, move left / right / up / down and rotate. Times here are absolute video seconds.</p>
+        <CameraOptions project={project} commit={commit} />
         <Keyframes sel={sel} layer={layer} tracksDef={SCENE_TRACKS} time={time} setTime={setTime} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKey} setSelKey={setSelKey} commit={commit} dur={project.duration} /></div>);
 
     const set = (path, value) => commit(d => { setPath(getLayer(d, sel), path, value, DEFAULT_NESTED); }, `f-${kind}-${sel.i}-${path}`);
@@ -169,6 +181,7 @@ function Global({ project: p, commit, time, setTime, trackKey, setTrackKey, selK
         <div className="ed-field"><label>Vignette</label><Num v={p.vignette ?? 0.55} min={0} max={1} step={0.01} onChange={v => setP('vignette', v)} /></div>
         <div className="ed-field"><label>Film grain</label><input type="checkbox" checked={p.grain !== 0} onChange={e => setP('grain', e.target.checked ? 1 : 0)} /></div>
         <h4>Camera</h4>
+        <CameraOptions project={p} commit={commit} />
         <Keyframes sel={{ kind: 'scene', i: 0 }} layer={p.scene ?? {}} tracksDef={SCENE_TRACKS} time={time} setTime={setTime} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKey} setSelKey={setSelKey} commit={commit} dur={p.duration} />
     </div>);
 }

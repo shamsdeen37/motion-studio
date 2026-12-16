@@ -90,7 +90,7 @@ export function lint(b) {
         else if (!(e.start >= 0)) errors.push(`${w}: "start" is required (or use trigger "beat").`);
         else if (e.start + e.duration > D + 0.01) warnings.push(`${w}: runs past the end of the video.`);
     });
-    for (const k of ['z', 'x', 'y']) if (b.scene?.[k] !== undefined) keys('scene', k, b.scene[k]);
+    for (const k of ['z', 'x', 'y', 'r']) if (b.scene?.[k] !== undefined) keys('scene', k, b.scene[k]);
     if (b.background !== undefined && !BG_TYPES.includes(b.background?.type ?? 'radial')) errors.push(`background.type must be one of ${BG_TYPES.join(', ')}.`);
     for (let s = 0; s < b.requiredImages; s++) if (!used.has(s)) warnings.push(`Photo slot ${s} is never used by an image layer.`);
     const seen = new Set();

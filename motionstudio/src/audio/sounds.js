@@ -1,8 +1,9 @@
 // Extra music / sound-effect clips (project.audioClips) and the player + exporter mix for all tracks.
 // clip: { id, src, name, start, end, offset, fileDuration, volume, fadeIn, fadeOut, hidden }
-import { clipLen, schedule } from './audio';
+import { clipLen, fileTimeAt, schedule } from './audio';
 
-export const toCfg = (c) => ({ start: c.start, trimStart: c.offset ?? 0, trimEnd: Math.min(c.fileDuration, (c.offset ?? 0) + c.end - c.start), volume: c.volume ?? 1, fadeIn: c.fadeIn ?? 0, fadeOut: c.fadeOut ?? 0 });
+// loop: the clip may be longer than the file; it repeats from loopFrom (default: where it starts in the file) to the end of the file.
+export const toCfg = (c) => ({ start: c.start, trimStart: c.offset ?? 0, trimEnd: c.loop ? (c.offset ?? 0) + c.end - c.start : Math.min(c.fileDuration, (c.offset ?? 0) + c.end - c.start), volume: c.volume ?? 1, fadeIn: c.fadeIn ?? 0, fadeOut: c.fadeOut ?? 0, ...(c.loop ? { loop: true, fileDuration: c.fileDuration, loopStart: c.loopFrom ?? c.offset ?? 0 } : {}) });
 
 /** Every audible track as [{ buffer, cfg }]. Hidden (muted) clips and missing files are skipped. */
 export const tracksFor = (p, main, buffers) => [
@@ -18,7 +19,8 @@ function connect(ctx, { buffer, cfg }, from, t0) {
     src.buffer = buffer; src.connect(g); g.connect(ctx.destination);
     const when = t0 + Math.max(0, -pos), skip = Math.max(0, pos);
     schedule(g.gain, cfg, len, skip, when);
-    src.start(when, cfg.trimStart + skip, len - skip);
+    if (cfg.loop) { src.loop = true; src.loopStart = Math.min(cfg.loopStart ?? cfg.trimStart, cfg.fileDuration - 0.05); src.loopEnd = cfg.fileDuration; }
+    src.start(when, fileTimeAt(cfg, skip), len - skip);
     return src;
 }
 

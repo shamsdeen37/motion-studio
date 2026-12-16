@@ -22,8 +22,8 @@ export default function SoundRows({ project, buffers, pps, label, picked, setSel
             if (!ev.altKey) t = pts.find(p => Math.abs(p - t) < 8 / pps) ?? t;
             commit(d => {
                 const x = d.audioClips[i];
-                if (side === 'l') { x.start = r3(Math.min(c.end - 0.05, Math.max(c.start - offset, 0, t))); x.offset = r3(offset + x.start - c.start); }
-                else x.end = r3(Math.max(c.start + 0.05, Math.min(t, c.start + c.fileDuration - offset, project.duration)));
+                if (side === 'l') { x.start = r3(Math.min(c.end - 0.05, c.loop ? c.start + c.fileDuration - 0.05 - offset : Infinity, Math.max(c.start - offset, 0, t))); x.offset = r3(offset + x.start - c.start); }
+                else x.end = r3(Math.max(c.start + 0.05, Math.min(t, c.loop ? Infinity : c.start + c.fileDuration - offset, project.duration)));
             });
         };
         const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); end(); };

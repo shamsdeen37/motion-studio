@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { clipLen } from '../audio/audio';
+import { clipLen, fileTimeAt } from '../audio/audio';
 
 const ROW = 46, THR_PX = 8;
 const q = (v) => +(Math.round(v * 100) / 100).toFixed(2);
@@ -12,10 +12,10 @@ export function Wave({ peaks, cfg, buffer, w }) {
         const ctx = c.getContext('2d'), h = c.height;
         ctx.clearRect(0, 0, c.width, h);
         if (!peaks || !buffer) return;
-        const per = peaks.length / buffer.duration, a = (cfg.trimStart ?? 0) * per, len = clipLen(cfg) * per;
+        const per = peaks.length / buffer.duration, len = clipLen(cfg);
         ctx.fillStyle = '#ffffffcc';
         for (let x = 0; x < c.width; x++) {
-            const i0 = Math.floor(a + (x / c.width) * len), i1 = Math.max(i0 + 1, Math.floor(a + ((x + 1) / c.width) * len));
+            const i0 = Math.floor(fileTimeAt(cfg, (x / c.width) * len) * per), i1 = Math.max(i0 + 1, Math.floor(fileTimeAt(cfg, ((x + 1) / c.width) * len) * per));
             let m = 0; for (let i = i0; i < i1 && i < peaks.length; i++) if (peaks[i] > m) m = peaks[i];
             const bh = Math.max(1, m * (h - 4) * Math.min(1.5, cfg.volume ?? 1));
             ctx.fillRect(x, (h - bh) / 2, 1, bh);

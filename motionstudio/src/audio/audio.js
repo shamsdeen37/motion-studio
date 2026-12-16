@@ -14,6 +14,14 @@ export async function decodeFile(fileOrBlob) {
     finally { ctx.close?.(); }
 }
 
+/** Time in the audio file that is heard `p` seconds into a clip. A looping clip plays trimStart..end of file once, then repeats loopStart..end of file. */
+export function fileTimeAt(cfg, p) {
+    const from = cfg.trimStart ?? 0;
+    if (!cfg.loop || !(cfg.fileDuration > 0)) return from + p;
+    const first = Math.max(0, cfg.fileDuration - from), ls = Math.min(cfg.loopStart ?? from, cfg.fileDuration - 0.05), seg = Math.max(0.05, cfg.fileDuration - ls);
+    return p < first ? from + p : ls + ((p - first) % seg);
+}
+
 /** Max |sample| per bucket (all channels), for drawing the waveform. */
 export function peaks(buffer, perSecond = 100) {
     const n = Math.min(40000, Math.max(50, Math.ceil(buffer.duration * perSecond))), out = new Float32Array(n);

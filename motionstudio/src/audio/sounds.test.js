@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { toCfg, tracksFor } from './sounds';
 import { fileTimeAt } from './audio';
-import { splitLayer } from '../editor/ops';
+import { setClipSpeed, splitLayer } from '../editor/ops';
 import { cutToBeats } from '../editor/beatCut';
 
 const clip = { id: 's', src: 'a', start: 1, end: 5, offset: 0, fileDuration: 4, volume: 1, fadeIn: 1, fadeOut: 1 };
@@ -42,4 +42,22 @@ it('splitting a looped clip keeps the loop going where it left off', () => {
     expect(b.offset).toBe(2); expect(b.loopFrom).toBe(1); expect(b.loop).toBe(true);
     expect(fileTimeAt(toCfg(b), 0)).toBe(2);   // continues at 2 s of the file
     expect(fileTimeAt(toCfg(b), 2)).toBe(1);   // then wraps to the loop start, not to 2
+});
+it('speed: a 2x clip uses twice as much of the file', () => {
+    const c = { ...clip, fileDuration: 8, end: 5, speed: 2 };           // 4 s on the timeline = 8 s of the file
+    expect(toCfg(c)).toMatchObject({ trimStart: 0, trimEnd: 8, speed: 2 });
+});
+it('setClipSpeed keeps the same part of the file and clamps to the file length', () => {
+    const d = { duration: 30, audioClips: [{ ...clip, fileDuration: 4, end: 5, fadeIn: 0, fadeOut: 0 }] };
+    setClipSpeed(d, 0, 2);                                              // 4 s of file at 2x = 2 s
+    expect(d.audioClips[0]).toMatchObject({ start: 1, end: 3, speed: 2 });
+    setClipSpeed(d, 0, 0.5);                                            // the file only has 4 s, so 8 s on the timeline is the most
+    expect(d.audioClips[0].end).toBe(9);
+    setClipSpeed(d, 0, 1);
+    expect(d.audioClips[0].speed).toBeUndefined();
+});
+it('a split sound at 2x carries on at the right place in the file', () => {
+    const d = { audioClips: [{ ...clip, fileDuration: 8, end: 5, speed: 2, fadeIn: 0, fadeOut: 0 }] };
+    splitLayer(d, 'sound', 0, 3);                                       // 2 s into the clip = 4 s into the file
+    expect(d.audioClips[1]).toMatchObject({ start: 3, offset: 4, speed: 2 });
 });

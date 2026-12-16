@@ -8,7 +8,7 @@ const Num = ({ v, min, max, step, onChange }) => (
         <input className="in" type="number" step={step} value={+(+v).toFixed(2)} onChange={e => e.target.value !== '' && onChange(+e.target.value)} /></div>);
 
 /** Left-panel tab: import music, trim/fade/volume, beat markers and beat-driven effects. */
-export default function AudioPanel({ project: p, buffer, commit, time, onImport, onRemove, setMsg }) {
+export default function AudioPanel({ project: p, buffer, commit, time, onImport, onRemove, onUnlock, setMsg }) {
     const pick = useRef(null);
     const [sens, setSens] = useState(1.5), [busy, setBusy] = useState(false);
     const a = p.audio, beats = p.beats ?? [];
@@ -38,6 +38,8 @@ export default function AudioPanel({ project: p, buffer, commit, time, onImport,
                 <button className="ed-x" title="Replace" onClick={() => pick.current?.click()}>Replace</button>
                 <button className="ed-x" title="Remove music" onClick={onRemove}><Trash2 size={14} /></button></div>
             {!buffer && <p className="ed-hint" style={{ color: '#f59e0b' }}>The audio file isn’t loaded on this device. Press Replace and choose “{a.name}” again to hear and export it.</p>}
+            <button className="btn sm" disabled={!buffer} onClick={onUnlock}>Split, speed and effects</button>
+            <p className="ed-hint">Turns the music into a normal sound clip. Detect beats first, because detection only works before this. Undo reverses it.</p>
             <div className="ed-field"><label>Volume</label><Num v={a.volume ?? 1} min={0} max={1.5} step={0.01} onChange={v => set('volume', v)} /></div>
             <div className="ed-field"><label>Fade in (s)</label><Num v={a.fadeIn ?? 0} min={0} max={8} step={0.1} onChange={v => set('fadeIn', v)} /></div>
             <div className="ed-field"><label>Fade out (s)</label><Num v={a.fadeOut ?? 0} min={0} max={8} step={0.1} onChange={v => set('fadeOut', v)} /></div>

@@ -93,7 +93,7 @@ export function trimTo(d, items, t, side) {
         if (it.kind === 'audio' || it.kind === 'scene') continue;
         const l = listOf(d, it.kind)[it.i]; if (!l) continue;
         if (it.kind === 'effect') { const s = l.start ?? 0, e = s + l.duration; if (side === 'start' && t > s && t < e - MIN) { l.start = r3(t); l.duration = r3(e - t); } else if (side === 'end' && t > s + MIN && t < e) l.duration = r3(t - s); continue; }
-        if (side === 'start' && t > l.start && t < l.end - MIN) { if (it.kind === 'sound' || l.vid) l.offset = r3((l.offset ?? 0) + t - l.start); l.start = r3(t); }
+        if (side === 'start' && t > l.start && t < l.end - MIN) { if (it.kind === 'sound' || l.vid) l.offset = r3((l.offset ?? 0) + (t - l.start) * (l.speed ?? 1)); l.start = r3(t); }
         else if (side === 'end' && t > l.start + MIN && t < l.end) l.end = r3(t);
     }
 }

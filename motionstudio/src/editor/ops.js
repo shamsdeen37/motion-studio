@@ -108,10 +108,18 @@ export function splitLayer(d, kind, i, t) {
         b[k] = [{ t: 0, v }, ...keys.filter(x => x.t > off + 1e-6).map(x => ({ ...x, t: +(x.t - off).toFixed(3) }))];
     }
     a.end = +t.toFixed(3); b.start = +t.toFixed(3);
-    if (kind === 'sound' || a.vid) { b.offset = r4(a.loop ? fileTimeAt({ trimStart: a.offset ?? 0, loop: true, fileDuration: a.fileDuration, loopStart: a.loopFrom ?? a.offset ?? 0 }, off) : (a.offset ?? 0) + off); if (a.loop) b.loopFrom = r4(a.loopFrom ?? a.offset ?? 0); a.fadeOut = 0; b.fadeIn = 0; } // carry on where the left half stopped
+    if (kind === 'sound' || a.vid) { const fo = off * (a.speed ?? 1); b.offset = r4(a.loop ? fileTimeAt({ trimStart: a.offset ?? 0, loop: true, fileDuration: a.fileDuration, loopStart: a.loopFrom ?? a.offset ?? 0 }, fo) : (a.offset ?? 0) + fo); if (a.loop) b.loopFrom = r4(a.loopFrom ?? a.offset ?? 0); a.fadeOut = 0; b.fadeIn = 0; } // carry on where the left half stopped
     delete a.txOut; delete a.txOutBak; delete b.txIn; delete b.txInBak; // the new cut has no transition
     list.splice(i + 1, 0, b);
     return i + 1;
+}
+
+/** Changes a sound clip's speed (0.25-4). The clip keeps its start; its end moves so the same part of the file is still used. */
+export function setClipSpeed(d, i, speed) {
+    const c = d.audioClips[i], s = Math.min(4, Math.max(0.25, +speed || 1)), span = (c.end - c.start) * (c.speed ?? 1);
+    const room = c.loop ? Infinity : (c.fileDuration - (c.offset ?? 0)) / s;
+    c.end = +Math.min(d.duration, c.start + Math.min(span / s, room)).toFixed(3);
+    if (s === 1) delete c.speed; else c.speed = +s.toFixed(2);
 }
 
 /** Pastes a copied layer so that it starts at time t. Returns its index. */

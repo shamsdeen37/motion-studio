@@ -16,19 +16,19 @@ export function Wave({ peaks, cfg, buffer, w }) {
         ctx.fillStyle = '#ffffffcc';
         for (let x = 0; x < c.width; x++) {
             const i0 = Math.floor(fileTimeAt(cfg, (x / c.width) * len) * per), i1 = Math.max(i0 + 1, Math.floor(fileTimeAt(cfg, ((x + 1) / c.width) * len) * per));
-            let m = 0; for (let i = i0; i < i1 && i < peaks.length; i++) if (peaks[i] > m) m = peaks[i];
+            let m = 0; for (let i = i0; i < i1 && i < peaks.length; i++) { const v = peaks[cfg.reverse ? peaks.length - 1 - i : i]; if (v > m) m = v; }
             const bh = Math.max(1, m * (h - 4) * Math.min(1.5, cfg.volume ?? 1));
             ctx.fillRect(x, (h - bh) / 2, 1, bh);
         }
-    }, [peaks, buffer, cfg.trimStart, cfg.trimEnd, cfg.volume, w]);
+    }, [peaks, buffer, cfg.trimStart, cfg.trimEnd, cfg.volume, cfg.reverse, w]);
     return <canvas ref={ref} width={Math.min(8000, Math.max(1, Math.round(w)))} height={ROW - 12} style={{ width: w, height: ROW - 12, pointerEvents: 'none' }} />;
 }
 
 /** Music clip with waveform (drag to move, drag the edges to trim) and the beat-marker lane. One drag = one undo step. */
 export default function AudioRows({ project, buffer, peaks, pps, label, setTime, sel, setSel, commit, begin, end, edges, seek, picked = [], pressClip }) {
-    const a = project.audio;
-    if (!a) return null;
-    const width = project.duration * pps, len = clipLen(a), selected = sel?.kind === 'audio' || picked.some(p => p.kind === 'audio');
+    const a = project.audio, beats = project.beats ?? [];
+    if (!a && !beats.length) return null;
+    const width = project.duration * pps, len = a ? clipLen(a) : 0, selected = sel?.kind === 'audio' || picked.some(p => p.kind === 'audio');
 
     function drag(e, mode) {
         if (e.button !== 0) return;
@@ -47,13 +47,12 @@ export default function AudioRows({ project, buffer, peaks, pps, label, setTime,
         const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); end(); };
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
     }
-    const beats = project.beats ?? [];
     function laneDown(e) { // click on the beat lane = add a beat
         const r = e.currentTarget.getBoundingClientRect(), t = Math.max(0, Math.min(project.duration, q((e.clientX - r.left) / pps)));
         commit(d => { d.beats = [...new Set([...(d.beats ?? []), t])].sort((x, y) => x - y); });
     }
     return (<>
-        <div className={'ed-row' + (selected ? ' sel' : '')} style={{ height: ROW }}>
+        {a && <div className={'ed-row' + (selected ? ' sel' : '')} style={{ height: ROW }}>
             <div className="ed-label" style={{ width: label }} title={a.name} onClick={() => setSel({ kind: 'audio' })}><i style={{ background: '#10b981' }} />♪ {a.name}</div>
             <div className="ed-lane" style={{ width }} onPointerDown={seek}>
                 <div data-item="audio:0" className={'ed-clip ed-audio' + (selected ? ' sel' : '')} style={{ left: a.start * pps, width: Math.max(10, len * pps), '--c': '#10b981', cursor: 'grab' }} onPointerDown={e => drag(e, 'move')}>
@@ -61,7 +60,7 @@ export default function AudioRows({ project, buffer, peaks, pps, label, setTime,
                     <b className="ed-h l" onPointerDown={e => drag(e, 'l')} /><b className="ed-h r" onPointerDown={e => drag(e, 'r')} />
                 </div>
             </div>
-        </div>
+        </div>}
         <div className="ed-row" style={{ height: 26 }}>
             <div className="ed-label" style={{ width: label }}><i style={{ background: '#facc15' }} />Beats · {beats.length}</div>
             <div className="ed-lane ed-beats" style={{ width }} onPointerDown={laneDown} title="Click to add a beat · Shift+click a marker to remove it">

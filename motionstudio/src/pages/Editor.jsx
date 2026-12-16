@@ -11,12 +11,12 @@ import { AdSlot } from '../components/Layout';
 import { useProject } from '../editor/useProject';
 import { KINDS, SCENE_TRACKS } from '../editor/schema';
 import { ALIGN, alignMany, deleteMany, duplicateMany, has, hideMany, rippleDelete, span, splitMany, trimTo } from '../editor/multi';
-import { addLayer, canSplit, duplicateLayer, getLayer, pasteLayer, removeLayer, splitLayer, validateTemplate } from '../editor/ops';
+import { addLayer, canSplit, duplicateLayer, getLayer, pasteLayer, removeLayer, setClipSpeed, splitLayer, validateTemplate } from '../editor/ops';
 import { loadUserPresets, makeUserPreset, saveUserPresets } from '../editor/presets';
 import { deleteKey, keyAt, keyAtTime, neighborKey, toggleKeyAt, tracksOf } from '../editor/keyframes';
 import { moveLayer } from '../editor/gestures';
 import AudioPanel from '../editor/AudioPanel';
-import { decodeFile, peaks as makePeaks } from '../audio/audio';
+import { clipLen, decodeFile, peaks as makePeaks } from '../audio/audio';
 import { baseName, bufferToWav, downloadBlob, exportAudioFile, extractAudio, isVideoFile } from '../audio/extract';
 import { deleteAudio, loadAudio, saveAudio } from '../audio/store';
 import Timeline, { fmtTime } from '../editor/Timeline';
@@ -33,6 +33,7 @@ import { LayerList, PresetPanel, QuickBar } from '../editor/Library';
 import { ensureIds, isStacked, magnet } from '../editor/magnet';
 import { Mixer, SFX, makeSfx, mixTracks, tracksFor } from '../audio/sounds';
 import SoundPanel from '../editor/SoundPanel';
+import { reverseClip } from '../audio/mix';
 import { cutToBeats } from '../editor/beatCut';
 import { uid } from '../editor/useProject';
 import { useVideos } from '../video/useVideos';
@@ -310,6 +311,19 @@ function EditorInner({ base, admin = null, studio = null }) {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [srcKey]);
+    // The music becomes a normal sound clip. The saved music file stays, so Undo works.
+    function musicToClip() {
+        const a = tpl.audio, src = uid('file');
+        keep(src, audioBuf); saveAudio(`${base.id}:${src}`, bufferToWav(audioBuf));
+        let ni = -1;
+        commit(d => {
+            const list = (d.audioClips ??= []), start = +clamp(a.start, 0, Math.max(0, d.duration - 0.05)).toFixed(3);
+            list.push({ id: uid('sound'), src, name: a.name, start, end: +Math.min(d.duration, start + clipLen(a)).toFixed(3), offset: a.trimStart ?? 0, fileDuration: a.fileDuration, volume: a.volume ?? 1, fadeIn: a.fadeIn ?? 0, fadeOut: a.fadeOut ?? 0 });
+            ni = list.length - 1;
+            delete d.audio;
+        });
+        setSel({ kind: 'sound', i: ni });
+    }
     function placeSound(src, name, length, at) {
         let ni = -1;
         commit(d => {
@@ -455,7 +469,7 @@ function EditorInner({ base, admin = null, studio = null }) {
             else if (!mod && key === 'k') { e.preventDefault(); act.keyToggle(); }
             else if (!mod && key === 'q') { e.preventDefault(); act.keyJump(-1); }
             else if (!mod && key === 'e') { e.preventDefault(); act.keyJump(1); }
-            else if (!mod && key === 'b' && p.audio) commit(d => { d.beats = [...new Set([...(d.beats ?? []), +timeRef.current.toFixed(2)])].sort((x, y) => x - y); }); // tap beats while playing
+            else if (!mod && key === 'b' && (p.audio || p.audioClips?.length)) commit(d => { d.beats = [...new Set([...(d.beats ?? []), +timeRef.current.toFixed(2)])].sort((x, y) => x - y); }); // tap beats while playing
             else if (e.key === 'Delete' || e.key === 'Backspace') { if (sk) { e.preventDefault(); act.keyDel(); } else if (s && s.kind !== 'scene') { e.preventDefault(); act.del(); } }
             else if (e.key === 'Escape') { if (sk) setSelKey(null); else setSel(null); }
             else if (key === ',') act.frame(-1, e.shiftKey);
@@ -725,8 +739,8 @@ function EditorInner({ base, admin = null, studio = null }) {
         {tab === 'effects' && <FxPanel mode="effects" hasClip={sel?.kind === 'image' && !!selLayer} photo={previewPhoto} onEffect={(id, stack, where) => addEffect(id, time, stack, where)}/>}
         {tab === 'fx' && <FxPanel cut={activeCut} dur={txDur} setDur={setTxDur} onTransition={(id, all) => transition(id, pairsToUse(all))} onAll={removeTx} onRemove={() => removeTx(activeCut)} onGrade={(n) => grade(n, items)} photo={previewPhoto} layer={sel?.kind === 'image' ? selLayer : undefined} onLook={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/>}
 
-        {tab === 'audio' && <AudioPanel project={tpl} buffer={audioBuf} commit={commit} time={time} onImport={importAudio} onRemove={removeAudio} setMsg={setMsg}/>}
-        {tab === 'audio' && <SoundPanel clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null} onFile={(f) => importSound(f, time)} onSfx={(id) => addSfx(id, time)} dragSfx={(id) => dragItem('sfx', id)} onSet={(k, v) => commit(d => { d.audioClips[selOk.i][k] = v; }, `snd-${k}-${selOk.i}`)} onBeatCut={beatCut} onSplit={act.split} onDup={act.dup} onDel={act.del} onLoop={(on) => commit(d => { const c = d.audioClips[selOk.i]; if (on) c.loop = true; else { delete c.loop; delete c.loopFrom; c.end = +Math.min(c.end, c.start + c.fileDuration - (c.offset ?? 0)).toFixed(3); } })} onFill={() => commit(d => { const c = d.audioClips[selOk.i]; c.loop = true; c.end = d.duration; })}/>}
+        {tab === 'audio' && <AudioPanel project={tpl} buffer={audioBuf} commit={commit} time={time} onImport={importAudio} onRemove={removeAudio} onUnlock={musicToClip} setMsg={setMsg}/>}
+        {tab === 'audio' && <SoundPanel clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null} onFile={(f) => importSound(f, time)} onSfx={(id) => addSfx(id, time)} dragSfx={(id) => dragItem('sfx', id)} onSet={(k, v) => commit(d => { d.audioClips[selOk.i][k] = v; }, `snd-${k}-${selOk.i}`)} onBeatCut={beatCut} time={time} onReverse={() => commit(d => reverseClip(d.audioClips[selOk.i]))} onSplit={act.split} onDup={act.dup} onDel={act.del} onLoop={(on) => commit(d => { const c = d.audioClips[selOk.i]; if (on) c.loop = true; else { delete c.loop; delete c.loopFrom; c.end = +Math.min(c.end, c.start + (c.fileDuration - (c.offset ?? 0)) / (c.speed ?? 1)).toFixed(3); } })} onSpeed={(v) => commit(d => setClipSpeed(d, selOk.i, v), `snd-speed-${selOk.i}`)} onFill={() => commit(d => { const c = d.audioClips[selOk.i]; c.loop = true; c.end = d.duration; })}/>}
 
         {tab === 'export' && <>
           <h4>Export · {tpl.width}×{tpl.height} · {tpl.fps}fps</h4>

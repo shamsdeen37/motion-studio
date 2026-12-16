@@ -53,12 +53,9 @@ export function noise(seed, n) {
     const s = Math.sin(seed * 127.1 + n * 311.7) * 43758.5453;
     return (s - Math.floor(s)) * 2 - 1;
 }
-/** Old behaviour (camera moves only image layers flagged `scene: true`, pivot at the bottom centre) is used when the template asks for it (scene.target 'layers'),
- *  or when it has no target but already has flagged layers AND an existing zoom / pan animation. A template whose camera is still empty (`"scene": {}`) gets the whole-screen camera. */
-export const cameraLegacy = (tpl) => {
-    const sc = tpl.scene ?? {};
-    return sc.target === 'layers' || (sc.target == null && ['z', 'x', 'y'].some(k => sc[k]?.length) && (tpl.imageLayers ?? []).some(l => l.scene));
-};
+/** The camera moves the WHOLE picture (photos, text, lines, shapes, stickers) unless the template explicitly says `scene.target: 'layers'`.
+ *  That old mode moves only image layers flagged `scene: true`, pivoting at the bottom centre (kept for templates made with it). */
+export const cameraLegacy = (tpl) => tpl.scene?.target === 'layers';
 /** Pure function of (template, time). Rendering the same time twice yields the same state. */
 export function evaluate(tpl, time) {
     const images = tpl.imageLayers

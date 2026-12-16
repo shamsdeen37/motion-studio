@@ -52,6 +52,16 @@ export function rotateLayer(layer, kind, snap, dDeg, opts = {}) {
     else if (kind === 'image') putAdd(layer, snap, 'rotation', dDeg, opts);
 }
 
+// ---- camera drag (Stage). Unlike layers, a camera drag ALWAYS sets keyframes at the playhead `t` (absolute video time).
+// If the track has no keys yet, a key holding the starting value is put at 0 first, so the camera glides from where it was to where you dragged it.
+const camPut = (scene, snap, key, t, def, value) => {
+    const keys = snap[key] ?? [];
+    scene[key] = upsertKey(!keys.length && t > 0.01 ? [{ t: 0, v: r4(def) }] : keys, t, value);
+};
+export function camMove(scene, snap, t, dx, dy) { camPut(scene, snap, 'x', t, 0, sample(snap.x, t, 0) + dx); camPut(scene, snap, 'y', t, 0, sample(snap.y, t, 0) + dy); }
+export const camZoom = (scene, snap, t, r) => camPut(scene, snap, 'z', t, 1, clamp(sample(snap.z, t, 1) * r, 0.2, 5));
+export const camRotate = (scene, snap, t, dDeg) => camPut(scene, snap, 'r', t, 0, clamp(sample(snap.r, t, 0) + dDeg, -360, 360));
+
 export function movePoint(layer, idx, x, y, W, H) { if (layer.path?.[idx]) layer.path[idx] = [r4(x / W), r4(y / H)]; }
 
 /** Magnetic snapping of a moving box (given as its bounding box + offset) to the canvas edges and centre lines. */

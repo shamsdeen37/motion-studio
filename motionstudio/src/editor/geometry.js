@@ -33,7 +33,7 @@ export function cameraFrame(tpl, time) {
     const m = mul(mul(mul(T(W / 2 + sc.x, H / 2 + sc.y), R(sc.r)), S(sc.z)), T(-W / 2, -H / 2));
     const corners = [[0, 0], [W, 0], [W, H], [0, H]].map(p => pt(m, p));
     const rest = sc.z === 1 && !sc.x && !sc.y && !sc.r;
-    return { corners, rest, z: sc.z, x: sc.x, y: sc.y, r: sc.r };
+    return { corners, center: pt(m, [W / 2, H / 2]), rest, z: sc.z, x: sc.x, y: sc.y, r: sc.r };
 }
 
 /**

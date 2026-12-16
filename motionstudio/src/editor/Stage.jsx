@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { renderFrame } from '../engine/renderer';
 import { aabb, cameraFrame, computeFrames, pickFrame } from './geometry';
 import { getLayer } from './ops';
-import { moveLayer, movePoint, normDeg, rotateLayer, scaleLayer, snapMove, snapRotation } from './gestures';
+import { camMove, camRotate, camZoom, moveLayer, movePoint, normDeg, rotateLayer, scaleLayer, snapMove, snapRotation } from './gestures';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -47,6 +47,7 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
     // dotted camera reference: shown while the Camera is selected or has keyframes
     const camOn = sel?.kind === 'scene' || ['z', 'x', 'y', 'r'].some(k => tpl.scene?.[k]?.length);
     const cam = camOn && !playing ? cameraFrame(tpl, t) : null;
+    const camSel = sel?.kind === 'scene' && !playing; // camera selected: dragging the picture moves the camera and sets keyframes
     const ef = editing != null ? frames.find(f => f.kind === 'text' && f.i === editing) : null;
     useEffect(() => { if (editing != null && !ef && !playing) setEditing(null); }, [editing, ef, playing]);
 
@@ -85,11 +86,37 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     }
 
+    // Camera drag: move = drag anywhere, zoom = corner dots, rotate = round dot. Every drag sets keyframes at the playhead.
+    function startCam(e, mode) {
+        e.preventDefault(); e.stopPropagation();
+        const p0 = toT(e), snap = clone(tpl.scene ?? {}), tt = clamp(t, 0, tpl.duration), c = cam?.center ?? [W / 2, H / 2];
+        const d0 = Math.max(1, Math.hypot(p0[0] - c[0], p0[1] - c[1])), a0 = Math.atan2(p0[1] - c[1], p0[0] - c[0]);
+        let moved = false;
+        begin(); setDragging(true);
+        const move = (ev) => {
+            const p = toT(ev);
+            if (mode === 'move') {
+                const dx = p[0] - p0[0], dy = p[1] - p0[1];
+                if (!moved && Math.hypot(dx, dy) * k < 3) return;
+                moved = true; commit(d => { d.scene = d.scene ?? {}; camMove(d.scene, snap, tt, dx, dy); });
+            } else if (mode === 'zoom') {
+                const r = Math.hypot(p[0] - c[0], p[1] - c[1]) / d0; commit(d => { d.scene = d.scene ?? {}; camZoom(d.scene, snap, tt, r); });
+            } else {
+                let dd = normDeg(((Math.atan2(p[1] - c[1], p[0] - c[0]) - a0) * 180) / Math.PI);
+                if (ev.shiftKey) dd = Math.round(dd / 15) * 15;
+                commit(d => { d.scene = d.scene ?? {}; camRotate(d.scene, snap, tt, dd); });
+            }
+        };
+        const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); end(); setDragging(false); };
+        window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    }
+
     const tap = useRef(null);
     const onUp = (e) => { const t = tap.current; tap.current = null; if (t && !playing && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 6 && Date.now() - t.t < 400) setEditing(t.i); };
     const onDown = (e) => {
         if (e.button !== 0 || editing != null) return;
         if (playing) { onPause?.(); return; }
+        if (camSel) { startCam(e, 'move'); return; }
         const f = pickFrame(frames, toT(e), 10 / k, sel);
         if (!f) { setSel(null); return; }
         tap.current = f.kind === 'text' && sel?.kind === 'text' && sel.i === f.i ? { i: f.i, x: e.clientX, y: e.clientY, t: Date.now() } : null; // a quick tap on text that is already selected edits it
@@ -97,7 +124,7 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
         startDrag(e, f, 'move');
     };
     const onMove = (e) => {
-        if (dragging || playing || e.pointerType === 'touch') return;
+        if (dragging || playing || camSel || e.pointerType === 'touch') return;
         const f = pickFrame(frames, toT(e), 10 / k, sel), key = f ? f.kind + ':' + f.i : null;
         setHover(h => (h === key ? h : key));
     };
@@ -131,9 +158,19 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
         }
     }
 
+    let camHandles = null;
+    if (camSel && cam) {
+        const ins = 16 / k, rotAt = [W / 2, 40 / k];
+        camHandles = (<g>
+            <line x1={W / 2} y1={0} x2={rotAt[0]} y2={rotAt[1]} className="ed-cam" vectorEffect="non-scaling-stroke" />
+            {[[ins, ins], [W - ins, ins], [W - ins, H - ins], [ins, H - ins]].map((c, n) => <circle key={n} cx={c[0]} cy={c[1]} r={r} className="ed-h-dot" style={{ cursor: n % 2 ? 'nesw-resize' : 'nwse-resize' }} strokeWidth={ring} onPointerDown={(e) => startCam(e, 'zoom')} />)}
+            <circle cx={rotAt[0]} cy={rotAt[1]} r={r * 1.15} className="ed-h-dot rot" style={{ cursor: 'grab' }} strokeWidth={ring} onPointerDown={(e) => startCam(e, 'rotate')} />
+        </g>);
+    }
+
     const editLayer = editing != null ? tpl.textLayers[editing] : null;
     return (<div className="ed-canvaswrap" ref={box}>
-        <div ref={vp} className="ed-viewport" style={{ width: dw, height: dh, cursor: dragging ? 'grabbing' : hover ? 'move' : 'default' }}
+        <div ref={vp} className="ed-viewport" style={{ width: dw, height: dh, cursor: dragging ? 'grabbing' : hover || camSel ? 'move' : 'default' }}
             onPointerDown={onDown} onPointerUp={onUp} onPointerMove={onMove} onPointerLeave={() => setHover(null)} onDoubleClick={onDbl}>
             <canvas ref={cv} width={pw} height={ph} />
             {!playing && <svg className="ed-ov" viewBox={`0 0 ${W} ${H}`} width={dw} height={dh}>
@@ -147,7 +184,9 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
                 {hoverFrame && <polygon points={pts(hoverFrame.outline)} className="ed-hover" vectorEffect="non-scaling-stroke" />}
                 {cur && <><polygon points={pts(cur.outline)} className="ed-frame-shadow" vectorEffect="non-scaling-stroke" /><polygon points={pts(cur.outline)} className="ed-frame" vectorEffect="non-scaling-stroke" /></>}
                 {handles}
+                {camHandles}
             </svg>}
+            {!playing && <button className={'ed-camchip' + (camSel ? ' on' : '')} title={camSel ? 'Camera selected: drag the picture to move it, corner dots zoom, round dot rotates. Each drag sets keyframes at the playhead.' : 'Select the camera to drag it'} onPointerDown={e => e.stopPropagation()} onClick={() => setSel(camSel ? null : { kind: 'scene', i: 0 })}>🎥 Camera</button>}
             {ef && editLayer && <input className="ed-textedit" autoFocus value={editLayer.text} maxLength={60}
                 style={{ left: ef.center[0] * k, top: ef.center[1] * k, width: Math.min(dw - 8, 230) }}
                 onFocus={begin} onBlur={() => { end(); setEditing(null); }} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}

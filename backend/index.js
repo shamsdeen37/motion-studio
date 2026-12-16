@@ -5,6 +5,7 @@ import cors from 'cors';
 import compression from 'compression';
 import * as S from './store.js';
 import * as U from './users.js';
+import * as M from './music.js';
 
 const { DATABASE_URL, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_SECRET, CORS_ORIGIN, PORT = 8787 } = process.env;
 if (!DATABASE_URL || !ADMIN_SECRET) { console.error('Set DATABASE_URL and ADMIN_SECRET (see .env.example). ADMIN_PASSWORD is needed once, to create the first admin.'); process.exit(1); }
@@ -84,6 +85,20 @@ app.get('/api/templates/:id', h(async (req, res) => {
     res.json(body);
 }));
 
+// ---------------------------------------------------------------- music library
+// Public: active tracks (no beats, to stay small). ?kind=music|sfx &mood= &q=. One track by id includes its precomputed beat times.
+app.get('/api/music', h(async (req, res) => { res.set('Cache-Control', 'public, max-age=300'); res.json({ items: await M.list(req.query) }); }));
+app.get('/api/music/:id', h(async (req, res) => {
+    const t = await M.getOne(req.params.id);
+    if (!t) return res.status(404).json({ error: 'Not found.' });
+    res.set('Cache-Control', 'public, max-age=3600'); res.json(t);
+}));
+// Admin only (licensing): { mime, size } -> signed upload instructions + a "ref". The browser sends the file straight to the storage provider, then POSTs the metadata with that ref.
+app.get('/api/admin/music', ...admin, h(async (req, res) => res.json({ items: await M.list(req.query, true), storage: { provider: M.storage.name, ready: M.storage.ready } })));
+app.post('/api/admin/music/upload-url', ...admin, h(async (req, res) => res.json(await M.signUpload(req.body ?? {}))));
+app.post('/api/admin/music', ...admin, h(async (req, res) => res.status(201).json({ track: await M.register(req.body ?? {}, req.user.id) })));
+app.patch('/api/admin/music/:id', ...admin, h(async (req, res) => res.json({ track: await M.update(req.params.id, req.body ?? {}) })));
+
 // ---------------------------------------------------------------- admin
 // Admin: sees and controls everything. Creator: sees only their own templates and can change them only until they are published.
 // Statuses: draft (creator working) -> review (waiting for an admin) -> approved (live). Admin can set any status.
@@ -122,7 +137,12 @@ app.get('/api/admin/blank', auth, h(async (req, res) => {
 app.post('/api/admin/validate', auth, h(async (req, res) => {
     const list = req.body?.templates;
     if (!Array.isArray(list) || !list.length || list.length > 200) return res.status(400).json({ error: 'Send { "templates": [ … ] } with 1–200 templates.' });
-    res.json({ results: list.map((raw) => { const { body, meta } = split(raw); const r = S.build({ body, meta }); return r.errors ? { id: nameOf(body), ok: false, errors: r.errors } : { id: r.id, ok: true, warnings: r.warnings, category: r.row.category }; }) });
+    res.json({ results: await Promise.all(list.map(async (raw) => {
+        const { body, meta } = split(raw), r = S.build({ body, meta });
+        if (r.errors) return { id: nameOf(body), ok: false, errors: r.errors };
+        const miss = await M.missing(r.body);
+        return miss.length ? { id: r.id, ok: false, errors: miss } : { id: r.id, ok: true, warnings: r.warnings, category: r.row.category };
+    })) });
 }));
 
 // Upload / bulk import / save-from-scratch. Body: { templates: [ <template JSON, optionally with a "meta" block>, … ] }.
@@ -137,6 +157,8 @@ app.post('/api/admin/templates', auth, h(async (req, res) => {
         if (r.errors) { results.push({ id: nameOf(body), ok: false, errors: r.errors }); continue; }
         const ex = info.get(r.id);
         if (ex && !canEdit(req.user, ex)) { results.push({ id: r.id, ok: false, errors: ['This id already belongs to another template that you cannot change. Rename it.'] }); continue; }
+        const miss = await M.missing(r.body);
+        if (miss.length) { results.push({ id: r.id, ok: false, errors: miss }); continue; }
         good.push(r); results.push({ id: r.id, ok: true, warnings: r.warnings });
     }
     if (good.length) {
@@ -162,7 +184,7 @@ app.post('/api/admin/status', auth, h(async (req, res) => {
         const ex = await S.getOne(id);
         if (!canSee(req.user, ex)) { results.push({ id, ok: false, errors: ['Not found.'] }); continue; }
         if (!canEdit(req.user, ex)) { results.push({ id, ok: false, errors: ['Published templates can only be changed by an admin.'] }); continue; }
-        if (status !== 'draft') { const r = S.build({}, ex); if (r.errors) { results.push({ id, ok: false, errors: r.errors }); continue; } }
+        if (status !== 'draft') { const r = S.build({}, ex), errs = r.errors ?? await M.missing(r.body); if (errs.length) { results.push({ id, ok: false, errors: errs }); continue; } }
         ok.push(id); results.push({ id, ok: true });
     }
     const note = isAdmin(req.user) && status === 'draft' ? String(req.body.note ?? '').trim().slice(0, 500) || null : null; // only an admin can leave a note
@@ -178,6 +200,8 @@ app.put('/api/admin/templates/:id', auth, h(async (req, res) => {
     if (!canEdit(req.user, ex)) return res.status(403).json({ error: 'This template is published. Only an admin can change it.' });
     const r = S.build({ body: req.body?.body, meta: metaFor(req.user, req.body?.meta) }, ex);
     if (r.errors) return res.status(422).json({ error: r.errors.join(' '), errors: r.errors });
+    const miss = await M.missing(r.body);
+    if (miss.length) return res.status(422).json({ error: miss.join(' '), errors: miss });
     await S.saveTemplates([r], ex.status, ex.createdBy);
     let status = ex.status;
     if (!isAdmin(req.user) && ex.status === 'review') { await S.setStatus([ex.id], 'draft'); status = 'draft'; }
@@ -202,4 +226,4 @@ app.put('/api/admin/taxonomy', ...admin, h(async (req, res) => {
 }));
 
 app.use((e, _req, res, _next) => { if (e.status && e.status < 500) return res.status(e.status).json({ error: e.message }); console.error(e); res.status(e.type === 'entity.too.large' ? 413 : 500).json({ error: e.type === 'entity.too.large' ? 'Upload too large.' : 'Server error.' }); });
-S.ensureSchema().then(() => U.ensureUsers({ username: ADMIN_USERNAME, password: ADMIN_PASSWORD })).then((r) => console.log(r.created ? `schema ok; first admin "${r.username}" created` : 'schema ok')).catch((e) => console.error('ensureSchema failed:', e.message)).finally(() => app.listen(PORT, () => console.log(`MotionStudio API on :${PORT}`)));
+S.ensureSchema().then(() => M.ensureMusic()).then(() => U.ensureUsers({ username: ADMIN_USERNAME, password: ADMIN_PASSWORD })).then((r) => console.log(r.created ? `schema ok; first admin "${r.username}" created` : 'schema ok')).catch((e) => console.error('ensureSchema failed:', e.message)).finally(() => app.listen(PORT, () => console.log(`MotionStudio API on :${PORT}`)));

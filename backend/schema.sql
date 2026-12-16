@@ -48,3 +48,25 @@ create table if not exists users (
   created_at    timestamptz not null default now(),
   last_login    timestamptz
 );
+
+-- music + sound-effect library (the server also creates this table on start). Files are in external storage (Cloudinary / S3-compatible); only metadata and the file URL are here.
+create table if not exists audio_library (
+  id          text primary key check (id ~ '^[a-z0-9_-]{1,80}$'),
+  name        text not null,
+  kind        text not null default 'music' check (kind in ('music','sfx')),
+  mood        text not null default '',
+  tags        text[] not null default '{}',
+  bpm         int,
+  duration    double precision not null,
+  storage     text not null,
+  ref         text not null unique,
+  url         text not null,
+  mime        text not null,
+  size        int not null,
+  license     text not null check (length(license) > 0),
+  source_url  text not null default '',
+  beats       jsonb not null default '[]',
+  active      boolean not null default true,
+  created_by  int,
+  created_at  timestamptz not null default now()
+);

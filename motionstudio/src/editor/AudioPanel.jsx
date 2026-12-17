@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { Music, Trash2, Volume2 } from 'lucide-react';
 import MusicLibrary from './MusicLibrary';
 import { MEDIA_ACCEPT } from '../audio/extract';
-import ApplyAllButton from './ApplyAllButton';
 import { beatsToProject, clipLen, detectFromBuffer, estimateBpm } from '../audio/audio';
 
 const Num = ({ v, min, max, step, onChange }) => (
@@ -38,7 +37,6 @@ export default function AudioPanel({ project: p, buffer, commit, time, onImport,
     return (<div>
         <input ref={pick} type="file" hidden accept={MEDIA_ACCEPT} onChange={e => { if (e.target.files[0]) onImport(e.target.files[0]); e.target.value = ''; }} />
         <h4>Music</h4>
-        {a && <ApplyAllButton sel={{ kind: 'audio' }} project={p} commit={commit} label="Apply volume + fades to all sounds" />}
         <MusicLibrary onPick={onImport}/>
         {!a && beats.length > 0 && beatFx}
         {!a && <>

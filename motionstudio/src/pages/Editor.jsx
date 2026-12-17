@@ -22,6 +22,7 @@ import { deleteAudio, loadAudio, saveAudio } from '../audio/store';
 import Timeline, { fmtTime } from '../editor/Timeline';
 import Stage from '../editor/Stage';
 import Inspector from '../editor/Inspector';
+import ApplyAllButton from '../editor/ApplyAllButton';
 import TextSheet from '../editor/TextSheet';
 import TransitionSheet from '../editor/TransitionSheet';
 import BackgroundSheet from '../editor/BackgroundSheet';
@@ -690,7 +691,24 @@ function EditorInner({ base, admin = null, studio = null }) {
     useEffect(() => { const h = () => { if (!document.fullscreenElement) setFs(false); }; document.addEventListener('fullscreenchange', h); return () => document.removeEventListener('fullscreenchange', h); }, []);
     const [big, setBig] = useState(false); // big preview: side panels away, short timeline
     const closePanel = (side) => { setSheet(null); if (!mobile) L({ [side]: false }); };
-    const openTab = (id) => { setTab(id); setBig(false); if (mobile) setSheet('left'); else L({ left: true }); };
+    // Tapping Media / Text / Audio goes straight into editing that track: the item under the playhead, or else the first one.
+    const trackItem = (id) => {
+        const kind = { media: 'image', text: 'text', audio: 'sound' }[id];
+        if (!kind) return null;
+        const list = tpl[KINDS[kind].list] ?? [];
+        if (sel?.kind === kind && list[sel.i]) return sel;
+        const usable = list.map((l, i) => ({ l, i })).filter(({ l }) => !l.hidden && l.editable !== false);
+        const found = usable.find(({ l }) => time >= l.start && time < l.end) ?? usable[0];
+        return found ? { kind, i: found.i } : id === 'audio' && tpl.audio ? { kind: 'audio' } : null;
+    };
+    const openTab = (id) => {
+        setTab(id); setBig(false);
+        const item = trackItem(id);
+        if (item) { setPlaying(false); setSel(item); } // setSel opens the sound tools itself for audio
+        if (!mobile) L({ left: true });
+        else setSheet(item && id !== 'audio' ? null : 'left'); // text and clips: show the timeline with the edit toolbar
+    };
+    const addMore = () => { setTab(sel.kind === 'text' ? 'text' : sel.kind === 'image' ? 'media' : 'audio'); setSheet('left'); };
     // phone toolbar (InShot style): main tools, or actions for whatever is selected
     const tool = (label, Icon, onClick, on) => <button key={label} className={on ? 'on' : ''} onClick={onClick}><Icon size={22}/><span>{label}</span></button>;
     const tabTool = (id, label, Icon) => tool(label, Icon, () => { if (sheet === 'left' && tab === id) setSheet(null); else openTab(id); }, sheet === 'left' && tab === id);
@@ -811,6 +829,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
         {fs && <div className="ed-fsbar"><button onClick={() => setPlaying(p => !p)} aria-label={playing ? 'Pause' : 'Play'}>{playing ? <Pause size={22}/> : <Play size={22}/>}</button><span>{time.toFixed(1)}s / {tpl.duration.toFixed(1)}s</span><button onClick={() => goFs(false)} aria-label="Exit full screen"><X size={22}/></button></div>}
         <Stage tpl={tpl} sources={stageSources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={fs ? null : visualSel} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
+        <ApplyAllButton sel={selOk} project={tpl} commit={commitM}/>
         <QuickBar project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del}/>
         <div className="ed-transport">
           <button className="btn sm ghost" onClick={() => { setTime(0); setPlaying(false); }} title="Back to start (Home)"><SkipBack size={14}/></button>
@@ -853,8 +872,9 @@ function EditorInner({ base, admin = null, studio = null }) {
       {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {mobile && <nav className="ed-dock">{picking ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
+          {['text', 'image', 'sound', 'audio'].includes(sel?.kind) && tool('Add', Plus, addMore)}
           {sel?.kind === 'image' && selLayer?.slot != null && !selLayer.vid && tool('Replace', RefreshCw, () => { target.current = selLayer.slot; pick.current?.click(); })}
-          {sel?.kind === 'text' ? tool('Edit', TypeIcon, () => setSheet(v => (v === 'text' ? null : 'text')), sheet === 'text') : editTool('Edit')}
+          {sel?.kind === 'text' ? tool('Edit', TypeIcon, () => setSheet(v => (v === 'text' ? null : 'text')), sheet === 'text') : sel?.kind === 'sound' || sel?.kind === 'audio' ? tool('Edit', SlidersHorizontal, () => { setTab('audio'); setSheet(v => (v === 'left' ? null : 'left')); }, sheet === 'left') : editTool('Edit')}
           {sel.kind === 'image' && tool('Filter', Sparkles, () => setSheet(v => (v === 'filt' ? null : 'filt')), sheet === 'filt')}
           {sel.kind === 'image' && tool('Crop', Crop, () => setSheet(v => (v === 'img' ? null : 'img')), sheet === 'img')}
           {sel.kind === 'image' && tool('Background', ImageIcon, () => setSheet(v => (v === 'bg' ? null : 'bg')), sheet === 'bg')}

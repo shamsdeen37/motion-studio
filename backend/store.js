@@ -32,7 +32,6 @@ const TRACKS = {
 };
 const SHAPES = ['rect', 'circle', 'triangle', 'diamond', 'star'];
 const BG_TYPES = ['solid', 'linear', 'radial'];
-const MAX_BODY = Number(process.env.MAX_TEMPLATE_BYTES) || 400_000; // bytes of JSON per template (raise with MAX_TEMPLATE_BYTES only if you must embed pictures)
 
 /** Hard problems -> errors (template is rejected). Cosmetic problems -> warnings (template is saved). */
 export function lint(b) {
@@ -145,7 +144,6 @@ export function build({ body, meta }, existing) {
     const m = { ...(existing?.meta ?? {}), ...(meta ?? {}) };
     const category = slug(m.category ?? b.category ?? 'general') || 'general';
     const clean = { ...b, id, category };
-    if (JSON.stringify(clean).length > MAX_BODY) return { errors: [`Template JSON is larger than ${MAX_BODY / 1000} KB — move big assets out of it.`] };
     const lang = /^[a-z]{2,3}$/.test(m.lang) ? m.lang : 'en';
     return {
         id, body: clean, warnings,

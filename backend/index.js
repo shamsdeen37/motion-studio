@@ -14,7 +14,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(compression()); // gzip: manifest + template bodies shrink ~5-8x (matters for Render's free bandwidth)
 app.use(cors({ origin: CORS_ORIGIN ? CORS_ORIGIN.split(',').map(s => s.trim()) : true, maxAge: 86400 }));
-app.use(express.json({ limit: '8mb' }));
+app.use(express.json({ limit: '25mb' }));
 const h = (fn) => (req, res, next) => fn(req, res).catch(next);
 
 // ---------------------------------------------------------------- accounts: admin + creator (stored in the database, see users.js)
@@ -173,7 +173,7 @@ app.post('/api/admin/templates', auth, h(async (req, res) => {
 
 // Change status. Body: { ids: [...], status: 'draft' | 'review' | 'approved' }.
 // Creator: draft -> review (submit) and review -> draft (withdraw), on their own unpublished templates only. Admin: anything, incl. approve/unpublish.
-// Moving to review or approved re-runs the full validation on what is stored.
+// Publishing (and a creator submitting) re-runs the full validation. An admin can always pull a template back to review to fix it.
 app.post('/api/admin/status', auth, h(async (req, res) => {
     const { ids, status } = req.body ?? {};
     if (!Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every(i => typeof i === 'string')) return res.status(400).json({ error: 'Send { "ids": [ … ], "status": "draft" | "review" | "approved" }.' });
@@ -184,7 +184,7 @@ app.post('/api/admin/status', auth, h(async (req, res) => {
         const ex = await S.getOne(id);
         if (!canSee(req.user, ex)) { results.push({ id, ok: false, errors: ['Not found.'] }); continue; }
         if (!canEdit(req.user, ex)) { results.push({ id, ok: false, errors: ['Published templates can only be changed by an admin.'] }); continue; }
-        if (status !== 'draft') { const r = S.build({}, ex), errs = r.errors ?? await M.missing(r.body); if (errs.length) { results.push({ id, ok: false, errors: errs }); continue; } }
+        if (status === 'approved' || (status === 'review' && !isAdmin(req.user))) { const r = S.build({}, ex), errs = r.errors ?? await M.missing(r.body); if (errs.length) { results.push({ id, ok: false, errors: errs }); continue; } }
         ok.push(id); results.push({ id, ok: true });
     }
     const note = isAdmin(req.user) && status === 'draft' ? String(req.body.note ?? '').trim().slice(0, 500) || null : null; // only an admin can leave a note

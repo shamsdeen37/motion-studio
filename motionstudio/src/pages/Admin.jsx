@@ -188,10 +188,11 @@ export default function Admin() {
         guard(async () => { await call('/admin/status', { method: 'POST', body: { ids: [id], status: 'draft', note } }); await wrote(); setNote('Sent back to drafts.'); });
     };
     const setStatus = (ids, status) => guard(async () => {
-        const { results: rs } = await call('/admin/status', { method: 'POST', body: { ids, status } });
+        const rs = [];
+        for (let i = 0; i < ids.length; i += 200) rs.push(...(await call('/admin/status', { method: 'POST', body: { ids: ids.slice(i, i + 200), status } })).results); // the server takes 200 ids at a time
         const bad = rs.filter(r => !r.ok);
         await wrote();
-        if (live && ids.includes(live.id)) setLive(l => (l ? { ...l, status } : l));
+        if (live && ids.includes(live.id) && !bad.some(b => b.id === live.id)) setLive(l => (l ? { ...l, status } : l));
         if (bad.length) setNote(`Not changed: ${bad.map(b => `${b.id} (${b.errors.join(' ')})`).join('; ')}`, true);
         else setNote(status === 'approved' ? `Approved — ${ids.length > 1 ? `${ids.length} templates are` : 'the template is'} now available to visitors (within a few minutes).` : status === 'draft' ? 'Moved back to drafts — you can keep editing.' : isCreator ? 'Sent to review. An admin will look at it.' : 'Sent back to review — hidden from visitors.');
     });
@@ -205,6 +206,11 @@ export default function Admin() {
         setDrafts(ds => [...ds, d]); setCur({ kind: 'draft', key: d.key }); setResults(null); focusEditor();
     });
     const unpublish = (id) => { if (confirm(`Hide "${id}" from visitors and move it back to review?`)) setStatus([id], 'review'); };
+
+    const unpublishAll = () => {
+        const ids = (data?.items ?? []).filter(t => t.status === 'approved').map(t => t.id);
+        if (confirm(`Hide all ${ids.length} live templates from visitors and move them back to review?`)) setStatus(ids, 'review');
+    };
 
     // ---- 3. edit templates that are already live
     const openLive = (id) => guard(async () => {
@@ -349,13 +355,14 @@ export default function Admin() {
 
       <h3 style={{ marginTop: 28 }}>Live and draft templates {data ? `(${data.items.length - reviewTotal})` : ''}</h3>
       <input className="in" placeholder="Filter by name, id, category, festival…" value={q} onChange={e => setQ(e.target.value)} style={{ marginBottom: 10, maxWidth: 360 }}/>
+      {data?.items.some(t => t.status === 'approved') && <button className="btn ghost sm" style={{ marginBottom: 10, marginLeft: 8 }} disabled={busy} onClick={unpublishAll}><Undo2 size={14}/> Send all live to review</button>}
       <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
         <thead><tr style={{ textAlign: 'left', color: 'var(--m)' }}><th>Name</th><th>Category / festival</th><th>Lang</th><th>Len</th><th>Photos</th><th/><th/></tr></thead>
         <tbody>{rows.map(t => (<tr key={t.id} style={{ borderTop: '1px solid rgba(128,128,128,.25)' }}>
           <td style={{ padding: '8px 6px' }}>{t.name}<br/><small style={{ color: t.status === 'draft' ? WARN : 'var(--m)' }}>{t.status === 'draft' ? 'Draft (not live) · ' : ''}{t.id} · by {t.createdByName ?? 'imported'}</small></td>
           <td>{t.category}{t.festival ? ` · ${t.festival}` : ''}</td><td>{t.lang}</td><td>{t.duration}s</td><td>{t.requiredImages}</td>
           <td><button className="btn ghost sm" title="Featured (shown first in Trending)" onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button></td>
-          <td style={{ whiteSpace: 'nowrap' }}><Link className="btn sm" to={`/editor/${t.id}?admin=1`} title="Open in the real editor and save changes to the database">Visual edit</Link> <Link className="btn ghost sm" to={`/editor/${t.id}`} title="Open as a visitor sees it">View</Link> <button className="btn ghost sm" onClick={() => openLive(t.id)} title="Edit details and JSON"><Pencil size={13}/> Details</button> <button className="btn ghost sm" onClick={() => unpublish(t.id)} title="Hide from visitors and move back to review"><Undo2 size={13}/></button> <button className="btn ghost sm" onClick={() => copyAsDraft(t.id)} title="Copy into the review list as a new template"><Copy size={13}/></button> <button className="btn ghost sm" onClick={() => remove(t.id)} title="Delete"><Trash2 size={13}/></button></td>
+          <td style={{ whiteSpace: 'nowrap' }}><Link className="btn sm" to={`/editor/${t.id}?admin=1`} title="Open in the real editor and save changes to the database">Visual edit</Link> <Link className="btn ghost sm" to={`/editor/${t.id}`} title="Open as a visitor sees it">View</Link> <button className="btn ghost sm" onClick={() => openLive(t.id)} title="Edit details and JSON"><Pencil size={13}/> Details</button> <button className="btn ghost sm" onClick={() => unpublish(t.id)} title="Hide from visitors and move back to review"><Undo2 size={13}/> To review</button> <button className="btn ghost sm" onClick={() => copyAsDraft(t.id)} title="Copy into the review list as a new template"><Copy size={13}/></button> <button className="btn ghost sm" onClick={() => remove(t.id)} title="Delete"><Trash2 size={13}/></button></td>
         </tr>))}</tbody></table></div>
 
     </>)}

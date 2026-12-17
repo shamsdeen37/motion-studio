@@ -32,7 +32,7 @@ const TRACKS = {
 };
 const SHAPES = ['rect', 'circle', 'triangle', 'diamond', 'star'];
 const BG_TYPES = ['solid', 'linear', 'radial'];
-const MAX_BODY = 400_000; // bytes of JSON per template
+const MAX_BODY = Number(process.env.MAX_TEMPLATE_BYTES) || 400_000; // bytes of JSON per template (raise with MAX_TEMPLATE_BYTES only if you must embed pictures)
 
 /** Hard problems -> errors (template is rejected). Cosmetic problems -> warnings (template is saved). */
 export function lint(b) {

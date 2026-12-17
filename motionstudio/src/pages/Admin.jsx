@@ -32,8 +32,12 @@ async function checkMany(list) {
 
 const loadDrafts = () => { try { return JSON.parse(sessionStorage.getItem(DKEY) ?? '[]').map(d => ({ ...d, check: null })); } catch { return []; } };
 
+// every newly imported template gets its own id, so an upload never overwrites an older one
+const autoId = (name) => `${String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'template'}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+const withAutoId = (item) => { const [o] = tryParse(item.text); if (!o || typeof o !== 'object') return item; o.id = autoId(o.name); return { ...item, text: pretty(o) }; };
+
 // ---------------------------------------------------------------- the editor used for BOTH new drafts and live templates
-function TemplateForm({ item, T, onPatch, idLocked, actions, canFeature = true }) {
+function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
     const [obj, parseErr] = useMemo(() => tryParse(item.text), [item.text]);
     const setMeta = (k, v) => onPatch({ meta: { ...item.meta, [k]: v } });
     const edit = (fn) => { const [o] = tryParse(item.text); if (o && typeof o === 'object') { fn(o); onPatch({ text: pretty(o) }); } };
@@ -44,7 +48,10 @@ function TemplateForm({ item, T, onPatch, idLocked, actions, canFeature = true }
     return (<div style={{ display: 'grid', gap: 12 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12 }}>
         <label style={field}>Name<input className="in" value={obj?.name ?? ''} disabled={!obj} onChange={e => edit(o => { o.name = e.target.value; })}/></label>
-        <label style={field}>ID {idLocked ? '(fixed once saved)' : '(a-z, 0-9, _ -)'}<input className="in" value={obj?.id ?? ''} disabled={!obj || idLocked} onChange={e => edit(o => { o.id = e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 80); })}/></label>
+        <label style={field}>ID (made automatically)<input className="in" value={obj?.id ?? ''} disabled readOnly/></label>
+        <label style={field}>Reel link (optional, leave empty for none)<input className="in" type="url" placeholder="https://www.instagram.com/reel/…" value={obj?.reel?.url ?? (typeof obj?.reel === 'string' ? obj.reel : '')} disabled={!obj}
+            onChange={e => edit(o => { const url = e.target.value.trim(); if (url) o.reel = { ...(typeof o.reel === 'object' ? o.reel : {}), url }; else delete o.reel; })}/>
+          {obj?.reel && !String(obj.reel.url ?? obj.reel).startsWith('https://') && <span style={{ color: WARN }}>The link must start with https://</span>}</label>
         <label style={field}>Category<select className="in" value={item.meta.category ?? ''} onChange={e => setMeta('category', e.target.value)}><Opts list={T?.categories ?? []} cur={item.meta.category}/></select></label>
         <label style={field}>Festival<select className="in" value={item.meta.festival ?? ''} onChange={e => setMeta('festival', e.target.value)}><Opts list={T?.festivals ?? []} cur={item.meta.festival} blank="— none —"/></select></label>
         <label style={field}>Language<select className="in" value={item.meta.lang ?? 'en'} onChange={e => setMeta('lang', e.target.value)}><Opts list={T?.languages ?? []} cur={item.meta.lang}/></select></label>
@@ -159,7 +166,7 @@ export default function Admin() {
     const addTexts = (texts) => guard(async () => {
         const fresh = [], errs = [];
         for (const [name, t] of texts) {
-            try { const { drafts: ds, skipped } = toDrafts(parseLoose(t), name); fresh.push(...ds); if (skipped) errs.push(`${name}: skipped ${skipped} item(s) that are not template objects.`); }
+            try { const { drafts: ds, skipped } = toDrafts(parseLoose(t), name); fresh.push(...ds.map(withAutoId)); if (skipped) errs.push(`${name}: skipped ${skipped} item(s) that are not template objects.`); }
             catch (e) { errs.push(`${name}: not valid JSON (${e.message})`); }
         }
         const checked = fresh.length ? await checkMany(fresh) : [];
@@ -202,7 +209,7 @@ export default function Admin() {
     const newFromScratch = () => guard(async () => {
         const p = new URLSearchParams({ name: scratch.name.trim() || 'New template', format: scratch.format, duration: String(scratch.duration), photos: String(scratch.photos) });
         const r = await call(`/admin/blank?${p}`);
-        const [d] = await checkMany([{ key: uid(), source: 'from scratch', meta: metaFrom({}, r.body), text: pretty(r.body), check: null }]);
+        const [d] = await checkMany([withAutoId({ key: uid(), source: 'from scratch', meta: metaFrom({}, r.body), text: pretty(r.body), check: null })]);
         setDrafts(ds => [...ds, d]); setCur({ kind: 'draft', key: d.key }); setResults(null); focusEditor();
     });
     const unpublish = (id) => { if (confirm(`Hide "${id}" from visitors and move it back to review?`)) setStatus([id], 'review'); };
@@ -226,7 +233,7 @@ export default function Admin() {
     const copyAsDraft = (id) => guard(async () => {
         const t = await call(`/admin/templates/${id}`);
         const body = { ...t.body, id: `${id}_copy`.slice(0, 80), name: `${t.body.name ?? id} (copy)` };
-        const [d] = await checkMany([{ key: uid(), source: `copy of ${id}`, meta: { ...metaFrom(t.meta, body), featured: false }, text: pretty(body), check: null }]);
+        const [d] = await checkMany([withAutoId({ key: uid(), source: `copy of ${id}`, meta: { ...metaFrom(t.meta, body), featured: false }, text: pretty(body), check: null })]);
         setDrafts(p => [...p, d]); setCur({ kind: 'draft', key: d.key }); focusEditor();
     });
     const toggleFeatured = (t) => guard(async () => { await call(`/admin/templates/${t.id}`, { method: 'PUT', body: { meta: { featured: !t.featured } } }); await wrote(); });
@@ -313,7 +320,7 @@ export default function Admin() {
 
       {item && T && <div ref={edRef} style={{ ...box, marginTop: 16 }}>
         <h3 style={{ marginTop: 0 }}>{cur.kind === 'draft' ? 'Editing (not saved yet)' : item.status === 'draft' ? 'Editing draft (not visible to visitors)' : item.status === 'review' ? 'Editing template in review (not visible to visitors)' : 'Editing LIVE template'} · {tryParse(item.text)[0]?.id ?? curId}</h3>
-        <TemplateForm item={item} T={T} canFeature={!isCreator} idLocked={cur.kind === 'live'} onPatch={(p) => patchItem(cur.kind, curId, p)} actions={<>
+        <TemplateForm item={item} T={T} canFeature={!isCreator} onPatch={(p) => patchItem(cur.kind, curId, p)} actions={<>
           {cur.kind === 'live' && <button className="btn sm" disabled={busy || !item.check?.ok} onClick={saveLive}>{item.status !== 'approved' ? 'Save changes' : 'Save & update live'}</button>}
           {cur.kind === 'live' && isCreator && item.status === 'draft' && <button className="btn sm" disabled={busy} onClick={() => submit([item.id])} title="Save your edits first, then send"><CheckCircle2 size={14}/> Send to review</button>}
           {cur.kind === 'live' && !isCreator && item.status !== 'approved' && <button className="btn sm" disabled={busy || !item.check?.ok} onClick={() => approve([item.id])} title="Save your edits first, then approve"><CheckCircle2 size={14}/> Approve &amp; publish</button>}

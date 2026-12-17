@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Film, Music } from 'lucide-react';
 import { AUDIO_EXT, VIDEO_EXT } from '../audio/extract';
+import MusicLibrary from './MusicLibrary';
 import './EntryGate.css';
 
 const accept = (kind, exts) => [`${kind}/*`, ...exts.map(e => '.' + e)].join(',');
@@ -60,6 +61,7 @@ export default function EntryGate({ step, name, slots, cutTotal, cutDone, cutLab
         </div>
         <input ref={audio} type="file" hidden accept={accept('audio', AUDIO_EXT)} onChange={pickMusic}/>
         <input ref={video} type="file" hidden accept={accept('video', VIDEO_EXT)} onChange={pickMusic}/>
+        <MusicLibrary onPick={onImport} disabled={busy}/>
         {status && <p role="status">{status}</p>}
         <button className="btn" disabled={busy} onClick={onClose}>{music ? 'Start editing' : 'Skip music'}</button>
       </>}

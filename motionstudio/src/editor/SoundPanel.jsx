@@ -41,7 +41,7 @@ function VolumePoints({ clip, time, onSet }) {
     </>);
 }
 
-export default function SoundPanel({ clip, onFile, onSfx, onSet, onBeatCut, dragSfx, onSplit, onDup, onDel, onLoop, onFill, onSpeed, onReverse, time }) {
+export default function SoundPanel({ clip, onFile, onSfx, onSet, onBeatCut, dragSfx, onSplit, onDup, onDel, onLoop, onFill, onSpeed, onReverse, time, onBeats }) {
     const [step, setStep] = useState(2);
     return (<>
         <h4>Extra music and sounds</h4>
@@ -54,7 +54,8 @@ export default function SoundPanel({ clip, onFile, onSfx, onSet, onBeatCut, drag
             <div className="ed-chips">
                 <button className="cat" onClick={onSplit} title="Shortcut: S">Split at playhead</button>
                 <button className="cat" onClick={onDup} title="Shortcut: Ctrl+D">Duplicate</button>
-                <button className="cat" onClick={onDel} title="Shortcut: Delete">Delete</button></div>
+                <button className="cat" onClick={onDel} title="Shortcut: Delete">Delete</button>
+                <button className="cat" onClick={() => onBeats(clip)}>Detect beats</button></div>
             <label className="ed-field" style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={!!clip.loop} onChange={e => onLoop(e.target.checked)} />Loop (repeat the sound)</label>
             {clip.loop && <button className="btn ghost sm" onClick={onFill}>Repeat until the end of the video</button>}
             <p className="ed-hint">{clip.loop ? 'Drag the right edge of the clip on the timeline to make it longer. The sound repeats to fill it.' : 'Turn on Loop to stretch a short sound or beat over the whole video.'}</p>

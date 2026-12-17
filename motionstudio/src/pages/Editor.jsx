@@ -16,7 +16,7 @@ import { loadUserPresets, makeUserPreset, saveUserPresets } from '../editor/pres
 import { deleteKey, keyAt, keyAtTime, neighborKey, toggleKeyAt, tracksOf } from '../editor/keyframes';
 import { moveLayer } from '../editor/gestures';
 import AudioPanel from '../editor/AudioPanel';
-import { clipLen, decodeFile, peaks as makePeaks } from '../audio/audio';
+import { clipLen, decodeFile, detectFromBuffer, peaks as makePeaks } from '../audio/audio';
 import { baseName, bufferToWav, downloadBlob, exportAudioFile, extractAudio, isVideoFile } from '../audio/extract';
 import { deleteAudio, loadAudio, saveAudio } from '../audio/store';
 import Timeline, { fmtTime } from '../editor/Timeline';
@@ -257,6 +257,19 @@ function EditorInner({ base, admin = null, studio = null }) {
         try {
             setMsg(`Reading “${file.name}”…`);
             const { buffer: buf, blob } = await extractAudio(file, { onProgress: progressMsg(file.name) });
+            if (!admin) { // visitors and studio: every song is a normal clip, so all edit tools work on it
+                const src = uid('file'), title = baseName(file.name);
+                keep(src, buf); saveAudio(`${base.id}:${src}`, blob);
+                let ni = -1;
+                commit(d => {
+                    delete d.audio;
+                    const list = (d.audioClips = (d.audioClips ?? []).filter(c => !String(c.id).startsWith('music')));
+                    list.push({ id: uid('music'), src, name: title, start: 0, end: +Math.min(d.duration, buf.duration).toFixed(3), offset: 0, fileDuration: +buf.duration.toFixed(3), volume: 1, fadeIn: 0, fadeOut: 0 });
+                    ni = list.length - 1;
+                });
+                setSel({ kind: 'sound', i: ni }); setMsg(`Added “${title}”. Split, speed, effects and more are in the Audio tab.`);
+                return;
+            }
             setAudioBuf(buf); saveAudio(base.id, blob); // for a video this stores only its sound, not the whole video
             const name = isVideoFile(file) ? `${baseName(file.name)} (music)` : file.name;
             commit(d => { d.audio = { name, start: 0, trimStart: 0, trimEnd: +buf.duration.toFixed(2), fileDuration: +buf.duration.toFixed(2), volume: 1, fadeIn: 0, fadeOut: 0 }; });
@@ -324,6 +337,13 @@ function EditorInner({ base, admin = null, studio = null }) {
             delete d.audio;
         });
         setSel({ kind: 'sound', i: ni });
+    }
+    function clipBeats(c) {
+        const buf = allBuffers[c.src]; if (!buf) return setMsg('This sound isn’t loaded yet. Add it again.');
+        const sp = c.speed ?? 1, off = c.offset ?? 0;
+        const found = detectFromBuffer(buf, { sensitivity: 1.5 }).map(t => +(c.start + ((c.reverse ? buf.duration - t : t) - off) / sp).toFixed(2)).filter(t => t >= c.start && t <= c.end).sort((a, b) => a - b);
+        commit(d => { d.beats = found; });
+        setMsg(found.length ? `Found ${found.length} beats.` : 'No clear beats found. Tap B to add them yourself.');
     }
     function placeSound(src, name, length, at) {
         let ni = -1;
@@ -685,7 +705,7 @@ function EditorInner({ base, admin = null, studio = null }) {
     return (<>
             {gate && <EntryGate step={gate} name={base.name} slots={slots.slice(0, base.requiredImages)} cutTotal={cutTotal} cutDone={cutDone}
               cutLabel={busyCount ? cutLabel(Object.values(cutJobs).find(j => j.phase !== 'queued') ?? Object.values(cutJobs)[0]) : ''}
-              reel={base.reel} music={tpl.audio} status={err ?? msg} onImport={importAudio} onClose={() => setGate(null)}
+              reel={base.reel} music={tpl.audio || tpl.audioClips?.length} status={err ?? msg} onImport={importAudio} onClose={() => setGate(null)}
               onPick={(i) => { target.current = i; pick.current?.click(); }}/>}
             <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
     <input ref={cutPick} type="file" hidden accept="image/png,image/webp" onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
@@ -750,7 +770,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         {tab === 'fx' && <FxPanel cut={activeCut} dur={txDur} setDur={setTxDur} onTransition={(id, all) => transition(id, pairsToUse(all))} onAll={removeTx} onRemove={() => removeTx(activeCut)} onGrade={(n) => grade(n, items)} photo={previewPhoto} layer={sel?.kind === 'image' ? selLayer : undefined} onLook={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/>}
 
         {tab === 'audio' && <AudioPanel project={tpl} buffer={audioBuf} commit={commit} time={time} onImport={importAudio} onRemove={removeAudio} onUnlock={musicToClip} setMsg={setMsg}/>}
-        {tab === 'audio' && <SoundPanel clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null} onFile={(f) => importSound(f, time)} onSfx={(id) => addSfx(id, time)} dragSfx={(id) => dragItem('sfx', id)} onSet={(k, v) => commit(d => { d.audioClips[selOk.i][k] = v; }, `snd-${k}-${selOk.i}`)} onBeatCut={beatCut} time={time} onReverse={() => commit(d => reverseClip(d.audioClips[selOk.i]))} onSplit={act.split} onDup={act.dup} onDel={act.del} onLoop={(on) => commit(d => { const c = d.audioClips[selOk.i]; if (on) c.loop = true; else { delete c.loop; delete c.loopFrom; c.end = +Math.min(c.end, c.start + (c.fileDuration - (c.offset ?? 0)) / (c.speed ?? 1)).toFixed(3); } })} onSpeed={(v) => commit(d => setClipSpeed(d, selOk.i, v), `snd-speed-${selOk.i}`)} onFill={() => commit(d => { const c = d.audioClips[selOk.i]; c.loop = true; c.end = d.duration; })}/>}
+        {tab === 'audio' && <SoundPanel clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null} onFile={(f) => importSound(f, time)} onBeats={clipBeats} onSfx={(id) => addSfx(id, time)} dragSfx={(id) => dragItem('sfx', id)} onSet={(k, v) => commit(d => { d.audioClips[selOk.i][k] = v; }, `snd-${k}-${selOk.i}`)} onBeatCut={beatCut} time={time} onReverse={() => commit(d => reverseClip(d.audioClips[selOk.i]))} onSplit={act.split} onDup={act.dup} onDel={act.del} onLoop={(on) => commit(d => { const c = d.audioClips[selOk.i]; if (on) c.loop = true; else { delete c.loop; delete c.loopFrom; c.end = +Math.min(c.end, c.start + (c.fileDuration - (c.offset ?? 0)) / (c.speed ?? 1)).toFixed(3); } })} onSpeed={(v) => commit(d => setClipSpeed(d, selOk.i, v), `snd-speed-${selOk.i}`)} onFill={() => commit(d => { const c = d.audioClips[selOk.i]; c.loop = true; c.end = d.duration; })}/>}
 
         {tab === 'export' && <>
           <h4>Export · {tpl.width}×{tpl.height} · {tpl.fps}fps</h4>

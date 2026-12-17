@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Music, Trash2, Volume2 } from 'lucide-react';
+import MusicLibrary from './MusicLibrary';
 import { MEDIA_ACCEPT } from '../audio/extract';
 import ApplyAllButton from './ApplyAllButton';
 import { beatsToProject, clipLen, detectFromBuffer, estimateBpm } from '../audio/audio';
@@ -28,10 +29,18 @@ export default function AudioPanel({ project: p, buffer, commit, time, onImport,
     const addBeat = () => commit(d => { d.beats = [...new Set([...(d.beats ?? []), +time.toFixed(2)])].sort((x, y) => x - y); });
     const addFx = (fx) => commit(d => { (d.effects = d.effects ?? []).push({ trigger: 'beat', ...fx }); });
 
+    const beatFx = (<>
+            <h4>Do this on every beat</h4>
+            <div className="ed-chips">{[['White flash', { type: 'flash', duration: 0.12, color: '#ffffff', intensity: 0.8 }], ['Camera shake', { type: 'shake', duration: 0.25, intensity: 0.8 }], ['RGB split', { type: 'rgb-split', duration: 0.2, intensity: 1 }], ['Glitch', { type: 'glitch', duration: 0.2, intensity: 1 }]].map(([label, fx]) =>
+                <button key={label} className="cat" disabled={!beats.length} onClick={() => addFx(fx)}>{label}</button>)}</div>
+    </>);
+
     return (<div>
         <input ref={pick} type="file" hidden accept={MEDIA_ACCEPT} onChange={e => { if (e.target.files[0]) onImport(e.target.files[0]); e.target.value = ''; }} />
         <h4>Music</h4>
         {a && <ApplyAllButton sel={{ kind: 'audio' }} project={p} commit={commit} label="Apply volume + fades to all sounds" />}
+        <MusicLibrary onPick={onImport}/>
+        {!a && beats.length > 0 && beatFx}
         {!a && <>
             <button className="btn" style={{ width: '100%', justifyContent: 'center' }} onClick={() => pick.current?.click()}><Music size={16} /> Add music or extract from video</button>
             <p className="ed-hint">Choose any audio file (MP3, WAV, M4A, AAC, OGG, FLAC, WMA, AMR, OPUS…) <b>or a video</b> (MP4, MOV, MKV, AVI, WEBM, 3GP, WMV…) and its sound becomes your music. The file stays on your device and is mixed into the exported MP4.</p></>}
@@ -59,12 +68,7 @@ export default function AudioPanel({ project: p, buffer, commit, time, onImport,
                 <button className="cat" disabled={!beats.length} onClick={() => commit(d => { d.beats = []; })}>Clear</button></div>
             <p className="ed-hint">Tip: play the video and press <b>B</b> in time with the music to tap beats yourself. On the timeline’s Beats row, click to add one; Shift+click a marker to remove it.</p>
 
-            <h4>Do this on every beat</h4>
-            <div className="ed-chips">
-                <button className="cat" disabled={!beats.length} onClick={() => addFx({ type: 'flash', duration: 0.12, color: '#ffffff', intensity: 0.8 })}>White flash</button>
-                <button className="cat" disabled={!beats.length} onClick={() => addFx({ type: 'shake', duration: 0.25, intensity: 0.8 })}>Camera shake</button>
-                <button className="cat" disabled={!beats.length} onClick={() => addFx({ type: 'rgb-split', duration: 0.2, intensity: 1 })}>RGB split</button>
-                <button className="cat" disabled={!beats.length} onClick={() => addFx({ type: 'glitch', duration: 0.2, intensity: 1 })}>Glitch</button></div>
+            {beatFx}
             <p className="ed-hint">Each button adds one effect that fires at every beat marker. Change or delete it on the timeline (“FX” rows).</p>
         </>}
     </div>);

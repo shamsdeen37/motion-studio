@@ -235,7 +235,7 @@ function EditorInner({ base, admin = null, studio = null }) {
     const setSel = useCallback((s) => {
         setCutSel(null);
         setSelRaw(s); setSelKey(null); setPicked(s && s.kind !== 'scene' ? [s] : []);
-        if (s?.kind === 'audio' || s?.kind === 'sound') { setTab('audio'); setLayout(l => (l.left ? l : { ...l, left: true })); if (mobileRef.current) setSheet('left'); return; }
+        if (s?.kind === 'audio' || s?.kind === 'sound') { setTab('audio'); setLayout(l => (l.left ? l : { ...l, left: true })); return; } // phone: tapping a track never covers the timeline; the Edit button opens its panel
         const tracks = s && s.kind !== 'scene' ? KINDS[s.kind]?.tracks : SCENE_TRACKS;
         if (tracks?.length) setTrackKey(k => (tracks.some(t => t.k === k) ? k : tracks[0].k));
     }, []);
@@ -705,9 +705,9 @@ function EditorInner({ base, admin = null, studio = null }) {
     const openTab = (id) => {
         setTab(id); setBig(false);
         const item = trackItem(id);
-        if (item) { setPlaying(false); setSel(item); } // setSel opens the sound tools itself for audio
+        if (item) { setPlaying(false); setSel(item); }
         if (!mobile) L({ left: true });
-        else setSheet(item && id !== 'audio' ? null : 'left'); // text and clips: show the timeline with the edit toolbar
+        else setSheet(item ? null : 'left'); // show the timeline with the edit toolbar; an empty track opens the add panel
     };
     const addMore = () => { setTab(sel.kind === 'text' ? 'text' : sel.kind === 'image' ? 'media' : 'audio'); setSheet('left'); };
     // phone toolbar (InShot style): main tools, or actions for whatever is selected

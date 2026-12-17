@@ -1,4 +1,5 @@
 import { getLayer } from './ops';
+import { applyToAll } from './applyAll';
 
 const RATIOS = [['1:1', 1], ['4:5', 4 / 5], ['3:4', 3 / 4], ['9:16', 9 / 16], ['16:9', 16 / 9]];
 
@@ -14,7 +15,7 @@ export default function PhotoSheet({ sel, layer, commit, onDone, size }) {
     const side = (k, other, label) => <label key={k} className="ts-r"><span>{label}<b>{Math.round((c[k] ?? 0) * 100)}%</b></span>
         <input type="range" min="0" max="0.9" step="0.01" value={c[k] ?? 0} onChange={e => set(l => { l.crop = { l: 0, r: 0, t: 0, b: 0, ...l.crop }; l.crop[k] = Math.min(+e.target.value, 0.9 - l.crop[other]); })}/></label>;
     return (<div className="ed-tsheet" role="dialog" aria-label="Crop and turn">
-        <div className="ts-head"><div className="ts-tabs"><b style={{ padding: '0 6px', alignSelf: 'center' }}>Crop and turn</b></div><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
+        <div className="ts-head"><div className="ts-tabs"><b style={{ padding: '0 6px', alignSelf: 'center' }}>Crop and turn</b></div><button className="ts-chip" title="Copy crop, turn and look to every other clip" onClick={() => commit(d => { applyToAll(d, sel); })}>Apply to all</button><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
         <div className="ts-body">
             <div className="ts-list">
                 {chip('l', '⟲ Turn left', false, () => set(l => { l.turn = (((l.turn ?? 0) - 90) % 360 + 360) % 360; }))}

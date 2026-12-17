@@ -79,6 +79,11 @@ export function lint(b) {
             if (list === 'lineLayers' && !(Array.isArray(l.path) && l.path.length === 3 && l.path.every(p => Array.isArray(p) && p.length === 2))) errors.push(`${w}: "path" must be 3 points [[x,y],[x,y],[x,y]].`);
         });
     }
+    (b.stickerLayers ?? []).forEach((l, i) => { // image stickers (e.g. cupid) live inside the template: no photo slot, no upload for the visitor
+        if (l.kind !== 'image') return;
+        if (typeof l.src !== 'string' || !(/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(l.src) || /^https:\/\/\S+$/.test(l.src))) errors.push(`stickerLayers[${i}]: image sticker needs "src" (a PNG/WebP data: URI or an https URL).`);
+        if (!(l.size > 0)) errors.push(`stickerLayers[${i}]: image sticker needs "size" (width in pixels).`);
+    });
     (b.effects).forEach((e, i) => {
         const w = `effects[${i}]`;
         if (!FX.includes(e.type)) errors.push(`${w}: unknown type "${e.type}".`);

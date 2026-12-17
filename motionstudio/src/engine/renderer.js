@@ -18,6 +18,14 @@ function fillFor(ctx, fill, size) {
     return g;
 }
 
+// Image stickers (layer.kind === 'image', layer.src = data: URI or https URL). Cached; preloadStickers() makes sure they are ready before an export.
+const stickerImgs = new Map();
+function stickerImg(src) {
+    let e = stickerImgs.get(src);
+    if (!e) { const im = new Image(); e = { im, ready: new Promise(r => { im.onload = im.onerror = r; }) }; im.src = src; stickerImgs.set(src, e); }
+    return e.im.complete && e.im.naturalWidth ? e.im : null;
+}
+export const preloadStickers = (tpl) => Promise.all((tpl.stickerLayers ?? []).filter(l => l.kind === 'image' && l.src).map(l => { stickerImg(l.src); return stickerImgs.get(l.src).ready; }));
 function drawHeart(ctx, size, arrow, heart) {
     const s = size / 100;
     ctx.save();
@@ -259,13 +267,14 @@ export function renderFrame(ctx, tpl, images, time) {
     };
     // procedural stickers
     const drawSticker = (s) => {
-        if (s.layer.kind !== 'heart') return;
+        if (s.layer.kind !== 'heart' && s.layer.kind !== 'image') return;
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, s.opacity));
         ctx.translate(s.layer.x + s.x, s.layer.y + s.y);
         ctx.rotate(((s.layer.angle ?? 0) + s.rotation) * Math.PI / 180);
         ctx.scale(s.scale, s.scale);
-        drawHeart(ctx, s.layer.size ?? 150, s.arrow, s.heart);
+        if (s.layer.kind === 'image') { const im = stickerImg(s.layer.src), w = s.layer.size ?? 300, h = w * (s.layer.aspect ?? (im ? im.naturalHeight / im.naturalWidth : 1)); if (im) ctx.drawImage(im, -w / 2, -h / 2, w, h); }
+        else drawHeart(ctx, s.layer.size ?? 150, s.arrow, s.heart);
         ctx.restore();
     };
     // Every visible layer goes into ONE list and is drawn back -> front by its `z` (see zOf in animation.js).

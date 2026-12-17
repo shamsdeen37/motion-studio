@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Music, Trash2, Volume2 } from 'lucide-react';
 import { MEDIA_ACCEPT } from '../audio/extract';
+import ApplyAllButton from './ApplyAllButton';
 import { beatsToProject, clipLen, detectFromBuffer, estimateBpm } from '../audio/audio';
 
 const Num = ({ v, min, max, step, onChange }) => (
@@ -30,6 +31,7 @@ export default function AudioPanel({ project: p, buffer, commit, time, onImport,
     return (<div>
         <input ref={pick} type="file" hidden accept={MEDIA_ACCEPT} onChange={e => { if (e.target.files[0]) onImport(e.target.files[0]); e.target.value = ''; }} />
         <h4>Music</h4>
+        {a && <ApplyAllButton sel={{ kind: 'audio' }} project={p} commit={commit} label="Apply volume + fades to all sounds" />}
         {!a && <>
             <button className="btn" style={{ width: '100%', justifyContent: 'center' }} onClick={() => pick.current?.click()}><Music size={16} /> Add music or extract from video</button>
             <p className="ed-hint">Choose any audio file (MP3, WAV, M4A, AAC, OGG, FLAC, WMA, AMR, OPUS…) <b>or a video</b> (MP4, MOV, MKV, AVI, WEBM, 3GP, WMV…) and its sound becomes your music. The file stays on your device and is mixed into the exported MP4.</p></>}

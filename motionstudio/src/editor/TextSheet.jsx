@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FONTS } from './schema';
 import { MOTIONS, applyMotion, clearMotion } from './presets';
 import { getLayer } from './ops';
+import { applyToAll } from './applyAll';
 
 const SOLID = ['#ffffff', '#000000', '#ef4444', '#f97316', '#facc15', '#22c55e', '#10b981', '#06b6d4', '#3b82f6', '#6366f1', '#a855f7', '#ec4899', '#f43f5e', '#fde68a', '#a7f3d0', '#bfdbfe', '#fbcfe8', '#9ca3af', '#6b7280', '#92400e'];
 const GRAD = [['#f97316', '#ec4899'], ['#facc15', '#ef4444'], ['#22d3ee', '#6366f1'], ['#a3e635', '#10b981'], ['#f472b6', '#8b5cf6'], ['#fde047', '#f97316'], ['#ffffff', '#9ca3af'], ['#38bdf8', '#e0f2fe']];
@@ -19,7 +20,7 @@ export default function TextSheet({ sel, layer, commit, onDone }) {
     const chip = (key, label, on, onClick, style) => <button key={key} className={'ts-chip' + (on ? ' on' : '')} style={style} onClick={onClick}>{label}</button>;
 
     return (<div className="ed-tsheet" role="dialog" aria-label="Edit text">
-        <div className="ts-head"><div className="ts-tabs">{TABS.map(([id, n]) => chip(id, n, tab === id, () => setTab(id)))}</div><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
+        <div className="ts-head"><div className="ts-tabs">{TABS.map(([id, n]) => chip(id, n, tab === id, () => setTab(id)))}</div><button className="ts-chip" title="Copy this text style to every other text" onClick={() => commit(d => { applyToAll(d, sel); })}>Apply to all</button><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
         <div className="ts-body">
             {tab === 'text' && <input className="in" type="text" value={layer.text ?? ''} placeholder="Type your text" onChange={e => set(l => { l.text = e.target.value; })}/>}
             {tab === 'font' && <div className="ts-list">{FONTS.map(f => chip(f, f ? f.replace(/"/g, '') : 'Default', (layer.font ?? '') === f, () => set(l => { l.font = f; }), { fontFamily: f || 'Impact' }))}</div>}

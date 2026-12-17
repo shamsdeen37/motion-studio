@@ -1,5 +1,5 @@
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, canEncodeVideo, getFirstEncodableAudioCodec } from 'mediabunny';
-import { renderFrame } from '../../engine/renderer';
+import { renderFrame, preloadStickers } from '../../engine/renderer';
 import { exportFrames } from './videoFrames';
 /** mix = an AudioBuffer already rendered to the video length (see audio.mixdown), or null for a silent video. */
 export async function exportMp4(tpl, images, onProgress, signal, mix = null, onWarning = () => { }, videoBlobs = {}) {
@@ -24,6 +24,7 @@ export async function exportMp4(tpl, images, onProgress, signal, mix = null, onW
     }
     const video = await exportFrames(tpl, videoBlobs);
     const sources = Object.assign([...images], { video: video.frame });
+    await preloadStickers(tpl);
     await output.start();
     if (audioSource) { await audioSource.add(mix); audioSource.close(); }
     const total = Math.round(tpl.duration * tpl.fps);

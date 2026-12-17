@@ -209,6 +209,19 @@ function EditorInner({ base, admin = null, studio = null }) {
         });
         setSel({ kind: 'image', i: ni });
     }
+    // A new layer on top showing the background-removed version of photo k. Plain commit: the magnet would push it off the clip it covers.
+    function addCutout(k) {
+        let ni = -1;
+        commit(d => {
+            ni = addLayer(d, 'image', 0);
+            const l = d.imageLayers[ni];
+            l.slot = base.requiredImages + k; l.fallback = k;
+            l.start = +clamp(time, 0, Math.max(0, d.duration - 2)).toFixed(3); l.end = +Math.min(d.duration, l.start + 2).toFixed(3);
+            d.cutouts = Math.max(d.cutouts ?? 0, k + 1);
+        });
+        declined.current.delete(k); setPlaying(false); setSel({ kind: 'image', i: ni });
+        setMsg(`Added a cutout of photo ${k + 1}. Drag it to place it.`);
+    }
     function addStyledText(n, at) {
         const [, text, scale] = TEXT_STYLES[n];
         let ni = -1;
@@ -782,6 +795,9 @@ function EditorInner({ base, admin = null, studio = null }) {
             <p className="ed-hint">Transparent PNGs of the people from photos 1–{Math.min(cutCount, cutBase)}. Best quality: upload your own PNG. Or auto-remove in your browser (the first time it downloads a model, then it runs in the background while you keep editing).</p>
             <button className="btn ghost sm" disabled={busyCount > 0 || !canAuto} onClick={autoRemoveAll}>{busyCount > 0 ? `Removing… (${busyCount} left)` : 'Auto-remove all'}</button></>}
           <h4>Video clips</h4>
+          {base.requiredImages > 0 && <><h4>Add a cutout layer</h4>
+            <div className="ed-chips">{Array.from({ length: base.requiredImages }, (_, k) => (!studio || (slots[k] && !slots[k].demo)) && <button key={k} className="cat" onClick={() => addCutout(k)}>Photo {k + 1}</button>)}</div>
+          </>}
           <label className="btn ghost sm" style={{ cursor: 'pointer' }}>Add video<input type="file" hidden accept="video/mp4,video/webm,video/quicktime" onChange={e => { if (e.target.files[0]) addVideo(e.target.files[0], time); e.target.value = ''; }}/></label>
           <p className="ed-hint">Goes on the photo track at the playhead. You can also drag a video file onto the timeline.</p>
           {videoClip && <div className="ed-chips">
@@ -875,7 +891,7 @@ function EditorInner({ base, admin = null, studio = null }) {
           <details className="ed-sect" open><summary>Filter</summary><LookPicker photo={previewPhoto} layer={selLayer} onPick={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/></details>
           <details className="ed-sect"><summary>Crop and turn</summary>{(() => { const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height); return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => { }}/>; })()}</details>
           <details className="ed-sect"><summary>Speed and freeze</summary><ClipSheet part="speed" sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></details>
-          <details className="ed-sect"><summary>Remove background</summary><ClipSheet part="cutout" layer={selLayer} onCutout={setCutout} cutBase={cutBase}/></details>
+          <details className="ed-sect"><summary>Remove background</summary><ClipSheet part="cutout" onAdd={addCutout} layer={selLayer} onCutout={setCutout} cutBase={cutBase}/></details>
           <details className="ed-sect"><summary>Mask</summary><ClipSheet part="mask" sel={sel} layer={selLayer} commit={commitM}/></details>
           <details className="ed-sect"><summary>Background</summary><BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => { }}/></details>
           <details className="ed-sect"><summary>Transition to next photo</summary>{(() => { const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null; return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => { }}/>; })()}</details>
@@ -898,7 +914,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null;
         return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => setSheet(null)}/>;
       })()}
-      {mobile && ['speed', 'mask', 'cutout'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><ClipSheet part={sheet} onCutout={setCutout} cutBase={cutBase} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div>}
+      {mobile && ['speed', 'mask', 'cutout'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><ClipSheet part={sheet} onAdd={addCutout} onCutout={setCutout} cutBase={cutBase} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div>}
       {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {mobile && <nav className="ed-dock">{picking ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}

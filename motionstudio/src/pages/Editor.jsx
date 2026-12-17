@@ -44,6 +44,7 @@ import FxPanel, { FX_MIME, EFFECTS } from '../editor/FxPanel';
 import { cutsOf, removeTransition, setTransition } from '../editor/cuts';
 import { applyGrade, pairsFor, placeEffect, tryEffect } from '../editor/transitions';
 import { GRADES } from '../editor/schema';
+import EntryGate from '../editor/EntryGate';
 import '../editor/editor.css';
 
 const TEXT_STYLES = [['Title', 'YOUR TITLE', 0.12], ['Subtitle', 'Your subtitle', 0.06], ['Caption', 'Your caption', 0.038]];
@@ -541,6 +542,11 @@ function EditorInner({ base, admin = null, studio = null }) {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [slots, restored, busyCount]);
+    // ---- entry popups (visitors only): 1. required photos + background removal, 2. recommended reel + music
+    const [gate, setGate] = useState(() => (!admin && !studio && base.requiredImages > 0 ? 'photos' : null));
+    const cutTotal = Math.min(cutCount, cutBase);
+    const cutDone = slots.slice(0, cutTotal).filter((p, k) => p?.file && !cutJobs[k] && (declined.current.get(k) === p.file || (autoMade.current.get(k) === p.file && slots[cutBase + k] && !slots[cutBase + k].demo))).length;
+    useEffect(() => { if (gate === 'photos' && filled === base.requiredImages && cutDone === cutTotal) setGate('reel'); }, [gate, filled, cutDone, cutTotal, base.requiredImages]);
     const drop = (i) => (e) => { e.preventDefault(); setOver(-1); loadMany([...e.dataTransfer.files], i); };
 
     // ---- export / project files
@@ -677,6 +683,10 @@ function EditorInner({ base, admin = null, studio = null }) {
     const videoW = layout.vw ?? Math.round(clamp((screen.h - 174) * (tpl.width / tpl.height), 300, Math.max(300, screen.w * 0.4)));
 
     return (<>
+            {gate && <EntryGate step={gate} name={base.name} slots={slots.slice(0, base.requiredImages)} cutTotal={cutTotal} cutDone={cutDone}
+              cutLabel={busyCount ? cutLabel(Object.values(cutJobs).find(j => j.phase !== 'queued') ?? Object.values(cutJobs)[0]) : ''}
+              reel={base.reel} music={tpl.audio} status={err ?? msg} onImport={importAudio} onClose={() => setGate(null)}
+              onPick={(i) => { target.current = i; pick.current?.click(); }}/>}
             <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
     <input ref={cutPick} type="file" hidden accept="image/png,image/webp" onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
     <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>

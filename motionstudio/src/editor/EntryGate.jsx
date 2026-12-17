@@ -1,0 +1,67 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Film, Music } from 'lucide-react';
+import { AUDIO_EXT, VIDEO_EXT } from '../audio/extract';
+import './EntryGate.css';
+
+const accept = (kind, exts) => [`${kind}/*`, ...exts.map(e => '.' + e)].join(',');
+
+/** template.reel = "https://…" or { url, title } */
+function reelOf(reel) {
+    const url = String(reel?.url ?? reel ?? '');
+    if (!url.startsWith('https://')) return null;
+    const ig = url.match(/instagram\.com\/(?:reels?|p)\/([\w-]+)/), yt = url.match(/(?:youtu\.be\/|shorts\/|[?&]v=)([\w-]{11})/);
+    const video = /\.(mp4|webm|mov)(\?|$)/i.test(url) || url.includes('/video/upload/');
+    const frame = ig ? `https://www.instagram.com/reel/${ig[1]}/embed` : yt ? `https://www.youtube.com/embed/${yt[1]}` : null;
+    return { url, title: reel?.title, video, frame };
+}
+
+/** step 'photos' cannot be closed (only left, via the back link); step 'reel' can. */
+export default function EntryGate({ step, name, slots, cutTotal, cutDone, cutLabel, reel, music, status, onPick, onImport, onClose }) {
+    const ref = useRef(null), audio = useRef(null), video = useRef(null);
+    const [busy, setBusy] = useState(false);
+    const open = () => { const d = ref.current; if (d && !d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); } };
+    useEffect(open, []);
+    const filled = slots.filter(s => s && !s.demo).length, cutting = filled === slots.length && cutDone < cutTotal;
+    const r = reelOf(reel);
+    const pickMusic = async (e) => {
+        const file = e.target.files[0]; e.target.value = '';
+        if (!file) return;
+        setBusy(true);
+        try { await onImport(file); } finally { setBusy(false); }
+    };
+    return (<dialog ref={ref} className="gate" aria-label={step === 'photos' ? 'Add your photos' : 'Recommended reel and music'}
+        onKeyDown={e => e.stopPropagation()}
+        onCancel={e => { e.preventDefault(); if (step !== 'photos') onClose(); }}
+        onClose={() => (step === 'photos' ? open() : onClose())}>
+      {step === 'photos' ? <>
+        <h2>Add {slots.length} photo{slots.length > 1 ? 's' : ''}</h2>
+        <p>{name} needs {slots.length === 1 ? 'your photo' : 'your photos'} to play. Use JPG, PNG or WEBP.</p>
+        <div className="gate-slots">{slots.map((s, i) => (
+          <button key={i} onClick={() => onPick(i)} disabled={cutting} aria-label={`Photo ${i + 1}`}>
+            {s && !s.demo ? <img src={s.url} alt=""/> : i + 1}
+          </button>))}</div>
+        {cutting ? <div className="gate-load" role="status"><span className="cut-spin"/>
+            <span>Removing backgrounds: {cutDone} of {cutTotal} done{cutLabel ? ` (${cutLabel})` : ''}</span>
+            <progress max={cutTotal} value={cutDone}/></div>
+          : <button className="btn" onClick={() => onPick(filled < slots.length ? slots.findIndex(s => !s || s.demo) : 0)}>Choose photos ({filled}/{slots.length})</button>}
+        <Link to="/explore" className="gate-back">Back to templates</Link>
+      </> : <>
+        <button className="gate-x" onClick={onClose} aria-label="Close">×</button>
+        {r && <>
+          <h2>{r.title ?? 'Recommended reel'}</h2>
+          {r.video ? <video src={r.url} controls playsInline/> : r.frame ? <iframe src={r.frame} title="Recommended reel" allow="autoplay; encrypted-media" allowFullScreen/> : null}
+          <a href={r.url} target="_blank" rel="noreferrer" className="gate-back">Open reel</a>
+        </>}
+        <h3>Add music</h3>
+        <div className="gate-row">
+          <button className="btn ghost" disabled={busy} onClick={() => audio.current.click()}><Music size={16}/> From audio file</button>
+          <button className="btn ghost" disabled={busy} onClick={() => video.current.click()}><Film size={16}/> From a video</button>
+        </div>
+        <input ref={audio} type="file" hidden accept={accept('audio', AUDIO_EXT)} onChange={pickMusic}/>
+        <input ref={video} type="file" hidden accept={accept('video', VIDEO_EXT)} onChange={pickMusic}/>
+        {status && <p role="status">{status}</p>}
+        <button className="btn" disabled={busy} onClick={onClose}>{music ? 'Start editing' : 'Skip music'}</button>
+      </>}
+    </dialog>);
+}

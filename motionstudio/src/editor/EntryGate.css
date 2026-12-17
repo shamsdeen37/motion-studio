@@ -1,0 +1,14 @@
+.gate{width:min(420px,94vw);max-height:90dvh;overflow:auto;padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--bg2);color:var(--t)}
+.gate[open]{display:flex;flex-direction:column;gap:12px}
+.gate::backdrop{background:rgba(5,5,9,.86)}
+.gate p{margin:0;color:var(--m);font-size:14px}
+.gate .btn{justify-content:center}
+.gate-slots{display:flex;flex-wrap:wrap;gap:8px}
+.gate-slots button{width:62px;aspect-ratio:9/16;padding:0;overflow:hidden;border:1px dashed var(--m);border-radius:8px;background:var(--card);color:var(--m);cursor:pointer}
+.gate-slots img{width:100%;height:100%;object-fit:cover}
+.gate-load{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:14px}
+.gate-load progress{width:100%;accent-color:var(--p)}
+.gate video,.gate iframe{width:100%;height:min(48dvh,420px);border:0;border-radius:12px;background:#000;flex:none}
+.gate-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gate-back{align-self:center;color:var(--m);font-size:13px;text-decoration:underline}
+.gate-x{align-self:flex-end;border:0;background:none;color:var(--t);font-size:24px;cursor:pointer}

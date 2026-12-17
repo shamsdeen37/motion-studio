@@ -7,6 +7,8 @@ import { demoSlot } from '../demo/demoImages';
  */
 export function useSlots(count, fillLimit = count, { demo = false } = {}) {
     const [slots, setSlots] = useState(() => Array.from({ length: count }, (_, i) => (demo ? demoSlot(i, i >= fillLimit) : null)));
+    // the count grows when a photo is marked "background removed" while editing
+    useEffect(() => { setSlots(p => (p.length >= count ? p : [...p, ...Array.from({ length: count - p.length }, (_, j) => (demo ? demoSlot(p.length + j, true) : null))])); }, [count]);
     const ref = useRef(slots);
     ref.current = slots;
     const free = (s) => { if (s && !s.demo) {

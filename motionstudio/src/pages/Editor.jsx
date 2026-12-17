@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Diamond, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize } from 'lucide-react';
+import { ChevronLeft, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
 import { DKEY, call, getUser, hasToken } from './adminApi';
@@ -126,7 +126,7 @@ function AdminEditor({ id, draftKey }) {
 
 function EditorInner({ base, admin = null, studio = null }) {
     const { project: tpl, commit, begin, end, undo, redo, reset, replaceAll, canUndo, canRedo, edited } = useProject(base, { persist: !admin && !studio });
-    const { slots, load, loadMany, remove } = useSlots(base.requiredImages + (base.cutouts ?? 0), base.requiredImages, { demo: !studio }); // empty slots start with built-in demo images (preview only)
+    const { slots, load, loadMany, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio }); // empty slots start with built-in demo images (preview only)
     const mobile = useMobile();
     const [layout, setLayout] = useState(loadLayout), [sheet, setSheet] = useState(null);
     const [tab, setTab] = useState('media');
@@ -526,7 +526,20 @@ function EditorInner({ base, admin = null, studio = null }) {
 
     // ---- photos / cutouts
     const filled = slots.slice(0, base.requiredImages).filter(s => s && !s.demo).length, ready = tpl.imageLayers.every(l => l.vid || !slots[l.slot]?.demo || l.slot >= base.requiredImages);
-    const cutBase = base.requiredImages, cutCount = base.cutouts ?? 0;
+    const cutBase = base.requiredImages, cutCount = tpl.cutouts ?? 0;
+    // only the photos some layer actually shows as a cutout are processed
+    const cutNeeded = [...new Set(tpl.imageLayers.filter(l => !l.vid && l.slot >= cutBase).map(l => l.slot - cutBase))].filter(k => k < cutBase).sort((a, b) => a - b);
+    // on: the layer shows the cutout of its photo (fallback = the plain photo until it is ready). off: the plain photo again.
+    function setCutout(on, all) {
+        if (on) declined.current.clear();
+        commit(d => {
+            d.imageLayers.forEach((l, i) => {
+                if (l.vid || (!all && i !== sel.i) || on === l.slot >= cutBase || (on && l.slot >= cutBase)) return;
+                if (on) { l.fallback = l.slot; l.slot += cutBase; } else { l.slot -= cutBase; l.fallback = l.slot; }
+            });
+            d.cutouts = Math.max(0, ...d.imageLayers.filter(l => !l.vid && l.slot >= cutBase).map(l => l.slot - cutBase + 1));
+        });
+    }
     slotsRef.current = slots;
     const busyCount = Object.keys(cutJobs).length;
     const cutLabel = (j) => j.phase === 'queued' ? 'Waiting…' : j.phase === 'download' ? `Model ${j.pct}%` : j.phase === 'process' ? `${j.pct}%` : 'Preparing…';
@@ -542,8 +555,8 @@ function EditorInner({ base, admin = null, studio = null }) {
         running.current.delete(k);
         setCutJobs(j => { const n = { ...j }; delete n[k]; return n; });
     }
-    const canAuto = slots.slice(0, Math.min(cutCount, cutBase)).some(s => s && !s.demo);
-    function autoRemoveAll() { for (let k = 0; k < Math.min(cutCount, cutBase); k++) autoRemove(k, true); } // the queue in bgRemoval runs them one by one
+    const canAuto = cutNeeded.some(k => slots[k] && !slots[k].demo);
+    function autoRemoveAll() { for (const k of cutNeeded) autoRemove(k, true); } // the queue in bgRemoval runs them one by one
     // Templates with cutouts: every photo gets its background removed automatically, no button needed.
     // - waits until saved photos are restored (studio projects) so it never redoes a saved cutout
     // - never overwrites a cutout the user uploaded themselves
@@ -551,7 +564,7 @@ function EditorInner({ base, admin = null, studio = null }) {
     // - a failed or deleted cutout is not retried until that photo is replaced
     useEffect(() => {
         if (!restored) return;
-        for (let k = 0; k < Math.min(cutCount, cutBase); k++) {
+        for (const k of cutNeeded) {
             const photo = slots[k], cut = slots[cutBase + k];
             if (!photo || photo.demo || !photo.file) {
                 if (autoMade.current.has(k)) { autoMade.current.delete(k); if (cut && !cut.demo) remove(cutBase + k); }
@@ -563,11 +576,11 @@ function EditorInner({ base, admin = null, studio = null }) {
             autoRemove(k);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [slots, restored, busyCount]);
+    }, [slots, restored, busyCount, cutNeeded.join()]);
     // ---- entry popups (visitors only): 1. required photos + background removal, 2. recommended reel + music
     const [gate, setGate] = useState(() => (!admin && !studio && base.requiredImages > 0 ? 'photos' : null));
-    const cutTotal = Math.min(cutCount, cutBase);
-    const cutDone = slots.slice(0, cutTotal).filter((p, k) => p?.file && !cutJobs[k] && (declined.current.get(k) === p.file || (autoMade.current.get(k) === p.file && slots[cutBase + k] && !slots[cutBase + k].demo))).length;
+    const cutTotal = cutNeeded.length;
+    const cutDone = cutNeeded.filter((k) => { const p = slots[k]; return p?.file && !cutJobs[k] && (declined.current.get(k) === p.file || (autoMade.current.get(k) === p.file && slots[cutBase + k] && !slots[cutBase + k].demo)); }).length;
     useEffect(() => { if (gate === 'photos' && filled === base.requiredImages && cutDone === cutTotal) setGate('reel'); }, [gate, filled, cutDone, cutTotal, base.requiredImages]);
     const drop = (i) => (e) => { e.preventDefault(); setOver(-1); loadMany([...e.dataTransfer.files], i); };
 
@@ -725,7 +738,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         commitM(d => { freezeAt(d, item.i, +time.toFixed(3)); });
         setMsg('Added a 2 second freeze frame.');
     };
-    const clipTools = () => [['speed', 'Speed', Play], ['freeze', 'Freeze', Pause], ['mask', 'Mask', Diamond]].map(([part, label, Icon]) => tool(label, Icon, () => clipTool(part), sheet === part));
+    const clipTools = () => [['speed', 'Speed', Play], ['freeze', 'Freeze', Pause], ['mask', 'Mask', Diamond], ['cutout', 'Cutout', Eraser]].map(([part, label, Icon]) => tool(label, Icon, () => clipTool(part), sheet === part));
     const picking = (!!selLayer && sel?.kind !== 'scene') || sel?.kind === 'audio';
 
     // vertical video sits in its own full-height column on the right; horizontal video sits in the middle
@@ -862,11 +875,12 @@ function EditorInner({ base, admin = null, studio = null }) {
           <details className="ed-sect" open><summary>Filter</summary><LookPicker photo={previewPhoto} layer={selLayer} onPick={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/></details>
           <details className="ed-sect"><summary>Crop and turn</summary>{(() => { const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height); return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => { }}/>; })()}</details>
           <details className="ed-sect"><summary>Speed and freeze</summary><ClipSheet part="speed" sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></details>
+          <details className="ed-sect"><summary>Remove background</summary><ClipSheet part="cutout" layer={selLayer} onCutout={setCutout} cutBase={cutBase}/></details>
           <details className="ed-sect"><summary>Mask</summary><ClipSheet part="mask" sel={sel} layer={selLayer} commit={commitM}/></details>
           <details className="ed-sect"><summary>Background</summary><BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => { }}/></details>
           <details className="ed-sect"><summary>Transition to next photo</summary>{(() => { const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null; return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => { }}/>; })()}</details>
         </>}
-        <Inspector project={tpl} sel={visualSel} setSel={setSel} time={time} setTime={setTime} commit={commitM} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} slotCount={base.requiredImages + (base.cutouts ?? 0)} onSavePreset={savePreset}/>
+        <Inspector project={tpl} sel={visualSel} setSel={setSel} time={time} setTime={setTime} commit={commitM} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} slotCount={base.requiredImages + (tpl.cutouts ?? 0)} onSavePreset={savePreset}/>
       </aside>
 
       {!mobile && layout.left && (!tall || layout.right) && <Splitter axis="x" dir={1} value={layout.lw} min={200} max={480} onChange={v => L({ lw: v })} onReset={() => L({ lw: DEFAULT_LAYOUT.lw })} className="l" style={{ left: 'calc(var(--lw) - 3px)' }}/>}
@@ -884,7 +898,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null;
         return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => setSheet(null)}/>;
       })()}
-      {mobile && (sheet === 'speed' || sheet === 'mask') && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><ClipSheet part={sheet} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div>}
+      {mobile && ['speed', 'mask', 'cutout'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><ClipSheet part={sheet} onCutout={setCutout} cutBase={cutBase} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div>}
       {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {mobile && <nav className="ed-dock">{picking ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}

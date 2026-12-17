@@ -2,7 +2,7 @@ import { MASKS } from '../engine/mask';
 import { freezeAt, setVideoSpeed } from '../video/videoClips';
 
 /** part: 'speed' | 'mask'. Speed and freeze are for video clips; mask works on photos and videos. */
-export default function ClipSheet({ part, sel, layer, commit, time, setMsg }) {
+export default function ClipSheet({ part, sel, layer, commit, time, setMsg, onCutout, cutBase }) {
     const edit = (fn, key) => commit(d => { fn(d.imageLayers[sel.i], d); }, key);
     if (part === 'speed') {
         if (!layer.vid || layer.freeze) return <p className="ed-hint">Speed, slow motion and freeze work on video clips.</p>;
@@ -15,6 +15,15 @@ export default function ClipSheet({ part, sel, layer, commit, time, setMsg }) {
             <div className="ed-chips">{[0.25, 0.5, 1, 1.5, 2, 4].map(s => <button key={s} className="cat" aria-pressed={(layer.speed ?? 1) === s} onClick={() => set(s)}>{s < 1 ? `Slow ${s}x` : `${s}x`}</button>)}</div>
             <label className="ed-field">Speed {(layer.speed ?? 1).toFixed(2)}x<input type="range" min={0.25} max={4} step={0.05} value={layer.speed ?? 1} onChange={e => set(+e.target.value)}/></label>
             <button className="btn sm" onClick={freeze}>Freeze frame at playhead (2 s)</button>
+        </div>);
+    }
+    if (part === 'cutout') {
+        if (layer.vid) return <p className="ed-hint">Background removal works on photos, not videos.</p>;
+        const on = layer.slot >= cutBase, photo = (on ? layer.slot - cutBase : layer.slot) + 1;
+        return (<div>
+            <label className="ed-field" style={{ flexDirection: 'row', gap: 8 }}><input type="checkbox" checked={on} onChange={e => onCutout(e.target.checked)}/>Remove background (photo {photo})</label>
+            <div className="ed-chips"><button className="cat" onClick={() => onCutout(true, true)}>Remove on all photos</button><button className="cat" onClick={() => onCutout(false, true)}>Restore all</button></div>
+            <p className="ed-hint">The cutout appears once a real photo is added; demo pictures are not processed.</p>
         </div>);
     }
     const m = layer.mask;

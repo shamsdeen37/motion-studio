@@ -46,8 +46,10 @@ export function useVideos(projectId, project, time, playing) {
         }
         const at = sourceTime(l, t), play = now.current.playing;
         if (Math.abs(v.currentTime - at) > (play ? 0.25 : 0.02) && !v.seeking) v.currentTime = at;
-        if (play && v.paused) v.play()?.catch(() => { });
-        if (!play && !v.paused) v.pause();
+        v.playbackRate = l.speed || 1;
+        const moving = play && l.speed !== 0;
+        if (moving && v.paused) v.play()?.catch(() => { });
+        if (!moving && !v.paused) v.pause();
         return v.videoWidth ? v : null;
     }, []);
 

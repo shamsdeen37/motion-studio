@@ -1,3 +1,4 @@
+import { maskClip } from './mask';
 import { evaluate, noise, zOf, OVERLAY_Z } from './animation';
 import { drawPost, scratch, snap, blurInto, FILTER_NATIVE, parseFilter, applyColorMatrix } from './effects';
 const dims = (s) => ({ w: s.videoWidth || s.width, h: s.videoHeight || s.height });
@@ -193,6 +194,7 @@ export function renderFrame(ctx, tpl, images, time) {
             if (!wash.length && !tint) return;
             g.save();
             if (!im.layer.noclip) { g.beginPath(); g.rect(bx, by, bw, bh); g.clip(); }
+            maskClip(g, im.layer.mask, bx, by, bw, bh);
             const fill = place(g, ox, oy, k), rw = w * fill, rh = h * fill;
             g.filter = 'none'; g.shadowColor = 'transparent';
             if (tint) { g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(-rw / 2, -rh / 2, rw, rh); }
@@ -212,6 +214,7 @@ export function renderFrame(ctx, tpl, images, time) {
             }
             g.save();
             if (!im.layer.noclip) { g.beginPath(); g.rect(bx, by, bw, bh); g.clip(); }
+            maskClip(g, im.layer.mask, bx, by, bw, bh);
             g.globalAlpha = alpha;
             if (comp) g.globalCompositeOperation = comp;
             const back = im.layer.back; // what shows behind a photo that does not fill its box

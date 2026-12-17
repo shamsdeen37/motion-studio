@@ -6,7 +6,7 @@ const LIST = { text: 'textLayers', image: 'imageLayers', sound: 'audioClips', st
 const listOf = (d, kind) => d[LIST[kind]] ?? (d[LIST[kind]] = []);
 const STYLE = {
     text: ['font', 'fill', 'stroke', 'strokeW', 'weight', 'size', 'rotation', 'skew', 'shake', 'behind', 'shadow', 'extrude', 'box', 'reveal', 'scale', 'opacity', 'mx', 'my', 'rot'],
-    image: ['fit', 'crop', 'turn', 'flipX', 'flipY', 'filter', 'look', 'wash', 'bg', 'background', 'scale', 'opacity', 'blur', 'txIn', 'txOut'],
+    image: ['fit', 'crop', 'turn', 'flipX', 'flipY', 'filter', 'look', 'wash', 'bg', 'background', 'scale', 'opacity', 'blur', 'txIn', 'txOut', 'mask'],
     sound: ['volume', 'muted', 'fadeIn', 'fadeOut', 'fx', 'speed', 'keepPitch', 'duck'],
     audio: ['volume', 'fadeIn', 'fadeOut'],
 };
@@ -14,7 +14,7 @@ const STYLE = {
 const CONTENT = new Set(['id', 'key', 'start', 'end', 'duration', 'trigger', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'from', 'to', 'points', 'path', 'type', 'shape', 'sticker', 'kind', 'text', 'emoji', 'src', 'name', 'hidden', 'z', 'editable']);
 const GROUPS = [['Font', ['font', 'weight']], ['Color', ['fill', 'color']], ['Size', ['size']], ['Outline', ['stroke', 'strokeW']], ['Shadow', ['shadow', 'extrude']], ['Box', ['box']],
     ['Animation', ['reveal', 'shake', 'scale', 'opacity', 'mx', 'my', 'rot', 'head', 'tail', 'arrow', 'heart', 'sx', 'sy']], ['Angle', ['rotation', 'skew', 'angle', 'behind']],
-    ['Filter', ['filter', 'look', 'wash']], ['Crop', ['fit', 'crop', 'turn', 'flipX', 'flipY']], ['Background', ['bg', 'background']], ['Blur', ['blur']], ['Transition', ['txIn', 'txOut']],
+    ['Filter', ['filter', 'look', 'wash']], ['Crop', ['fit', 'crop', 'turn', 'flipX', 'flipY']], ['Background', ['bg', 'background']], ['Blur', ['blur']], ['Mask', ['mask']], ['Transition', ['txIn', 'txOut']],
     ['Volume', ['volume', 'muted']], ['Fades', ['fadeIn', 'fadeOut']], ['Voice effect', ['fx']], ['Speed', ['speed', 'keepPitch']], ['Ducking', ['duck']]];
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

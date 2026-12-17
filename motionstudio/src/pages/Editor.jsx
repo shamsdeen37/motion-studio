@@ -23,6 +23,7 @@ import Timeline, { fmtTime } from '../editor/Timeline';
 import Stage from '../editor/Stage';
 import Inspector from '../editor/Inspector';
 import ApplyAllButton from '../editor/ApplyAllButton';
+import ClipSheet from '../editor/ClipSheet';
 import TextSheet from '../editor/TextSheet';
 import TransitionSheet from '../editor/TransitionSheet';
 import BackgroundSheet from '../editor/BackgroundSheet';
@@ -848,6 +849,8 @@ function EditorInner({ base, admin = null, studio = null }) {
         {!mobile && sel?.kind === 'image' && selLayer && <>
           <details className="ed-sect" open><summary>Filter</summary><LookPicker photo={previewPhoto} layer={selLayer} onPick={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/></details>
           <details className="ed-sect"><summary>Crop and turn</summary>{(() => { const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height); return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => { }}/>; })()}</details>
+          <details className="ed-sect"><summary>Speed and freeze</summary><ClipSheet part="speed" sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></details>
+          <details className="ed-sect"><summary>Mask</summary><ClipSheet part="mask" sel={sel} layer={selLayer} commit={commitM}/></details>
           <details className="ed-sect"><summary>Background</summary><BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => { }}/></details>
           <details className="ed-sect"><summary>Transition to next photo</summary>{(() => { const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null; return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => { }}/>; })()}</details>
         </>}
@@ -869,6 +872,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null;
         return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => setSheet(null)}/>;
       })()}
+      {mobile && (sheet === 'speed' || sheet === 'mask') && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><ClipSheet part={sheet} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div>}
       {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {mobile && <nav className="ed-dock">{picking ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
@@ -878,6 +882,8 @@ function EditorInner({ base, admin = null, studio = null }) {
           {sel.kind === 'image' && tool('Filter', Sparkles, () => setSheet(v => (v === 'filt' ? null : 'filt')), sheet === 'filt')}
           {sel.kind === 'image' && tool('Crop', Crop, () => setSheet(v => (v === 'img' ? null : 'img')), sheet === 'img')}
           {sel.kind === 'image' && tool('Background', ImageIcon, () => setSheet(v => (v === 'bg' ? null : 'bg')), sheet === 'bg')}
+          {sel.kind === 'image' && selLayer?.vid && tool('Speed', Play, () => setSheet(v => (v === 'speed' ? null : 'speed')), sheet === 'speed')}
+          {sel.kind === 'image' && tool('Mask', Diamond, () => setSheet(v => (v === 'mask' ? null : 'mask')), sheet === 'mask')}
           {sel.kind === 'image' && tool('Transition', Shuffle, () => setSheet(v => (v === 'tx' ? null : 'tx')), sheet === 'tx')}
           {sel.kind !== 'audio' && sel.kind !== 'effect' && tool('Split', Scissors, act.split)}
           {sel.kind !== 'audio' && tool('Copy', Copy, act.dup)}

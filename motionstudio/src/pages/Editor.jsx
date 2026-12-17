@@ -39,7 +39,7 @@ import { reverseClip } from '../audio/mix';
 import { cutToBeats } from '../editor/beatCut';
 import { uid } from '../editor/useProject';
 import { useVideos } from '../video/useVideos';
-import { addVideoLayer } from '../video/videoClips';
+import { addVideoLayer, freezeAt } from '../video/videoClips';
 import { Upload as ExportIcon, Wand2 as PresetIcon, Maximize as BigIcon, Minimize as SmallIcon } from 'lucide-react';
 import { fileRefs, getProject, putProject } from '../editor/projects';
 import FxPanel, { FX_MIME, EFFECTS } from '../editor/FxPanel';
@@ -714,6 +714,18 @@ function EditorInner({ base, admin = null, studio = null }) {
     const tool = (label, Icon, onClick, on) => <button key={label} className={on ? 'on' : ''} onClick={onClick}><Icon size={22}/><span>{label}</span></button>;
     const tabTool = (id, label, Icon) => tool(label, Icon, () => { if (sheet === 'left' && tab === id) setSheet(null); else openTab(id); }, sheet === 'left' && tab === id);
     const editTool = (label) => tool(label, SlidersHorizontal, () => setSheet(v => (v === 'right' ? null : 'right')), sheet === 'right');
+    // Speed, Freeze and Mask act on the selected clip, or else the clip under the playhead.
+    const clipTool = (part) => {
+        const item = trackItem('media'), l = item && tpl.imageLayers[item.i];
+        if (!l) return setMsg('Add a photo or video first.');
+        setPlaying(false); setSel(item);
+        if (part !== 'freeze') return setSheet(v => (v === part ? null : part));
+        if (!l.vid || l.freeze) return setMsg('This clip is already a still picture. Freeze works on video clips.');
+        if (time < l.start + 0.1 || time > l.end - 0.1) return setMsg('Move the playhead inside the video clip, then tap Freeze.');
+        commitM(d => { freezeAt(d, item.i, +time.toFixed(3)); });
+        setMsg('Added a 2 second freeze frame.');
+    };
+    const clipTools = () => [['speed', 'Speed', Play], ['freeze', 'Freeze', Pause], ['mask', 'Mask', Diamond]].map(([part, label, Icon]) => tool(label, Icon, () => clipTool(part), sheet === part));
     const picking = (!!selLayer && sel?.kind !== 'scene') || sel?.kind === 'audio';
 
     // vertical video sits in its own full-height column on the right; horizontal video sits in the middle
@@ -876,20 +888,19 @@ function EditorInner({ base, admin = null, studio = null }) {
       {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {mobile && <nav className="ed-dock">{picking ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
+          {sel?.kind === 'image' && clipTools()}
           {['text', 'image', 'sound', 'audio'].includes(sel?.kind) && tool('Add', Plus, addMore)}
           {sel?.kind === 'image' && selLayer?.slot != null && !selLayer.vid && tool('Replace', RefreshCw, () => { target.current = selLayer.slot; pick.current?.click(); })}
           {sel?.kind === 'text' ? tool('Edit', TypeIcon, () => setSheet(v => (v === 'text' ? null : 'text')), sheet === 'text') : sel?.kind === 'sound' || sel?.kind === 'audio' ? tool('Edit', SlidersHorizontal, () => { setTab('audio'); setSheet(v => (v === 'left' ? null : 'left')); }, sheet === 'left') : editTool('Edit')}
           {sel.kind === 'image' && tool('Filter', Sparkles, () => setSheet(v => (v === 'filt' ? null : 'filt')), sheet === 'filt')}
           {sel.kind === 'image' && tool('Crop', Crop, () => setSheet(v => (v === 'img' ? null : 'img')), sheet === 'img')}
           {sel.kind === 'image' && tool('Background', ImageIcon, () => setSheet(v => (v === 'bg' ? null : 'bg')), sheet === 'bg')}
-          {sel.kind === 'image' && selLayer?.vid && tool('Speed', Play, () => setSheet(v => (v === 'speed' ? null : 'speed')), sheet === 'speed')}
-          {sel.kind === 'image' && tool('Mask', Diamond, () => setSheet(v => (v === 'mask' ? null : 'mask')), sheet === 'mask')}
           {sel.kind === 'image' && tool('Transition', Shuffle, () => setSheet(v => (v === 'tx' ? null : 'tx')), sheet === 'tx')}
           {sel.kind !== 'audio' && sel.kind !== 'effect' && tool('Split', Scissors, act.split)}
           {sel.kind !== 'audio' && tool('Copy', Copy, act.dup)}
           {tool('Delete', Trash2, () => { act.del(); setSheet(null); })}
         </> : <>
-          {tabTool('media', 'Media', ImageIcon)}{tabTool('text', 'Text', TypeIcon)}{tabTool('audio', 'Audio', Music)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'filt' ? null : 'filt')), sheet === 'filt')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', Layers)}{editTool('Canvas')}
+          {tabTool('media', 'Media', ImageIcon)}{tabTool('text', 'Text', TypeIcon)}{tabTool('audio', 'Audio', Music)}{clipTools()}{tool('Effects', Sparkles, () => setSheet(v => (v === 'filt' ? null : 'filt')), sheet === 'filt')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', Layers)}{editTool('Canvas')}
         </>}</nav>}
     </div></>);
 }

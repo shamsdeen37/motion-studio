@@ -6,6 +6,8 @@ import { getTemplateBody, resetCatalog } from '../templates/catalog';
 import { DKEY, call, getUser, hasToken } from './adminApi';
 import { exportMp4 } from '../video/export/exporter';
 import { useSlots } from '../hooks/useSlots';
+import { EXTRA_MAX, slotMap } from '../hooks/slotMap';
+import { cutoutLayer, neededPhotos, switchCutout } from '../editor/cutouts';
 import { removeBg } from '../editor/bgRemoval';
 import { AdSlot } from '../components/Layout';
 import { useProject } from '../editor/useProject';
@@ -127,7 +129,8 @@ function AdminEditor({ id, draftKey }) {
 
 function EditorInner({ base, admin = null, studio = null }) {
     const { project: tpl, commit, begin, end, undo, redo, reset, replaceAll, canUndo, canRedo, edited } = useProject(base, { persist: !admin && !studio });
-    const { slots, load, loadMany, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio }); // empty slots start with built-in demo images (preview only)
+    const sm = useMemo(() => slotMap(base.requiredImages), [base.requiredImages]); // where every picture lives: photos, cutouts, extras
+    const { slots, load, loadMany, addExtras, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio, extra: { base: sm.extraBase, max: EXTRA_MAX } }); // empty slots start with built-in demo images (preview only); extras never do
     const mobile = useMobile();
     const [layout, setLayout] = useState(loadLayout), [sheet, setSheet] = useState(null);
     const [tab, setTab] = useState('media');
@@ -211,17 +214,17 @@ function EditorInner({ base, admin = null, studio = null }) {
         setSel({ kind: 'image', i: ni });
     }
     // A new layer on top showing the background-removed version of photo k. Plain commit: the magnet would push it off the clip it covers.
+    // k = the photo's slot: a template photo or an extra (see hooks/slotMap.js)
     function addCutout(k) {
         let ni = -1;
         commit(d => {
             ni = addLayer(d, 'image', 0);
-            const l = d.imageLayers[ni];
-            l.slot = base.requiredImages + k; l.fallback = k;
-            l.start = +clamp(time, 0, Math.max(0, d.duration - 2)).toFixed(3); l.end = +Math.min(d.duration, l.start + 2).toFixed(3);
-            d.cutouts = Math.max(d.cutouts ?? 0, k + 1);
+            const l = d.imageLayers[ni], start = +clamp(time, 0, Math.max(0, d.duration - 2)).toFixed(3);
+            Object.assign(l, cutoutLayer(sm, k, start, +Math.min(d.duration, start + 2).toFixed(3)));
+            if (sm.kind(k) === 'photo') d.cutouts = Math.max(d.cutouts ?? 0, k + 1); // only template photos use the template's cutout count
         });
         declined.current.delete(k); setPlaying(false); setSel({ kind: 'image', i: ni });
-        setMsg(`Added a cutout of photo ${k + 1}. Drag it to place it.`);
+        setMsg(`Added a cutout of ${sm.label(k).toLowerCase()}. Drag it to place it.`);
     }
     function addStyledText(n, at) {
         const [, text, scale] = TEXT_STYLES[n];
@@ -296,18 +299,31 @@ function EditorInner({ base, admin = null, studio = null }) {
 
     // ---- video clips (files stay on this device)
     const videos = useVideos(base.id, tpl, Math.min(time, tpl.duration - 1 / tpl.fps), playing);
+    // returns the time the new clip ends, so several videos can be placed one after another
     async function addVideo(file, at) {
-        if (admin) return setMsg('Videos stay on your device, so they can’t be saved into a template. Use photos in admin mode.');
+        if (admin) { setMsg('Videos stay on your device, so they can’t be saved into a template. Use photos in admin mode.'); return at; }
         try {
             setMsg(`Loading “${file.name}”…`);
             const info = await videos.add(file, uid('video'));
             let ni = -1;
             commitM(d => { ni = addVideoLayer(d, info, at, uid('vclip')); });
             setSel({ kind: 'image', i: ni }); setMsg(null);
+            return at + info.duration;
         } catch (e) {
             // this browser cannot play the video (MKV, AVI, WMV, HEVC...), but its sound can still be used as music
             try { await importSound(file, at); setMsg(`This browser can’t play that video, so only its sound was added as music. (${e.message})`); } catch { setMsg(e.message); }
+            return at;
         }
+    }
+    async function addVideos(files, at) { // several videos at once: each starts where the previous one ends
+        let t = at;
+        for (const f of files) t = await addVideo(f, t);
+    }
+    async function addMoreImages(files) {
+        const n = files.filter(f => /^image\/(jpeg|png|webp)$/.test(f.type)).length;
+        if (!n) return setMsg('Choose JPG, PNG or WebP pictures.');
+        const used = await addExtras(files);
+        setMsg(used.length < n ? `Added ${used.length} of ${n} pictures: the limit is ${EXTRA_MAX} extra images.` : `Added ${used.length} extra ${used.length === 1 ? 'image' : 'images'}. Drag one onto the timeline or press its + button.`);
     }
     /** Turns the sound of a video clip already on the timeline into a music clip (or downloads it). */
     function clipSoundAsMusic(l) {
@@ -562,21 +578,17 @@ function EditorInner({ base, admin = null, studio = null }) {
     const addText = () => { let ni = -1; commit(d => { ni = addLayer(d, 'text', +time.toFixed(2)); }); setSel({ kind: 'text', i: ni }); if (mobile) setSheet('text'); };
 
     // ---- photos / cutouts
-    const filled = slots.slice(0, base.requiredImages).filter(s => s && !s.demo).length, ready = tpl.imageLayers.every(l => l.vid || !slots[l.slot]?.demo || l.slot >= base.requiredImages);
-    const cutBase = base.requiredImages, cutCount = tpl.cutouts ?? 0;
+    const filled = slots.slice(0, base.requiredImages).filter(s => s && !s.demo).length, ready = tpl.imageLayers.every(l => l.vid || sm.kind(l.slot) !== 'photo' || !slots[l.slot]?.demo); // only template photos must be replaced; cutouts and extras never block an export
+    const cutBase = sm.R, cutCount = tpl.cutouts ?? 0;
     // only the photos some layer actually shows as a cutout are processed
-    const cutNeeded = [...new Set(tpl.imageLayers.filter(l => !l.vid && l.slot >= cutBase).map(l => l.slot - cutBase))].filter(k => k < cutBase).sort((a, b) => a - b);
+    const cutNeeded = neededPhotos(tpl.imageLayers, sm); // photo slots (template photos and extras)
     // on: the layer shows the cutout of its photo (fallback = the plain photo until it is ready). off: the plain photo again.
     function setCutout(on, all) {
         if (on) declined.current.clear();
-        commit(d => {
-            d.imageLayers.forEach((l, i) => {
-                if (l.vid || (!all && i !== sel.i) || on === l.slot >= cutBase || (on && l.slot >= cutBase)) return;
-                if (on) { l.fallback = l.slot; l.slot += cutBase; } else { l.slot -= cutBase; l.fallback = l.slot; }
-            });
-            d.cutouts = Math.max(0, ...d.imageLayers.filter(l => !l.vid && l.slot >= cutBase).map(l => l.slot - cutBase + 1));
-        });
+        commit(d => { switchCutout(d, sm, on, all ? null : sel.i); });
     }
+    const extraSlots = Array.from({ length: EXTRA_MAX }, (_, j) => sm.extraBase + j).filter(i => slots[i]); // extras the user added
+    const videoList = tpl.imageLayers.map((l, i) => ({ l, i })).filter(({ l }) => l.vid); // every video clip on the photo track, in layer order
     slotsRef.current = slots;
     const busyCount = Object.keys(cutJobs).length;
     const cutLabel = (j) => j.phase === 'queued' ? 'Waiting…' : j.phase === 'download' ? `Model ${j.pct}%` : j.phase === 'process' ? `${j.pct}%` : 'Preparing…';
@@ -587,7 +599,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         setCutJobs(j => ({ ...j, [k]: { phase: 'queued', pct: 0 } }));
         try {
             const out = await removeBg(src.file, p => setCutJobs(j => (j[k] ? { ...j, [k]: p } : j)));
-            if (slotsRef.current[k]?.file === src.file) { autoMade.current.set(k, src.file); await load(cutBase + k, out); } // skip if the photo was replaced or removed meanwhile
+            if (slotsRef.current[k]?.file === src.file) { autoMade.current.set(k, src.file); await load(sm.cutOf(k), out); } // skip if the photo was replaced or removed meanwhile
         } catch (e) { declined.current.set(k, src.file); setErr('Background removal failed: ' + e.message); }
         running.current.delete(k);
         setCutJobs(j => { const n = { ...j }; delete n[k]; return n; });
@@ -602,9 +614,9 @@ function EditorInner({ base, admin = null, studio = null }) {
     useEffect(() => {
         if (!restored) return;
         for (const k of cutNeeded) {
-            const photo = slots[k], cut = slots[cutBase + k];
+            const photo = slots[k], cut = slots[sm.cutOf(k)];
             if (!photo || photo.demo || !photo.file) {
-                if (autoMade.current.has(k)) { autoMade.current.delete(k); if (cut && !cut.demo) remove(cutBase + k); }
+                if (autoMade.current.has(k)) { autoMade.current.delete(k); if (cut && !cut.demo) remove(sm.cutOf(k)); }
                 declined.current.delete(k);
                 continue;
             }
@@ -617,14 +629,14 @@ function EditorInner({ base, admin = null, studio = null }) {
     // ---- entry popups (visitors only): 1. required photos + background removal, 2. recommended reel + music
     const [gate, setGate] = useState(() => (!admin && !studio && base.requiredImages > 0 ? 'photos' : null));
     const cutTotal = cutNeeded.length;
-    const cutDone = cutNeeded.filter((k) => { const p = slots[k]; return p?.file && !cutJobs[k] && (declined.current.get(k) === p.file || (autoMade.current.get(k) === p.file && slots[cutBase + k] && !slots[cutBase + k].demo)); }).length;
+    const cutDone = cutNeeded.filter((k) => { const p = slots[k]; return p?.file && !cutJobs[k] && (declined.current.get(k) === p.file || (autoMade.current.get(k) === p.file && slots[sm.cutOf(k)] && !slots[sm.cutOf(k)].demo)); }).length;
     useEffect(() => { if (gate === 'photos' && filled === base.requiredImages && cutDone === cutTotal) setGate('reel'); }, [gate, filled, cutDone, cutTotal, base.requiredImages]);
     const drop = (i) => (e) => { e.preventDefault(); setOver(-1); loadMany([...e.dataTransfer.files], i); };
 
     // ---- export / project files
     // video cut-out: load the model first, so the change (or the export) shows it straight away
-    async function setVideoCutout(on) {
-        const i = sel.i;
+    async function setVideoCutout(on, at = null) { // `at`: a layer index (the clip list in the Image tab); default = the selected clip
+        const i = at ?? sel.i;
         try {
             if (on) { setMsg('Loading video background removal…'); await loadVideoCutout(); }
             commit(d => { if (on) d.imageLayers[i].cutVideo = true; else delete d.imageLayers[i].cutVideo; });
@@ -810,11 +822,19 @@ function EditorInner({ base, admin = null, studio = null }) {
               onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}/></label>
           </>}
           <h4>{studio ? `Photos · ${filled}` : `Photos · ${filled}/${base.requiredImages}`}</h4>
-          <div className="ed-slots">{slots.slice(0, studio ? Math.min(base.requiredImages, slots.findLastIndex(Boolean) + 4) : base.requiredImages).map((s, i) => (<div key={i} className={'slot' + (over === i ? ' over' : '')} onClick={() => { target.current = i; pick.current?.click(); }} onDragOver={e => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver(-1)} onDrop={drop(i)} draggable={!!s} onDragStart={dragItem('photo', i)}>
+          <div className="ed-slots">{slots.slice(0, studio ? Math.min(base.requiredImages, slots.slice(0, base.requiredImages).findLastIndex(Boolean) + 4) : base.requiredImages).map((s, i) => (<div key={i} className={'slot' + (over === i ? ' over' : '')} onClick={() => { target.current = i; pick.current?.click(); }} onDragOver={e => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver(-1)} onDrop={drop(i)} draggable={!!s} onDragStart={dragItem('photo', i)}>
               {s && <button className="ed-add" title="Add to the timeline at the playhead" aria-label={`Add photo ${i + 1} to the timeline`} onClick={e => { e.stopPropagation(); addPhoto(i, time); }}><Plus size={13}/></button>}
               {s ? <><img src={s.url} alt={`Slot ${i + 1}`}/>{s.demo ? <em className="demotag">DEMO</em> : <i onClick={e => { e.stopPropagation(); remove(i); }}><X size={12}/></i>}</> : <Plus size={16}/>}
             </div>))}</div>
           <p className="ed-hint">{studio ? 'Click a box to add photos, then drag a photo onto the timeline or press its + button.' : 'Drag a photo onto the timeline, or press its + button. Demo photos show how the template looks. Click a slot to replace one with yours, or drop several photos on the grid to fill in order.'}</p>
+          <h4>Extra images · {extraSlots.length}</h4>
+          <label className="btn ghost sm" style={{ cursor: 'pointer' }}><Plus size={14}/> Add more images<input type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { addMoreImages([...(e.target.files ?? [])]); e.target.value = ''; }}/></label>
+          {extraSlots.length > 0 && <div className="ed-slots" style={{ marginTop: 8 }}>{extraSlots.map(i => (<div key={i} className="slot" title={sm.label(i)} draggable onDragStart={dragItem('photo', i)}>
+              <button className="ed-add" title="Add to the timeline at the playhead" aria-label={`Add ${sm.label(i)} to the timeline`} onClick={() => addPhoto(i, time)}><Plus size={13}/></button>
+              <img src={slots[i].url} alt={sm.label(i)}/>{cutJobs[i] && <div className="cut-busy" role="status" aria-live="polite"><span className="cut-spin"/><b>{cutLabel(cutJobs[i])}</b></div>}
+              <i onClick={() => remove(i)}><X size={12}/></i>
+            </div>))}</div>}
+          <p className="ed-hint">Pick as many pictures as you like. They are extras on top of the template's photos, so they never block export. Up to {EXTRA_MAX}.</p>
           {cutCount > 0 && <>
             <h4>Cutouts (optional)</h4>
             <div className="ed-slots">{Array.from({ length: cutCount }, (_, k) => { const c = slots[cutBase + k]; return (
@@ -824,12 +844,20 @@ function EditorInner({ base, admin = null, studio = null }) {
               </div>); })}</div>
             <p className="ed-hint">Transparent PNGs of the people from photos 1–{Math.min(cutCount, cutBase)}. Best quality: upload your own PNG. Or auto-remove in your browser (the first time it downloads a model, then it runs in the background while you keep editing).</p>
             <button className="btn ghost sm" disabled={busyCount > 0 || !canAuto} onClick={autoRemoveAll}>{busyCount > 0 ? `Removing… (${busyCount} left)` : 'Auto-remove all'}</button></>}
-          <h4>Video clips</h4>
           {base.requiredImages > 0 && <><h4>Add a cutout layer</h4>
-            <div className="ed-chips">{Array.from({ length: base.requiredImages }, (_, k) => (!studio || (slots[k] && !slots[k].demo)) && <button key={k} className="cat" onClick={() => addCutout(k)}>Photo {k + 1}</button>)}</div>
+            <div className="ed-chips">{Array.from({ length: base.requiredImages }, (_, k) => (!studio || (slots[k] && !slots[k].demo)) && <button key={k} className="cat" onClick={() => addCutout(k)}>Photo {k + 1}</button>)}
+              {extraSlots.map(i => <button key={i} className="cat" onClick={() => addCutout(i)}>{sm.label(i)}</button>)}</div>
           </>}
-          <label className="btn ghost sm" style={{ cursor: 'pointer' }}>Add video<input type="file" hidden accept="video/mp4,video/webm,video/quicktime" onChange={e => { if (e.target.files[0]) addVideo(e.target.files[0], time); e.target.value = ''; }}/></label>
-          <p className="ed-hint">Goes on the photo track at the playhead. You can also drag a video file onto the timeline.</p>
+          <h4>Video clips · {videoList.length}</h4>
+          <label className="btn ghost sm" style={{ cursor: 'pointer' }}><Plus size={14}/> Add videos<input type="file" hidden multiple accept="video/mp4,video/webm,video/quicktime" onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) addVideos(f, time); e.target.value = ''; }}/></label>
+          <p className="ed-hint">Pick one or several. They go on the photo track from the playhead, one after another. You can also drag a video file onto the timeline.</p>
+          {videoList.length > 0 && <ul className="ed-vlist" style={{ listStyle: 'none', margin: '8px 0', padding: 0, display: 'grid', gap: 6 }}>{videoList.map(({ l, i }) => (<li key={l.id ?? i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 6, borderRadius: 8, border: selOk?.kind === 'image' && selOk.i === i ? '1px solid var(--p)' : '1px solid transparent' }}>
+              <button className="cat" style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, textAlign: 'left' }} onClick={() => { setPlaying(false); setSel({ kind: 'image', i }); }} title="Select this clip">
+                {timelineThumbs[l.vid] && <img src={timelineThumbs[l.vid]} alt="" style={{ width: 34, height: 34, objectFit: 'cover', borderRadius: 6 }}/>}
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.freeze ? 'Freeze frame · ' : ''}{l.name ?? 'Video'} <small>{fmtTime(l.start)}–{fmtTime(l.end)}</small></span>
+              </button>
+              <label className="ed-field" style={{ flexDirection: 'row', gap: 6, margin: 0, whiteSpace: 'nowrap' }}><input type="checkbox" checked={!!l.cutVideo} onChange={e => setVideoCutout(e.target.checked, i)}/>Remove background</label>
+            </li>))}</ul>}
           {videoClip && <div className="ed-chips">
             <button className="cat" onClick={() => clipSoundAsMusic(videoClip)}>Use its sound as music</button>
             <button className="cat" onClick={() => saveClipSound(videoClip, 'mp3')}>Save audio (MP3)</button>
@@ -921,7 +949,7 @@ function EditorInner({ base, admin = null, studio = null }) {
           <details className="ed-sect" open><summary>Filter</summary><LookPicker photo={previewPhoto} layer={selLayer} onPick={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/></details>
           <details className="ed-sect"><summary>Crop and turn</summary>{(() => { const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height); return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => { }}/>; })()}</details>
           <details className="ed-sect"><summary>Speed and freeze</summary><ClipSheet part="speed" sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></details>
-          <details className="ed-sect"><summary>Remove background</summary><ClipSheet part="cutout" onVideoCutout={setVideoCutout} onAdd={addCutout} layer={selLayer} onCutout={setCutout} cutBase={cutBase}/></details>
+          <details className="ed-sect"><summary>Remove background</summary><ClipSheet part="cutout" onVideoCutout={setVideoCutout} onAdd={addCutout} layer={selLayer} onCutout={setCutout} sm={sm}/></details>
           <details className="ed-sect"><summary>Mask</summary><ClipSheet part="mask" sel={sel} layer={selLayer} commit={commitM}/></details>
           <details className="ed-sect"><summary>Background</summary><BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => { }}/></details>
           <details className="ed-sect"><summary>Transition to next photo</summary>{(() => { const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null; return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => { }}/>; })()}</details>
@@ -944,7 +972,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null;
         return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => setSheet(null)}/>;
       })()}
-      {mobile && ['speed', 'mask', 'cutout'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><ClipSheet part={sheet} onVideoCutout={setVideoCutout} onAdd={addCutout} onCutout={setCutout} cutBase={cutBase} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div>}
+      {mobile && ['speed', 'mask', 'cutout'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><ClipSheet part={sheet} onVideoCutout={setVideoCutout} onAdd={addCutout} onCutout={setCutout} sm={sm} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div>}
       {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {mobile && <nav className="ed-dock">{picking ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}

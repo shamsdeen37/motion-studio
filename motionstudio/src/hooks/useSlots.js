@@ -1,14 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { demoSlot } from '../demo/demoImages';
+
+const IMAGE = /^image\/(jpeg|png|webp)$/;
+
 /**
- * Holds one image per template slot and releases resources on replace/unmount.
+ * Holds one image per slot and releases resources on replace/unmount.
  * With `demo` on, empty slots start filled with built-in demo images (slot.demo === true) so the template plays straight away.
  * A demo slot counts as EMPTY for dropping/filling, and is replaced by the first real photo. It is never closed or revoked (shared cache).
+ *
+ * PART 2 (extra photos): pass `extra: { base, max }` (from slotMap: extraBase and EXTRA_MAX).
+ *  - slots at index >= base never get demo images (an extra photo the user did not add simply does not exist)
+ *  - load(i, file) grows the array when i is past its end, so an extra can be loaded without the caller sizing anything
+ *  - addExtras(files) puts each picture into the next free extra slot and returns the slot numbers it used
  */
-export function useSlots(count, fillLimit = count, { demo = false } = {}) {
-    const [slots, setSlots] = useState(() => Array.from({ length: count }, (_, i) => (demo ? demoSlot(i, i >= fillLimit) : null)));
+export function useSlots(count, fillLimit = count, { demo = false, extra = null } = {}) {
+    const noDemoFrom = extra ? extra.base : Infinity;
+    const demoFor = (i) => (demo && i < noDemoFrom ? demoSlot(i, i >= fillLimit) : null);
+    const [slots, setSlots] = useState(() => Array.from({ length: count }, (_, i) => demoFor(i)));
     // the count grows when a photo is marked "background removed" while editing
-    useEffect(() => { setSlots(p => (p.length >= count ? p : [...p, ...Array.from({ length: count - p.length }, (_, j) => (demo ? demoSlot(p.length + j, true) : null))])); }, [count]);
+    useEffect(() => { setSlots(p => (p.length >= count ? p : [...p, ...Array.from({ length: count - p.length }, (_, j) => demoFor(p.length + j))])); }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
     const ref = useRef(slots);
     ref.current = slots;
     const free = (s) => { if (s && !s.demo) {
@@ -18,20 +28,39 @@ export function useSlots(count, fillLimit = count, { demo = false } = {}) {
     const empty = (s) => !s || s.demo;
     useEffect(() => () => ref.current.forEach(free), []);
     async function load(i, f) {
-        if (!/^image\/(jpeg|png|webp)$/.test(f.type))
-            return;
+        if (!IMAGE.test(f.type))
+            return false;
         const bitmap = await createImageBitmap(f, { imageOrientation: 'from-image' });
-        setSlots(p => { const n = [...p]; free(n[i]); n[i] = { bitmap, url: URL.createObjectURL(f), file: f }; return n; });
+        setSlots(p => {
+            const n = [...p];
+            while (n.length <= i) n.push(demoFor(n.length)); // a slot past the end (extras): pad, never with demo images for extras
+            free(n[i]); n[i] = { bitmap, url: URL.createObjectURL(f), file: f }; return n;
+        });
+        return true;
     }
     async function loadMany(files, from = 0) {
-        const list = files.filter(f => /^image\/(jpeg|png|webp)$/.test(f.type));
+        const list = files.filter(f => IMAGE.test(f.type));
         let k = 0;
         for (let i = from; i < fillLimit && k < list.length; i++) {
             if (i === from || empty(ref.current[i]))
                 await load(i, list[k++]);
         }
     }
+    /** Extra photos beyond the template. Returns the slot numbers used, in the order of the files (skips non-images). */
+    async function addExtras(files) {
+        if (!extra) return [];
+        const list = files.filter(f => IMAGE.test(f.type)), used = [];
+        let j = 0;
+        for (const f of list) {
+            while (j < extra.max && !empty(ref.current[extra.base + j]) && !used.includes(extra.base + j)) j++;
+            if (j >= extra.max) break; // all extra slots are full
+            const i = extra.base + j++;
+            try { if (await load(i, f)) { used.push(i); continue; } } catch { /* a broken image: skip it */ }
+            j--; // the slot stays free for the next file
+        }
+        return used;
+    }
     // removing a real photo brings its demo image back; a demo slot has nothing to remove
-    const remove = (i) => setSlots(p => { if (p[i]?.demo) return p; const n = [...p]; free(n[i]); n[i] = demo ? demoSlot(i, i >= fillLimit) : null; return n; });
-    return { slots, load, loadMany, remove };
+    const remove = (i) => setSlots(p => { if (p[i]?.demo) return p; const n = [...p]; free(n[i]); n[i] = demoFor(i); return n; });
+    return { slots, load, loadMany, addExtras, remove };
 }

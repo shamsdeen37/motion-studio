@@ -2,6 +2,7 @@
 // Record: { id, name, updated, project: <timeline JSON>, files: { images:[{slot,key,name,type}], music, videos:[{key,name}], sounds:[{key,name}] } }
 // A browser never reveals where a file sits on disk, so each file is copied into IndexedDB and the JSON stores its key and name.
 import { deleteAudio as deleteFile } from '../audio/store';
+import { slotMap } from '../hooks/slotMap';
 
 const open = () => new Promise((res, rej) => {
     const r = indexedDB.open('motionstudio-projects', 1);
@@ -35,7 +36,8 @@ export function newProject(width, height) {
 export function fileRefs(pid, project, slots) {
     const uniq = (list) => [...new Map(list.map(x => [x.key, x])).values()];
     return {
-        images: slots.flatMap((s, slot) => (s?.file ? [{ slot, key: `${pid}:img:${slot}`, name: s.file.name ?? `photo-${slot + 1}`, type: s.file.type }] : [])),
+        // every slot that holds a real file: template photos, cutouts AND extra photos (hooks/slotMap.js), so an extra survives a reload
+        images: slots.flatMap((s, slot) => (s?.file ? [{ slot, key: `${pid}:img:${slot}`, name: s.file.name ?? (slotMap(project?.requiredImages ?? 0).isExtra(slot) ? `extra-${slot}` : `photo-${slot + 1}`), type: s.file.type }] : [])),
         music: project.audio ? pid : null,
         videos: uniq((project.imageLayers ?? []).filter(l => l.vid).map(l => ({ key: `${pid}:${l.vid}`, name: l.name }))),
         sounds: uniq((project.audioClips ?? []).filter(c => !c.src.startsWith('sfx:')).map(c => ({ key: `${pid}:${c.src}`, name: c.name }))),

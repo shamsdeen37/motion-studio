@@ -741,13 +741,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         const found = usable.find(({ l }) => time >= l.start && time < l.end) ?? usable[0];
         return found ? { kind, i: found.i } : id === 'audio' && tpl.audio ? { kind: 'audio' } : null;
     };
-    const openTab = (id) => {
-        setTab(id); setBig(false);
-        const item = trackItem(id);
-        if (item) { setPlaying(false); setSel(item); }
-        if (!mobile) L({ left: true });
-        else setSheet(item ? null : 'left'); // show the timeline with the edit toolbar; an empty track opens the add panel
-    };
+    const openTab = (id) => { setTab(id); setBig(false); if (mobile) setSheet('left'); else L({ left: true }); }; // tabs open their sheet; tapping a clip or track on the timeline selects it for editing
     const addMore = () => { setTab(sel.kind === 'text' ? 'text' : sel.kind === 'image' ? 'media' : 'audio'); setSheet('left'); };
     // phone toolbar (InShot style): main tools, or actions for whatever is selected
     const tool = (label, Icon, onClick, on) => <button key={label} className={on ? 'on' : ''} onClick={onClick}><Icon size={22}/><span>{label}</span></button>;
@@ -931,6 +925,9 @@ function EditorInner({ base, admin = null, studio = null }) {
       {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {mobile && <nav className="ed-dock">{picking ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
+          {sel.kind !== 'audio' && sel.kind !== 'effect' && tool('Split', Scissors, act.split)}
+          {sel.kind !== 'audio' && tool('Copy', Copy, act.dup)}
+          {tool('Delete', Trash2, () => { act.del(); setSheet(null); })}
           {sel?.kind === 'image' && clipTools()}
           {['text', 'image', 'sound', 'audio'].includes(sel?.kind) && tool('Add', Plus, addMore)}
           {sel?.kind === 'image' && selLayer?.slot != null && !selLayer.vid && tool('Replace', RefreshCw, () => { target.current = selLayer.slot; pick.current?.click(); })}
@@ -939,9 +936,6 @@ function EditorInner({ base, admin = null, studio = null }) {
           {sel.kind === 'image' && tool('Crop', Crop, () => setSheet(v => (v === 'img' ? null : 'img')), sheet === 'img')}
           {sel.kind === 'image' && tool('Background', ImageIcon, () => setSheet(v => (v === 'bg' ? null : 'bg')), sheet === 'bg')}
           {sel.kind === 'image' && tool('Transition', Shuffle, () => setSheet(v => (v === 'tx' ? null : 'tx')), sheet === 'tx')}
-          {sel.kind !== 'audio' && sel.kind !== 'effect' && tool('Split', Scissors, act.split)}
-          {sel.kind !== 'audio' && tool('Copy', Copy, act.dup)}
-          {tool('Delete', Trash2, () => { act.del(); setSheet(null); })}
         </> : <>
           {tabTool('media', 'Media', ImageIcon)}{tabTool('text', 'Text', TypeIcon)}{tabTool('audio', 'Audio', Music)}{clipTools()}{tool('Effects', Sparkles, () => setSheet(v => (v === 'filt' ? null : 'filt')), sheet === 'filt')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', Layers)}{editTool('Canvas')}
         </>}</nav>}

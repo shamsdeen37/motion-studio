@@ -304,3 +304,9 @@ body:has(.ed){overflow:hidden;overscroll-behavior:none}
 .cut-spin{width:22px;height:22px;border-radius:50%;border:3px solid #fff4;border-top-color:#fff;animation:cut-rot .8s linear infinite}
 @keyframes cut-rot{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.cut-spin{animation-duration:2.4s}}
+/* animation thumbnails: live preview of each motion / text reveal */
+.mt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin:4px 0 10px}
+.mt-tile{display:flex;flex-direction:column;gap:4px;padding:0;background:none;border:0;color:#fff;font-size:11px;line-height:1.2;cursor:pointer;text-align:center;min-width:0}
+.mt-tile canvas{display:block;width:100%;aspect-ratio:3/2;border-radius:8px;border:2px solid var(--line);background:#14141c}
+.mt-tile.on canvas,.mt-tile:active canvas{border-color:var(--a)}
+.mt-tile span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

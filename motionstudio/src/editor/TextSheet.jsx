@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { FONTS } from './schema';
 import { MOTIONS, applyMotion, clearMotion } from './presets';
 import { getLayer } from './ops';
+import { MotionTile } from './MotionThumb';
+import { lookOf } from './motionPreview';
 
 const SOLID = ['#ffffff', '#000000', '#ef4444', '#f97316', '#facc15', '#22c55e', '#10b981', '#06b6d4', '#3b82f6', '#6366f1', '#a855f7', '#ec4899', '#f43f5e', '#fde68a', '#a7f3d0', '#bfdbfe', '#fbcfe8', '#9ca3af', '#6b7280', '#92400e'];
 const GRAD = [['#f97316', '#ec4899'], ['#facc15', '#ef4444'], ['#22d3ee', '#6366f1'], ['#a3e635', '#10b981'], ['#f472b6', '#8b5cf6'], ['#fde047', '#f97316'], ['#ffffff', '#9ca3af'], ['#38bdf8', '#e0f2fe']];
@@ -55,9 +57,9 @@ export default function TextSheet({ sel, layer, commit, onDone }) {
                 {range('Opacity', layer.box.alpha ?? 1, 0, 1, 0.05, v => set(l => { l.box = { ...l.box, alpha: v }; }))}</>}
             </>}
             {tab === 'anim' && <>
-                <p className="ts-h">Appear</p><div className="ts-list">{[['', 'None'], ['chars', 'Typewriter'], ['fade', 'Fade']].map(([v, n]) => chip(v, n, (layer.reveal ?? '') === v, () => set(l => { l.reveal = v; })))}</div>
+                <p className="ts-h">Appear</p><div className="mt-grid">{[['', 'None'], ['chars', 'Typewriter'], ['fade', 'Fade']].map(([v, n]) => <MotionTile key={v || 'none'} name={n} reveal={v} text={layer.text} look={lookOf(layer)} on={(layer.reveal ?? '') === v} onClick={() => set(l => { l.reveal = v; })}/>)}</div>
                 <div className="ts-list">{chip('nomotion', 'No animation', false, () => set(l => clearMotion(l, 'text')))}</div>
-                {GROUPS.map(([g, ids]) => <div key={g}><p className="ts-h">{g}</p><div className="ts-list">{ids.map(id => MOTIONS.find(m => m.id === id)).filter(Boolean).map(m => chip(m.id, m.name, false, () => set((l, d) => applyMotion(l, 'text', m, d.width, d.height))))}</div></div>)}
+                {GROUPS.map(([g, ids]) => <div key={g}><p className="ts-h">{g}</p><div className="mt-grid">{ids.map(id => MOTIONS.find(m => m.id === id)).filter(Boolean).map(m => <MotionTile key={m.id} name={m.name} motion={m} text={layer.text} look={lookOf(layer)} onClick={() => set((l, d) => applyMotion(l, 'text', m, d.width, d.height))}/>)}</div></div>)}
             </>}
         </div>
     </div>);

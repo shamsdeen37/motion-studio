@@ -3,6 +3,8 @@ import { Plus, Trash2 } from 'lucide-react';
 import { KINDS } from './schema';
 import { addLayer, buildRows, getLayer } from './ops';
 import { EFFECT_PRESETS, MINIS, applyMotion, insertBundle, insertUserPreset, motionsFor } from './presets';
+import { MotionTile } from './MotionThumb';
+import { lookOf } from './motionPreview';
 
 export function LayerList({ project, sel, setSel, time, commit }) {
     const rows = buildRows(project);
@@ -17,7 +19,7 @@ export function LayerList({ project, sel, setSel, time, commit }) {
     </div>);
 }
 
-export function PresetPanel({ project, sel, time, commit, setSel, userPresets, setUserPresets }) {
+export function PresetPanel({ project, sel, time, commit, setSel, userPresets, setUserPresets, photo }) {
     const [tab, setTab] = useState('mini');
     const t = +time.toFixed(2), W = project.width, H = project.height;
     const layerKinds = ['image', 'text', 'line', 'sticker', 'shape'];
@@ -30,7 +32,7 @@ export function PresetPanel({ project, sel, time, commit, setSel, userPresets, s
 
         {tab === 'motion' && <>
             <p className="ed-hint">{target ? `Applies to the selected ${KINDS[target.kind].label.toLowerCase()} layer and replaces the tracks it animates.` : 'Select a layer on the timeline first.'}</p>
-            {target && motionsFor(target.kind).map(m => (<button key={m.id} className="ed-preset" onClick={() => commit(d => applyMotion(d[KINDS[target.kind].list][target.i], target.kind, m, W, H))}><b>{m.name}</b></button>))}
+            {target && (() => { const tl = getLayer(project, target); return <div className="mt-grid">{motionsFor(target.kind).map(m => <MotionTile key={m.id} name={m.name} kind={target.kind} motion={m} photo={photo} text={tl?.text} look={lookOf(tl)} onClick={() => commit(d => applyMotion(d[KINDS[target.kind].list][target.i], target.kind, m, W, H))}/>)}</div>; })()}
         </>}
 
         {tab === 'fx' && EFFECT_PRESETS.map(p => (<button key={p.name} className="ed-preset" onClick={() => commit(d => { (d.effects = d.effects ?? []).push({ ...p.fx, start: t }); setSel({ kind: 'effect', i: d.effects.length - 1 }); })}><b>{p.name}</b></button>))}

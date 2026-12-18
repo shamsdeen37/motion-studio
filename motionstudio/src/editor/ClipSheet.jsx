@@ -2,7 +2,7 @@ import { MASKS } from '../engine/mask';
 import { freezeAt, setVideoSpeed } from '../video/videoClips';
 
 /** part: 'speed' | 'mask'. Speed and freeze are for video clips; mask works on photos and videos. */
-export default function ClipSheet({ part, sel, layer, commit, time, setMsg, onCutout, onAdd, cutBase }) {
+export default function ClipSheet({ part, sel, layer, commit, time, setMsg, onCutout, onAdd, cutBase, onVideoCutout }) {
     const edit = (fn, key) => commit(d => { fn(d.imageLayers[sel.i], d); }, key);
     if (part === 'speed') {
         if (!layer.vid || layer.freeze) return <p className="ed-hint">Speed, slow motion and freeze work on video clips.</p>;
@@ -18,7 +18,10 @@ export default function ClipSheet({ part, sel, layer, commit, time, setMsg, onCu
         </div>);
     }
     if (part === 'cutout') {
-        if (layer.vid) return <p className="ed-hint">Background removal works on photos, not videos.</p>;
+        if (layer.vid) return (<div>
+            <label className="ed-field" style={{ flexDirection: 'row', gap: 8 }}><input type="checkbox" checked={!!layer.cutVideo} onChange={e => onVideoCutout(e.target.checked)}/>Remove video background</label>
+            <p className="ed-hint">Works on people. Hair and fast movement may look rough.</p>
+        </div>);
         const on = layer.slot >= cutBase, photo = (on ? layer.slot - cutBase : layer.slot) + 1;
         return (<div>
             <label className="ed-field" style={{ flexDirection: 'row', gap: 8 }}><input type="checkbox" checked={on} onChange={e => onCutout(e.target.checked)}/>Remove background (photo {photo})</label>

@@ -24,6 +24,7 @@ import Stage from '../editor/Stage';
 import Inspector from '../editor/Inspector';
 import ApplyAllButton from '../editor/ApplyAllButton';
 import ClipSheet from '../editor/ClipSheet';
+import { loadVideoCutout } from '../video/videoCutout';
 import TextSheet from '../editor/TextSheet';
 import TransitionSheet from '../editor/TransitionSheet';
 import BackgroundSheet from '../editor/BackgroundSheet';
@@ -598,7 +599,19 @@ function EditorInner({ base, admin = null, studio = null }) {
     const drop = (i) => (e) => { e.preventDefault(); setOver(-1); loadMany([...e.dataTransfer.files], i); };
 
     // ---- export / project files
+    // video cut-out: load the model first, so the change (or the export) shows it straight away
+    async function setVideoCutout(on) {
+        const i = sel.i;
+        try {
+            if (on) { setMsg('Loading video background removal…'); await loadVideoCutout(); }
+            commit(d => { if (on) d.imageLayers[i].cutVideo = true; else delete d.imageLayers[i].cutVideo; });
+            setMsg(on ? 'Video background removed. It works on people.' : null);
+        } catch (e) { setErr('Could not load video background removal: ' + e.message); }
+    }
     async function doExport() {
+        if (tpl.imageLayers.some(l => l.cutVideo)) {
+            try { await loadVideoCutout(); } catch (e) { return setErr('Could not load video background removal: ' + e.message); }
+        }
         if (busyCount > 0) { setErr('Background removal is still running. Export once the loaders on the cutouts finish.'); return; }
         setErr(null); setUrl(null); setPlaying(false); abort.current = new AbortController();
         try {
@@ -891,7 +904,7 @@ function EditorInner({ base, admin = null, studio = null }) {
           <details className="ed-sect" open><summary>Filter</summary><LookPicker photo={previewPhoto} layer={selLayer} onPick={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/></details>
           <details className="ed-sect"><summary>Crop and turn</summary>{(() => { const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height); return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => { }}/>; })()}</details>
           <details className="ed-sect"><summary>Speed and freeze</summary><ClipSheet part="speed" sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></details>
-          <details className="ed-sect"><summary>Remove background</summary><ClipSheet part="cutout" onAdd={addCutout} layer={selLayer} onCutout={setCutout} cutBase={cutBase}/></details>
+          <details className="ed-sect"><summary>Remove background</summary><ClipSheet part="cutout" onVideoCutout={setVideoCutout} onAdd={addCutout} layer={selLayer} onCutout={setCutout} cutBase={cutBase}/></details>
           <details className="ed-sect"><summary>Mask</summary><ClipSheet part="mask" sel={sel} layer={selLayer} commit={commitM}/></details>
           <details className="ed-sect"><summary>Background</summary><BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => { }}/></details>
           <details className="ed-sect"><summary>Transition to next photo</summary>{(() => { const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null; return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => { }}/>; })()}</details>
@@ -914,7 +927,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null;
         return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => setSheet(null)}/>;
       })()}
-      {mobile && ['speed', 'mask', 'cutout'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><ClipSheet part={sheet} onAdd={addCutout} onCutout={setCutout} cutBase={cutBase} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div>}
+      {mobile && ['speed', 'mask', 'cutout'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><ClipSheet part={sheet} onVideoCutout={setVideoCutout} onAdd={addCutout} onCutout={setCutout} cutBase={cutBase} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div>}
       {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {mobile && <nav className="ed-dock">{picking ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}

@@ -724,6 +724,12 @@ function EditorInner({ base, admin = null, studio = null }) {
     const removeTx = (c) => commit(d => { (c ? [c] : cutsOf(d)).forEach(x => removeTransition(d, x.a, x.b)); });
     /** Starts playing a short stretch around [from, from+len] on a loop, so a new effect can be judged repeatedly. Pause (or touching the timeline) stops it. */
     const loopStretch = (from, len) => { const a = Math.max(0, from - 0.4), b = Math.min(tpl.duration, from + len + 0.5); if (b - a < 0.3) return; loopRef.current = { a, b }; timeRef.current = a; setTime(a); setPlaying(true); setMsg('Looping the effect. Press Pause to stop.'); };
+    /** After an animation is picked: plays the selected layer's start (or end) on a loop on the main screen, so the animation is seen straight away. */
+    const previewAnim = (where) => {
+        const l = selLayer; if (!l || l.end == null) return;
+        const len = Math.max(0.5, l.end - l.start), ends = where === 'ends';
+        loopStretch(ends ? Math.max(l.start, l.end - 0.6) : l.start, ends ? 0.6 : Math.min(len, 2.5));
+    };
     const fxTry = useRef({ at: null, keys: [] });
     const addEffect = (id, at, stack = false, where = 'playhead') => {
         const fx = EFFECTS.find(x => x.id === id).fx, clip = selOk?.kind === 'image' ? tpl.imageLayers[selOk.i] : null, w = clip ? where : 'playhead';
@@ -882,7 +888,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         </>}
 
         {tab === 'layers' && <LayerList project={tpl} sel={selOk} setSel={setSel} time={time} commit={commitM}/>}
-        {tab === 'presets' && <PresetPanel project={tpl} sel={visualSel} setSel={setSel} time={time} commit={commit} userPresets={userPresets} setUserPresets={setUserPresets} photo={previewPhoto}/>}
+        {tab === 'presets' && <PresetPanel project={tpl} sel={visualSel} setSel={setSel} time={time} commit={commit} userPresets={userPresets} setUserPresets={setUserPresets} photo={previewPhoto} onPreview={previewAnim}/>}
 
         {tab === 'effects' && <FxPanel mode="effects" hasClip={sel?.kind === 'image' && !!selLayer} photo={previewPhoto} onEffect={(id, stack, where) => addEffect(id, time, stack, where)}/>}
         {tab === 'fx' && <FxPanel cut={activeCut} dur={txDur} setDur={setTxDur} onTransition={(id, all) => transition(id, pairsToUse(all))} onAll={removeTx} onRemove={() => removeTx(activeCut)} onGrade={(n) => grade(n, items)} photo={previewPhoto} layer={sel?.kind === 'image' ? selLayer : undefined} onLook={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/>}
@@ -930,7 +936,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         {fs && <div className="ed-fsbar"><button onClick={() => setPlaying(p => !p)} aria-label={playing ? 'Pause' : 'Play'}>{playing ? <Pause size={22}/> : <Play size={22}/>}</button><span>{time.toFixed(1)}s / {tpl.duration.toFixed(1)}s</span><button onClick={() => goFs(false)} aria-label="Exit full screen"><X size={22}/></button></div>}
         <Stage tpl={tpl} sources={stageSources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={fs ? null : visualSel} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
         <ApplyAllButton sel={selOk} project={tpl} commit={commitM}/>
-        <QuickBar project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del}/>
+        <QuickBar project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del} onPreview={previewAnim}/>
         <div className="ed-transport">
           <button className="btn sm ghost" onClick={() => { setTime(0); setPlaying(false); }} title="Back to start (Home)"><SkipBack size={14}/></button>
           <button className="btn sm" onClick={() => setPlaying(p => !p)} title="Play / pause (Space)">{playing ? <Pause size={14}/> : <Play size={14}/>}</button>
@@ -944,7 +950,7 @@ function EditorInner({ base, admin = null, studio = null }) {
 
       <aside className={'ed-right' + (layout.right ? '' : ' off') + (sheet === 'right' ? ' sheet' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('right')} title="Close this panel"><Check size={18}/> Done</button>
-        {!mobile && sel?.kind === 'text' && selLayer && <details className="ed-sect" open><summary>Text style</summary><TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => { }}/></details>}
+        {!mobile && sel?.kind === 'text' && selLayer && <details className="ed-sect" open><summary>Text style</summary><TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => { }} onPreview={previewAnim}/></details>}
         {!mobile && sel?.kind === 'image' && selLayer && <>
           <details className="ed-sect" open><summary>Filter</summary><LookPicker photo={previewPhoto} layer={selLayer} onPick={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/></details>
           <details className="ed-sect"><summary>Crop and turn</summary>{(() => { const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height); return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => { }}/>; })()}</details>
@@ -973,7 +979,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => setSheet(null)}/>;
       })()}
       {mobile && ['speed', 'mask', 'cutout'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><ClipSheet part={sheet} onVideoCutout={setVideoCutout} onAdd={addCutout} onCutout={setCutout} sm={sm} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div>}
-      {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
+      {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)} onPreview={previewAnim}/>}
       {mobile && <nav className="ed-dock">{picking ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
           {sel.kind !== 'effect' && tool('Split', Scissors, act.split)}

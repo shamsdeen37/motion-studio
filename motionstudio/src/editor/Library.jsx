@@ -19,7 +19,7 @@ export function LayerList({ project, sel, setSel, time, commit }) {
     </div>);
 }
 
-export function PresetPanel({ project, sel, time, commit, setSel, userPresets, setUserPresets, photo }) {
+export function PresetPanel({ project, sel, time, commit, setSel, userPresets, setUserPresets, photo, onPreview }) {
     const [tab, setTab] = useState('mini');
     const t = +time.toFixed(2), W = project.width, H = project.height;
     const layerKinds = ['image', 'text', 'line', 'sticker', 'shape'];
@@ -32,7 +32,7 @@ export function PresetPanel({ project, sel, time, commit, setSel, userPresets, s
 
         {tab === 'motion' && <>
             <p className="ed-hint">{target ? `Applies to the selected ${KINDS[target.kind].label.toLowerCase()} layer and replaces the tracks it animates.` : 'Select a layer on the timeline first.'}</p>
-            {target && (() => { const tl = getLayer(project, target); return <div className="mt-grid">{motionsFor(target.kind).map(m => <MotionTile key={m.id} name={m.name} kind={target.kind} motion={m} photo={photo} text={tl?.text} look={lookOf(tl)} onClick={() => commit(d => applyMotion(d[KINDS[target.kind].list][target.i], target.kind, m, W, H))}/>)}</div>; })()}
+            {target && (() => { const tl = getLayer(project, target); return <div className="mt-grid">{motionsFor(target.kind).map(m => <MotionTile key={m.id} name={m.name} kind={target.kind} motion={m} photo={photo} text={tl?.text} look={lookOf(tl)} on={tl?.motionId === m.id} onClick={() => { commit(d => applyMotion(d[KINDS[target.kind].list][target.i], target.kind, m, W, H)); onPreview?.(m.id === 'fade-out' || m.id === 'wipe-out' || m.id === 'line-erase' ? 'ends' : 'starts'); }}/>)}</div>; })()}
         </>}
 
         {tab === 'fx' && EFFECT_PRESETS.map(p => (<button key={p.name} className="ed-preset" onClick={() => commit(d => { (d.effects = d.effects ?? []).push({ ...p.fx, start: t }); setSel({ kind: 'effect', i: d.effects.length - 1 }); })}><b>{p.name}</b></button>))}
@@ -48,7 +48,7 @@ export function PresetPanel({ project, sel, time, commit, setSel, userPresets, s
 
 const QUICK = ['pop', 'slide-up', 'fade-in', 'punch', 'drop', 'spin-in', 'rise', 'wipe-in', 'wipe-out', 'line-draw', 'line-sweep', 'fade-out'];
 /** CapCut-style contextual bar under the preview: one-tap animations for the selected element. */
-export function QuickBar({ project, sel, commit, onSplit, onDuplicate, onDelete }) {
+export function QuickBar({ project, sel, commit, onSplit, onDuplicate, onDelete, onPreview }) {
     const layer = getLayer(project, sel);
     if (!sel || !layer || sel.kind === 'scene' || sel.kind === 'audio')
         return <div className="ed-quick"><span className="ed-hint">Click an element in the video or the timeline. Drag to move · corner handle to resize · round handle to rotate · double-click text to retype.</span></div>;
@@ -60,6 +60,6 @@ export function QuickBar({ project, sel, commit, onSplit, onDuplicate, onDelete 
         <button className="cat" onClick={onDuplicate}>Duplicate</button>
         <button className="cat" onClick={onDelete}>Delete</button>
         {motions.length > 0 && <span className="ed-sep" />}
-        {motions.map(m => <button key={m.id} className="cat" onClick={() => commit(d => applyMotion(d[list][sel.i], kind, m, project.width, project.height))}>{m.name}</button>)}
+        {motions.map(m => <button key={m.id} className={'cat' + (layer.motionId === m.id ? ' on' : '')} onClick={() => { commit(d => applyMotion(d[list][sel.i], kind, m, project.width, project.height)); onPreview?.(m.id === 'fade-out' || m.id === 'wipe-out' ? 'ends' : 'starts'); }}>{m.name}</button>)}
     </div>);
 }

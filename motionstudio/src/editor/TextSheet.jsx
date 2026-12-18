@@ -12,12 +12,16 @@ const TABS = [['text', 'Text'], ['font', 'Font'], ['color', 'Color'], ['border',
 const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#ffffff');
 
 /** Phone text editor: one tab per job, big tap targets. Everything it changes is a normal text-layer field. */
-export default function TextSheet({ sel, layer, commit, onDone }) {
+export default function TextSheet({ sel, layer, commit, onDone, onPreview }) {
     const [tab, setTab] = useState('text');
     const set = (fn) => commit(d => { const l = getLayer(d, sel); if (l) fn(l, d); });
     const sh = layer.shadow ?? {}, fill = layer.fill ?? '#ffffff', grad = Array.isArray(fill), isOn = (a, b) => grad && fill[0] === a && fill[1] === b;
     const range = (label, value, min, max, step, onChange) => <label className="ts-r"><span>{label}<b>{Math.round(value * 100) / 100}</b></span><input type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(+e.target.value)}/></label>;
     const swatches = (cur, pick) => <div className="ts-sw">{SOLID.map(c => <button key={c} aria-label={c} className={cur === c ? 'on' : ''} style={{ background: c }} onClick={() => pick(c)}/>)}<label className="ts-pick" title="Any colour"><input type="color" value={hex(cur)} onChange={e => pick(e.target.value)}/>+</label></div>;
+    // Tapping an animation applies it (replacing any other) and loops it on the main preview screen.
+    const pickMotion = (m) => { set((l, d) => { l.reveal = ''; applyMotion(l, 'text', m, d.width, d.height); }); onPreview?.(m.id === 'fade-out' ? 'ends' : 'starts'); };
+    const pickReveal = (v) => { set(l => { clearMotion(l, 'text'); l.reveal = v; }); if (v) onPreview?.('starts'); };
+    const noMotion = !layer.motionId && !layer.reveal;
     const chip = (key, label, on, onClick, style) => <button key={key} className={'ts-chip' + (on ? ' on' : '')} style={style} onClick={onClick}>{label}</button>;
 
     return (<div className="ed-tsheet" role="dialog" aria-label="Edit text">
@@ -57,9 +61,8 @@ export default function TextSheet({ sel, layer, commit, onDone }) {
                 {range('Opacity', layer.box.alpha ?? 1, 0, 1, 0.05, v => set(l => { l.box = { ...l.box, alpha: v }; }))}</>}
             </>}
             {tab === 'anim' && <>
-                <p className="ts-h">Appear</p><div className="mt-grid">{[['', 'None'], ['chars', 'Typewriter'], ['fade', 'Fade']].map(([v, n]) => <MotionTile key={v || 'none'} name={n} reveal={v} text={layer.text} look={lookOf(layer)} on={(layer.reveal ?? '') === v} onClick={() => set(l => { l.reveal = v; })}/>)}</div>
-                <div className="ts-list">{chip('nomotion', 'No animation', false, () => set(l => clearMotion(l, 'text')))}</div>
-                {GROUPS.map(([g, ids]) => <div key={g}><p className="ts-h">{g}</p><div className="mt-grid">{ids.map(id => MOTIONS.find(m => m.id === id)).filter(Boolean).map(m => <MotionTile key={m.id} name={m.name} motion={m} text={layer.text} look={lookOf(layer)} onClick={() => set((l, d) => applyMotion(l, 'text', m, d.width, d.height))}/>)}</div></div>)}
+                <p className="ts-h">Appear</p><div className="mt-grid">{[['', 'None'], ['chars', 'Typewriter'], ['fade', 'Fade']].map(([v, n]) => <MotionTile key={v || 'none'} name={n} reveal={v} text={layer.text} look={lookOf(layer)} on={v ? layer.reveal === v : noMotion} onClick={() => (v ? pickReveal(v) : set(l => { clearMotion(l, 'text'); l.reveal = ''; }))}/>)}</div>
+                {GROUPS.map(([g, ids]) => <div key={g}><p className="ts-h">{g}</p><div className="mt-grid">{ids.map(id => MOTIONS.find(m => m.id === id)).filter(Boolean).map(m => <MotionTile key={m.id} name={m.name} motion={m} text={layer.text} look={lookOf(layer)} on={layer.motionId === m.id} onClick={() => pickMotion(m)}/>)}</div></div>)}
             </>}
         </div>
     </div>);

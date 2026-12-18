@@ -37,11 +37,18 @@ export const MOTIONS = [
     { id: 'line-erase', name: 'Erase', kinds: ['line'], raw: true, make: (W, H, d) => ({ tail: [k(Math.max(0, d - 0.6), 0), k(d, 1, 'easeIn')] }) },
 ];
 
-/** Removes every motion track a preset can set, so the layer just sits still. */
-export function clearMotion(layer, kind) { for (const real of Object.values(MAP[kind] ?? {})) delete layer[real]; }
+const RAW = { shape: ['sx', 'sy'], line: ['head', 'tail'] }; // tracks that "raw" presets write directly
 
-/** Applies a motion preset to the layer (replaces the tracks it touches). */
+/** Removes every motion track a preset can set, so the layer just sits still. */
+export function clearMotion(layer, kind) {
+    for (const real of [...Object.values(MAP[kind] ?? {}), ...(RAW[kind] ?? [])]) delete layer[real];
+    delete layer.motionId;
+}
+
+/** Applies a motion preset to the layer. Only one animation is ever applied: whatever the layer had is cleared first. */
 export function applyMotion(layer, kind, preset, W, H) {
+    clearMotion(layer, kind);
+    layer.motionId = preset.id;
     const dur = Math.max(0.1, layer.end - layer.start);
     const tracks = preset.make(W, H, dur);
     for (const [logical, keys] of Object.entries(tracks)) {

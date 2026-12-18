@@ -236,9 +236,9 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
                 <Tool icon={Redo2} label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!tools.canRedo} onClick={tools.redo} />
                 <i className="sep" />
                 <Tool icon={Scissors} label="Split" title="Split at playhead (S)" disabled={!tools.canSplit} onClick={tools.split} />
-                <Tool icon={Copy} label="Duplicate" title="Duplicate (Ctrl+D)" disabled={!tools.hasLayer} onClick={tools.dup} />
+                <Tool icon={Copy} label="Duplicate" title="Duplicate (Ctrl+D)" disabled={!tools.canDup} onClick={tools.dup} />
                 <Tool icon={tools.hidden ? EyeOff : Eye} label={tools.hidden ? 'Show' : 'Hide'} title="Show / hide the selected layer" disabled={!tools.hasLayer} on={tools.hidden} onClick={tools.hide} />
-                <Tool icon={Trash2} label="Delete" title="Delete (Del)" disabled={!tools.hasLayer} onClick={tools.del} />
+                <Tool icon={Trash2} label="Delete" title="Delete (Del)" disabled={!tools.canDup} onClick={tools.del} />
                 <Tool icon={Magnet} label="Main track" title="Magnetic photo track: no gaps, drag a photo past another to reorder" on={magnetOn} onClick={onMagnet} />
                 <Tool icon={MousePointerClick} label="Multi-select" title="Tap clips to add them to the selection (or hold Ctrl / Shift)" on={multiMode} onClick={() => setMultiMode(m => !m)} />
                 <i className="sep" />

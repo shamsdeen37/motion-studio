@@ -342,16 +342,24 @@ function EditorInner({ base, admin = null, studio = null }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [srcKey]);
     // The music becomes a normal sound clip. The saved music file stays, so Undo works.
-    function musicToClip() {
-        const a = tpl.audio, src = uid('file');
+    // liftMusic() prepares the file and returns a draft mutator that does the conversion and returns the new clip's index
+    // (null when the music file is not loaded). Split / Duplicate call it so music edits exactly like any other clip.
+    function liftMusic() {
+        const a = tpl.audio; if (!a) return null;
+        if (!audioBuf) { setMsg('The music file isn’t loaded on this device. Press Replace in the Audio tab and choose it again.'); return null; }
+        const src = uid('file');
         keep(src, audioBuf); saveAudio(`${base.id}:${src}`, bufferToWav(audioBuf));
-        let ni = -1;
-        commit(d => {
-            const list = (d.audioClips ??= []), start = +clamp(a.start, 0, Math.max(0, d.duration - 0.05)).toFixed(3);
-            list.push({ id: uid('sound'), src, name: a.name, start, end: +Math.min(d.duration, start + clipLen(a)).toFixed(3), offset: a.trimStart ?? 0, fileDuration: a.fileDuration, volume: a.volume ?? 1, fadeIn: a.fadeIn ?? 0, fadeOut: a.fadeOut ?? 0 });
-            ni = list.length - 1;
+        return (d) => {
+            const m = d.audio, list = (d.audioClips ??= []), start = +clamp(m.start, 0, Math.max(0, d.duration - 0.05)).toFixed(3);
+            list.push({ id: uid('sound'), src, name: m.name, start, end: +Math.min(d.duration, start + clipLen(m)).toFixed(3), offset: m.trimStart ?? 0, fileDuration: m.fileDuration, volume: m.volume ?? 1, fadeIn: m.fadeIn ?? 0, fadeOut: m.fadeOut ?? 0 });
             delete d.audio;
-        });
+            return list.length - 1;
+        };
+    }
+    function musicToClip() {
+        const lift = liftMusic(); if (!lift) return;
+        let ni = -1;
+        commit(d => { ni = lift(d); });
         setSel({ kind: 'sound', i: ni });
     }
     function clipBeats(c) {
@@ -426,19 +434,34 @@ function EditorInner({ base, admin = null, studio = null }) {
 
     // ---- layer + keyframe actions (toolbar buttons AND keyboard shortcuts share these)
     const live = useRef({});
-    live.current = { tpl, items, sel: selOk, selKey: selKeyOk, time, trackKey, autoKey: layout.autoKey, removeAudio };
+    live.current = { tpl, items, sel: selOk, selKey: selKeyOk, time, trackKey, autoKey: layout.autoKey, removeAudio, liftMusic };
     const act = useMemo(() => {
         const cur = () => { const { tpl: p, sel: s } = live.current; return s && s.kind !== 'scene' && s.kind !== 'audio' ? { s, layer: p[KINDS[s.kind].list][s.i] } : null; };
         const stepFrame = () => 1 / live.current.tpl.fps;
         const a = {
+            // music is a single special clip; Split / Duplicate first turn it into a normal sound clip, then work like on any clip
             split() {
-                const c = cur(), t = +live.current.time.toFixed(3), many = live.current.items;
-                if (many.length > 1) { let out = []; commitM(d => { out = splitMany(d, many, t); }); selectItems(out); return; }
-                if (!c || c.s.kind === 'effect' || !canSplit(c.layer, t)) return;
+                const L = live.current, t = +L.time.toFixed(3), m = L.tpl.audio;
+                let many = L.items;
+                const musicCut = !!m && many.some(it => it.kind === 'audio') && t > (m.start ?? 0) + 0.05 && t < (m.start ?? 0) + clipLen(m) - 0.05;
+                many = many.filter(it => it.kind !== 'audio' || musicCut);
+                if (!many.length) return;
+                const lift = musicCut ? L.liftMusic() : null;
+                if (musicCut && !lift) return;
+                if (many.length > 1 || musicCut) { let out = []; commitM(d => { const idx = lift ? lift(d) : -1; out = splitMany(d, many.map(it => (it.kind === 'audio' ? { kind: 'sound', i: idx } : it)), t); }); selectItems(out); return; }
+                const c = cur(); if (!c || c.s.kind === 'effect' || !canSplit(c.layer, t)) return;
                 let ni = -1; commitM(d => { ni = splitLayer(d, c.s.kind, c.s.i, t); });
                 setSel({ kind: c.s.kind, i: ni });
             },
-            dup() { const many = live.current.items; if (many.length > 1) { let out = []; commitM(d => { out = duplicateMany(d, many); }); selectItems(out); return; } const c = cur(); if (!c) return; let ni = -1; commitM(d => { ni = duplicateLayer(d, c.s.kind, c.s.i); }); setSel({ kind: c.s.kind, i: ni }); },
+            dup() {
+                const L = live.current, many = L.items;
+                if (many.some(it => it.kind === 'audio')) {
+                    const lift = L.liftMusic(); if (!lift) return;
+                    let out = []; commitM(d => { const idx = lift(d); out = duplicateMany(d, many.map(it => (it.kind === 'audio' ? { kind: 'sound', i: idx } : it))); }); selectItems(out); return;
+                }
+                if (many.length > 1) { let out = []; commitM(d => { out = duplicateMany(d, many); }); selectItems(out); return; }
+                const c = cur(); if (!c) return; let ni = -1; commitM(d => { ni = duplicateLayer(d, c.s.kind, c.s.i); }); setSel({ kind: c.s.kind, i: ni });
+            },
             del() { const many = live.current.items; if (many.length > 1) { commitM(d => deleteMany(d, many)); setSel(null); return; } if (live.current.sel?.kind === 'audio') { live.current.removeAudio(); return; } const c = cur(); if (!c) return; commitM(d => removeLayer(d, c.s.kind, c.s.i)); setSelRaw(null); setSelKey(null); },
             ripple() { const many = live.current.items; if (!many.length) return; commitM(d => rippleDelete(d, many)); setSel(null); },
             trim(side) { const { items: many, time: t } = live.current; if (many.length) commitM(d => trimTo(d, many, +t.toFixed(3), side)); },
@@ -718,8 +741,8 @@ function EditorInner({ base, admin = null, studio = null }) {
     const keyHolder = selOk && selOk.kind !== 'audio' && selOk.kind !== 'effect' ? (selOk.kind === 'scene' ? tpl.scene : selLayer) : null;
     const trackDef = selOk && selOk.kind !== 'audio' ? tracksOf(selOk.kind).find(t => t.k === trackKey) : null;
     const tools = {
-        undo, redo, canUndo, canRedo, split: act.split, dup: act.dup, del: act.del, hide: act.hide, hasLayer: !!selLayer || items.length > 1, hidden: !!selLayer?.hidden,
-        canSplit: items.some(it => it.kind !== 'audio' && it.kind !== 'effect' && canSplit(getLayer(tpl, it), time)),
+        undo, redo, canUndo, canRedo, split: act.split, dup: act.dup, del: act.del, hide: act.hide, hasLayer: !!selLayer || items.length > 1, canDup: !!selLayer || items.length > 1 || selOk?.kind === 'audio', hidden: !!selLayer?.hidden,
+        canSplit: items.some(it => it.kind !== 'effect' && (it.kind === 'audio' ? !!tpl.audio && canSplit({ start: tpl.audio.start ?? 0, end: (tpl.audio.start ?? 0) + clipLen(tpl.audio) }, time) : canSplit(getLayer(tpl, it), time))),
         key: {
             enabled: !!trackDef && (selOk.kind === 'scene' || !!selLayer), trackLabel: trackDef?.l ?? '', toggle: act.keyToggle, jump: act.keyJump, del: act.keyDel, delAt: act.keyDelAt,
             here: !!trackDef && !!keyHolder && keyAtTime(keyHolder, selOk.kind, trackKey, time) >= 0, canDelete: !!selKeyOk,
@@ -925,8 +948,8 @@ function EditorInner({ base, admin = null, studio = null }) {
       {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {mobile && <nav className="ed-dock">{picking ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
-          {sel.kind !== 'audio' && sel.kind !== 'effect' && tool('Split', Scissors, act.split)}
-          {sel.kind !== 'audio' && tool('Copy', Copy, act.dup)}
+          {sel.kind !== 'effect' && tool('Split', Scissors, act.split)}
+          {tool('Copy', Copy, act.dup)}
           {tool('Delete', Trash2, () => { act.del(); setSheet(null); })}
           {sel?.kind === 'image' && clipTools()}
           {['text', 'image', 'sound', 'audio'].includes(sel?.kind) && tool('Add', Plus, addMore)}

@@ -810,7 +810,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const tall = tpl.height > tpl.width;
     // saved panel sizes are capped to the current screen, so a layout from a big monitor still fits a tablet
     const fit = (size, min, share) => Math.min(size, Math.max(min, Math.round(share)));
-    const lw = fit(layout.lw, 200, screen.w * 0.23), rw = fit(layout.rw, 240, screen.w * 0.27), th = fit(layout.th, 96, screen.h * 0.42);
+    const lw = fit(layout.lw, 200, screen.w * 0.23), rw = fit(layout.rw, 240, screen.w * 0.27), th = fit(layout.th, 96, screen.h * (layout.th === DEFAULT_LAYOUT.th ? 0.36 : 0.6)); // default height stays short on laptops; a dragged height is respected
     const videoW = fit(layout.vw ?? Math.round(clamp((screen.h - 174) * (tpl.width / tpl.height), 300, Math.max(300, screen.w * 0.4))), 260, screen.w * 0.34);
 
     if (onTemplatePage) {

@@ -78,3 +78,36 @@ img,video,iframe{max-width:100%}
 }
 @media(orientation:landscape) and (max-height:500px) and (pointer:coarse){.ed .ed-export{font-size:0;gap:0}}
 @media(max-width:360px){.pe header{gap:4px}.pe header .btn{padding-left:9px;padding-right:9px}}
+
+/* ---------- fit the window exactly on desktop, laptop and landscape tablet ---------- */
+
+/* template page: no page scroll; only the right-hand column scrolls */
+@media(min-width:900px),(orientation:landscape) and (min-width:600px){
+  .tp{box-sizing:border-box;width:100%;max-width:none;height:100vh;height:100dvh;overflow:hidden;padding:12px 16px;gap:12px 24px;
+    grid-template-columns:minmax(0,1fr) minmax(280px,440px);grid-template-rows:auto auto minmax(0,1fr)}
+  .tp>header{grid-column:1/-1;grid-row:1}
+  .tp>.tp-preview{grid-column:1;grid-row:2/4;position:static;align-self:stretch;height:auto;min-height:0}
+  .tp>.tp-projects{grid-column:2;grid-row:2}
+  .tp>.tp-side{grid-column:2;grid-row:3;min-height:0;overflow:auto;padding-right:4px}
+  .tp-side video{max-height:55dvh;background:#000}
+}
+
+/* video editor: one full-width toolbar, so the video keeps its whole column */
+@media(min-width:901px) and (min-height:501px),(min-width:901px) and (pointer:fine){
+  .ed{box-sizing:border-box;padding-top:46px}
+  .ed .ed-tools{position:absolute;top:0;left:0;right:0;height:46px;box-sizing:border-box;padding:0 10px;flex-wrap:nowrap;overflow-x:auto;background:var(--bg2);border-bottom:1px solid var(--line)}
+  .ed .ed-split.x{top:46px}
+  .ed .ed-name{max-width:260px}
+}
+
+/* photo editor: the photo scales to fill the space, small photos included */
+.pe-pic canvas{width:min(100cqw,calc(100cqh * var(--r,1)));height:auto;max-width:none;max-height:none}
+@media(min-width:900px) and (min-height:501px){
+  .pe{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto minmax(0,1fr)}
+  .pe header{grid-column:1/-1}
+  .pe footer{display:flex;flex-direction:column;min-height:0;overflow:auto;border-top:0;border-left:1px solid var(--line)}
+  .pe nav{order:-1;border-bottom:1px solid var(--line)}
+  .pe-tools,.pe nav{flex-wrap:wrap}
+  .pe nav button{flex:1 0 80px}
+  .pe label{flex:1 0 100%}
+}

@@ -41,7 +41,7 @@ function Inner({ rec, project, bmp }) {
     const begin = () => { merging.current = false; drag.current ??= {}; };
     const end = () => { merging.current = false; drag.current = null; };
 
-    useEffect(() => { draw(cv.current, bmp, s, 1200, cropping); }, [bmp, s, cropping]);
+    useEffect(() => { const el = cv.current; draw(el, bmp, s, 1200, cropping); el.style.setProperty('--r', el.width / el.height); }, [bmp, s, cropping]); // --r lets CSS fit it to the window
     const first = useRef(true);
     useEffect(() => { // save on every change
         if (first.current && s === project) return;

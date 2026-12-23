@@ -1,0 +1,8 @@
+.ed-focus{display:flex;flex:1;min-height:0;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.ed-focus-done{align-self:flex-end}
+.ed-focus-box{padding:12px;box-sizing:border-box;overflow:hidden;width:min(100%,52vh);aspect-ratio:1;display:grid;place-items:center;container-type:size}
+.ed-focus-pic{position:relative;line-height:0}
+.ed-focus canvas{max-width:100cqw;max-height:100cqh;touch-action:none;background:repeating-conic-gradient(#555 0 25%,#333 0 50%) 0 0/20px 20px}
+.ed-focus-crop{position:absolute;border:2px solid #fff;box-shadow:0 0 0 2000px #0009;}
+.ed-focus-crop span{position:absolute;width:24px;height:24px;margin:-12px;background:#fff;border-radius:50%;touch-action:none}
+.ed-focus-crop .lt{left:0;top:0}.ed-focus-crop .rt{right:0;top:0}.ed-focus-crop .lb{left:0;bottom:0}.ed-focus-crop .rb{right:0;bottom:0}

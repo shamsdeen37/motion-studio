@@ -35,6 +35,7 @@ import ExportOptions from '../editor/ExportOptions';
 import { renderFrame } from '../engine/renderer';
 import CaptionPanel from '../editor/CaptionPanel';
 import VoiceTools from '../editor/VoiceTools';
+import ImageFocus from '../editor/ImageFocus';
 import { denoise } from '../audio/denoise';
 import SizePanel from '../editor/SizePanel';
 import OpacitySlider from '../editor/OpacitySlider';
@@ -821,6 +822,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const isLayer = !!selOk && selOk.kind !== 'scene' && selOk.kind !== 'audio';
     const selLayer = isLayer ? getLayer(tpl, selOk) : null;
     const previewPhoto = (slots[selLayer?.slot] ?? slots.find(x => x?.bitmap))?.bitmap; // thumbnails for filters and effects use the selected photo, else the first one
+    // crop, green screen and cutout show the picture on its own
+    const focusMode = sel?.kind === 'image' && selLayer && !playing && !fs && ({ img: 'crop', chroma: 'chroma', cutout: 'cutout' }[mobile ? sheet : ''] ?? (!mobile && layout.right ? { 'Crop and turn': 'crop', 'Green screen': 'chroma', 'Remove background': 'cutout' }[dtab] : null));
+    const focusSrc = focusMode ? (selLayer.vid ? stageSources.video(selLayer, time) : stageSources[selLayer.slot]) : null;
     const keyHolder = selOk && selOk.kind !== 'audio' && selOk.kind !== 'effect' ? (selOk.kind === 'scene' ? tpl.scene : selLayer) : null;
     const trackDef = selOk && selOk.kind !== 'audio' ? tracksOf(selOk.kind).find(t => t.k === trackKey) : null;
     const tools = {
@@ -1040,7 +1044,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? (admin.state === 'draft' ? `editing the DRAFT “${admin.id}” (not visible to visitors)` : admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
         {fs && <div className="ed-fsbar"><button onClick={() => setPlaying(p => !p)} aria-label={playing ? 'Pause' : 'Play'}>{playing ? <Pause size={22}/> : <Play size={22}/>}</button><span>{time.toFixed(1)}s / {tpl.duration.toFixed(1)}s</span><button onClick={() => goFs(false)} aria-label="Exit full screen"><X size={22}/></button></div>}
-        <Stage tpl={tpl} sources={stageSources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={fs ? null : visualSel} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>
+        {focusSrc ? <ImageFocus mode={focusMode} src={focusSrc} sel={sel} layer={selLayer} commit={commitM} onDone={() => { setSheet(null); setDtab('Filter'); }}/> : <Stage tpl={tpl} sources={stageSources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={fs ? null : visualSel} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>}
         <ApplyAllButton sel={selOk} project={tpl} commit={commitM}/>
         <QuickBar project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del} onPreview={previewAnim}/>
         <div className="ed-transport">

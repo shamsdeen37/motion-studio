@@ -824,8 +824,12 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const previewPhoto = (slots[selLayer?.slot] ?? slots.find(x => x?.bitmap))?.bitmap; // thumbnails for filters and effects use the selected photo, else the first one
     const [fs, setFs] = useState(false); // full-screen preview (works everywhere; also asks the browser for real full screen)
     // crop, green screen and cutout show the picture on its own
-    const focusMode = sel?.kind === 'image' && selLayer && !playing && !fs && ({ img: 'crop', chroma: 'chroma', cutout: 'cutout' }[mobile ? sheet : ''] ?? (!mobile && layout.right ? { 'Crop and turn': 'crop', 'Green screen': 'chroma', 'Remove background': 'cutout' }[dtab] : null));
-    const focusSrc = focusMode ? (selLayer.vid ? stageSources.video(selLayer, time) : stageSources[selLayer.slot]) : null;
+    const PHONE = { img: 'crop', chroma: 'chroma', cutout: 'cutout', filt: 'filter', bg: 'bg', mask: 'mask' };
+    const TABS = { 'Crop and turn': 'crop', 'Green screen': 'chroma', 'Remove background': 'cutout', Background: 'bg', Mask: 'mask' };
+    const focusMode = sel?.kind === 'image' && selLayer && !playing && !fs && (mobile ? PHONE[sheet] ?? (sheet === 'right' ? TABS[dtab] ?? (dtab === 'Filter' ? 'filter' : null) : null) : layout.right ? TABS[dtab] : null);
+    const focusSrc = ['crop', 'chroma', 'cutout'].includes(focusMode) ? (selLayer.vid ? stageSources.video(selLayer, time) : stageSources[selLayer.slot]) : null;
+    // filter, background and mask: the real preview, with only the selected clip in it
+    const solo = ['filter', 'bg', 'mask'].includes(focusMode) ? { ...tpl, textLayers: [], stickerLayers: [], shapeLayers: [], lineLayers: [], effects: [], cuts: [], imageLayers: tpl.imageLayers.map((l, i) => (i === sel.i ? { ...l, txIn: undefined, txOut: undefined } : { ...l, start: -2, end: -1 })) } : null;
     const keyHolder = selOk && selOk.kind !== 'audio' && selOk.kind !== 'effect' ? (selOk.kind === 'scene' ? tpl.scene : selLayer) : null;
     const trackDef = selOk && selOk.kind !== 'audio' ? tracksOf(selOk.kind).find(t => t.k === trackKey) : null;
     const tools = {
@@ -1044,7 +1048,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? (admin.state === 'draft' ? `editing the DRAFT “${admin.id}” (not visible to visitors)` : admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
         {fs && <div className="ed-fsbar"><button onClick={() => setPlaying(p => !p)} aria-label={playing ? 'Pause' : 'Play'}>{playing ? <Pause size={22}/> : <Play size={22}/>}</button><span>{time.toFixed(1)}s / {tpl.duration.toFixed(1)}s</span><button onClick={() => goFs(false)} aria-label="Exit full screen"><X size={22}/></button></div>}
-        {focusSrc ? <ImageFocus mode={focusMode} src={focusSrc} sel={sel} layer={selLayer} commit={commitM} onDone={() => { setSheet(null); setDtab('Filter'); }}/> : <Stage tpl={tpl} sources={stageSources} time={time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={fs ? null : visualSel} setSel={setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>}
+        {focusSrc ? <ImageFocus mode={focusMode} src={focusSrc} sel={sel} layer={selLayer} commit={commitM} onDone={() => { setSheet(null); setDtab('Filter'); }}/> : <Stage tpl={solo ?? tpl} sources={stageSources} time={solo ? (selLayer.start + selLayer.end) / 2 : time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={fs || (solo && focusMode !== 'mask') ? null : visualSel} setSel={solo ? () => { } : setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>}
         <ApplyAllButton sel={selOk} project={tpl} commit={commitM}/>
         <QuickBar project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del} onPreview={previewAnim}/>
         <div className="ed-transport">

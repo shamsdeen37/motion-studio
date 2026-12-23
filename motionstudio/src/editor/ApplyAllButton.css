@@ -1,3 +1,11 @@
 .apply-bar{position:fixed;top:calc(52px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:45;display:flex;align-items:center;gap:6px;width:max-content;max-width:94vw;overflow-x:auto;padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);font-size:12px;white-space:nowrap}
 .apply-bar button{padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--t);font:inherit;cursor:pointer}
 .apply-bar button.on{border-color:var(--p);background:var(--p)}
+
+.apply-host{flex:none;position:sticky;top:0;z-index:2}
+.ed-left>.apply-host,.ed-right>.apply-host,.ed-tsheet>.apply-host{background:var(--bg2)}
+:is(.ed-left,.ed-right,.ed-tsheet)>.apply-host .apply-bar{position:static;transform:none;width:auto;max-width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;scrollbar-width:none}
+.apply-bar button{flex:none;min-height:36px}
+/* one look for every sheet header */
+.ed .ed-tsheet .ts-head{min-height:48px;padding:6px 10px}
+.ed .ed-tsheet .ts-head b{font-size:14px}

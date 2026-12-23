@@ -40,19 +40,21 @@ export default function ImageFocus({ mode, src, sel, layer, commit, onDone }) {
         }, 'crop-drag');
     };
     const pick = (e) => {
+        if (e.type === 'pointerdown') e.currentTarget.setPointerCapture(e.pointerId); else if (!e.buttons) return;
         const [u, v] = point(e), [x, y, w, h] = region(), t = document.createElement('canvas');
         t.width = t.height = 1;
         const g = t.getContext('2d');
         g.drawImage(src, x + u * (w - 1), y + v * (h - 1), 1, 1, 0, 0, 1, 1);
         const color = '#' + [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(n => n.toString(16).padStart(2, '0')).join('');
-        set(l => { l.chroma = { tolerance: 0.3, soft: 0.1, ...l.chroma, color }; });
+        set(l => { l.chroma = { tolerance: 0.3, soft: 0.1, ...l.chroma, color }; }, 'chroma-pick');
     };
     const pct = (n) => `${n * 100}%`;
     return (<div className="ed-focus">
         <button className="btn sm ed-focus-done" onClick={onDone}>Done</button>
         <div className="ed-focus-box">
             <div className="ed-focus-pic" style={{ transform: `scale(${fx},${fy}) rotate(${turn}deg)` }}>
-                <canvas ref={canvas} onPointerDown={mode === 'chroma' ? pick : undefined}/>
+                <canvas ref={canvas} onPointerDown={mode === 'chroma' ? pick : undefined} onPointerMove={mode === 'chroma' ? pick : undefined}
+                    style={turn % 180 ? { maxWidth: '100cqh', maxHeight: '100cqw' } : undefined}/>
                 {mode === 'crop' && <div className="ed-focus-crop" style={{ left: pct(c.l), top: pct(c.t), right: pct(c.r), bottom: pct(c.b) }}>
                     {['lt', 'rt', 'lb', 'rb'].map(h => <span key={h} className={h} aria-label="Drag to crop"
                         onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = h; }}
@@ -60,6 +62,6 @@ export default function ImageFocus({ mode, src, sel, layer, commit, onDone }) {
                 </div>}
             </div>
         </div>
-        {mode === 'chroma' && <p className="ed-hint">Tap the colour you want to remove.</p>}
+        {mode === 'chroma' && <p className="ed-hint"><i className="ed-focus-sw" style={{ background: layer.chroma?.color ?? 'transparent' }}/>Touch or drag on the picture to pick the colour</p>}
     </div>);
 }

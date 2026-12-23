@@ -38,6 +38,7 @@ import VoiceTools from '../editor/VoiceTools';
 import SoundPreview from '../editor/SoundPreview';
 import '../editor/deskDock.css';
 import Loader from '../components/Loader';
+import { applyMotion, clearMotion, motionsFor } from '../editor/presets';
 import ImageFocus from '../editor/ImageFocus';
 import { denoise } from '../audio/denoise';
 import SizePanel from '../editor/SizePanel';
@@ -943,7 +944,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     <input ref={cutPick} type="file" hidden accept="image/png,image/webp" onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
     <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>
     <div className={'ed ' + (tall ? 'tall' : 'wide') + (layout.left ? '' : ' no-left') + (layout.right ? '' : ' no-right') + (big ? ' big' : '')} style={{ '--vw': videoW + 'px', '--lw': (layout.left ? lw : 0) + 'px', '--rw': (layout.right ? rw : 0) + 'px', '--th': (big ? 150 : th) + 'px' }}>
-      <aside className={'ed-left' + (layout.left ? '' : ' off') + (sheet === 'left' ? ' sheet' : '')}>
+      <aside className={'ed-left' + (layout.left ? '' : ' off') + (sheet === 'left' ? ' sheet' : '') + (!mobile && tab === 'export' && layout.left ? ' pop' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('left')} title="Close this panel"><Check size={18}/> Done</button>
         {!mobile && <b className="ed-lib-title">{tabs.find(t => t[0] === tab)?.[1]}</b>}
         <div className="ed-tabs">{tabs.map(([id, n, Icon]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => (tab === id && !mobile ? L({ left: false }) : setTab(id))}><Icon size={17} aria-hidden="true"/>{n}</button>)}</div>
@@ -1029,10 +1030,11 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         {tab === 'audio' && <SoundPanel clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null} onFile={(f) => importSound(f, time)} onBeats={clipBeats} onSfx={(id) => addSfx(id, time)} dragSfx={(id) => dragItem('sfx', id)} onSet={(k, v) => commit(d => { d.audioClips[selOk.i][k] = v; }, `snd-${k}-${selOk.i}`)} onBeatCut={beatCut} time={time} onReverse={() => commit(d => reverseClip(d.audioClips[selOk.i]))} onSplit={act.split} onDup={act.dup} onDel={act.del} onLoop={(on) => commit(d => { const c = d.audioClips[selOk.i]; if (on) c.loop = true; else { delete c.loop; delete c.loopFrom; c.end = +Math.min(c.end, c.start + (c.fileDuration - (c.offset ?? 0)) / (c.speed ?? 1)).toFixed(3); } })} onSpeed={(v) => commit(d => setClipSpeed(d, selOk.i, v), `snd-speed-${selOk.i}`)} onFill={() => commit(d => { const c = d.audioClips[selOk.i]; c.loop = true; c.end = d.duration; })}/>}
 
         {tab === 'export' && <>
+          <button className="btn ghost sm ed-export-x" onClick={() => setTab('media')}>Close</button>
+          {!ready && !prog && <p className="err">To export, first replace all {base.requiredImages} demo photos with your own.</p>}
           <h4>Export · {tpl.width}×{tpl.height} · {tpl.fps}fps</h4>
           {!prog && <ExportOptions project={tpl} value={out} onChange={setOut} onCover={saveCover}/>}
           {!prog && <button className="btn" style={{ width: '100%', justifyContent: 'center' }} disabled={!ready} onClick={doExport}><Download size={16}/> Export MP4</button>}
-          {!ready && !prog && <p className="ed-hint">Replace all {base.requiredImages} demo photos with yours to export.</p>}
           {prog && <><div className="prog"><div style={{ width: `${(prog.frame / prog.total) * 100}%` }}/></div>
             <p className="ed-hint">{prog.frame}/{prog.total} frames · {Math.round((prog.frame / prog.total) * 100)}%{prog.etaSec != null && ` · ~${Math.ceil(prog.etaSec)}s left`}</p>
             <button className="btn ghost sm" onClick={() => abort.current?.abort()}>Cancel</button></>}
@@ -1110,6 +1112,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height);
         return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => setSheet(null)}/>;
       })()}
+      {sheet === 'anim' && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Animate</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><div className="ts-list">
+        {[{ id: '', name: 'None' }, ...motionsFor('image')].map(m => <button key={m.id} className={'ts-chip' + ((selLayer.motionId ?? '') === m.id ? ' on' : '')} onClick={() => { commitM(d => { const l = d.imageLayers[sel.i]; if (m.id) applyMotion(l, 'image', m, d.width, d.height); else clearMotion(l, 'image'); }); setTime(selLayer.start); setPlaying(true); }}>{m.name}</button>)}
+      </div></div></div>}
       {sheet === 'bg' && sel?.kind === 'image' && selLayer && <BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {sheet === 'tx' && sel?.kind === 'image' && (() => {
         const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null;
@@ -1147,6 +1152,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {['text', 'image', 'sound', 'audio'].includes(sel?.kind) && tool('Add', Plus, addMore)}
           {sel?.kind === 'image' && selLayer && tool('Replace', RefreshCw, () => document.getElementById('ed-replace')?.click())}
           {sel?.kind === 'text' ? tool('Edit', TypeIcon, () => setSheet(v => (v === 'text' ? null : 'text')), sheet === 'text') : sel?.kind === 'sound' || sel?.kind === 'audio' ? tool('Edit', SlidersHorizontal, () => { setTab('audio'); setSheet(v => (v === 'left' ? null : 'left')); }, sheet === 'left') : editTool('Edit')}
+          {sel.kind === 'image' && tool('Animate', Sparkles, () => setSheet(v => (v === 'anim' ? null : 'anim')), sheet === 'anim')}
           {sel.kind === 'image' && tool('Filter', Blend, () => setSheet(v => (v === 'filt' ? null : 'filt')), sheet === 'filt')}
           {sel.kind === 'image' && tool('Crop', Crop, () => setSheet(v => (v === 'img' ? null : 'img')), sheet === 'img')}
           {sel.kind === 'image' && tool('Background', ImageIcon, () => setSheet(v => (v === 'bg' ? null : 'bg')), sheet === 'bg')}

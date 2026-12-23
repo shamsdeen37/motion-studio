@@ -16,3 +16,10 @@
   .ed .ed-left .ed-tabs{display:none}
   .ed .ed-lib-title{display:block;margin:4px 0 10px;font-size:16px}
 }
+/* Export as a centred window on wide screens */
+.ed-export-x{display:none}
+@media (min-width:901px) and (min-height:501px){
+  .ed .ed-left.pop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,92vw);height:auto;max-height:86vh;overflow-y:auto;z-index:90;padding:18px;background:var(--bg2);border:1px solid var(--line);border-radius:16px;box-shadow:0 0 0 100vmax #000b}
+  .ed .ed-left.pop .ed-lib-title{display:none}
+  .ed .ed-left.pop .ed-export-x{display:block;margin-left:auto}
+}

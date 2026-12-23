@@ -242,3 +242,10 @@ export function currentLook(layer) {
     if (!look || lookCss(look, k) !== (layer.filter ?? '') || JSON.stringify(lookWash(look, k)) !== JSON.stringify(layer.wash ?? null)) return null;
     return { look, k: layer.look.k ?? DEFAULT_STRENGTH };
 }
+
+// Extra looks: every mood combined with every tone
+const MOODS = [['soft', 'Soft', 'portrait', { con: 0.95, bri: 1.06 }], ['rich', 'Rich', 'life', { sat: 1.3, con: 1.08 }], ['deep', 'Deep', 'movie', { con: 1.22, bri: 0.92 }],
+    ['airy', 'Airy', 'scenery', { bri: 1.12, con: 0.94, sat: 1.05 }], ['matte', 'Matte', 'retro', { con: 0.86, sat: 0.85, bri: 1.04 }], ['punch', 'Punch', 'pro', { sat: 1.45, con: 1.18 }]];
+const TONES = [['amber', 'Amber', '#ff9f1c'], ['teal', 'Teal', '#0fb5ae'], ['rose', 'Rose', '#ff5d8f'], ['mint', 'Mint', '#7ae582'],
+    ['azure', 'Azure', '#2f80ed'], ['violet', 'Violet', '#8b5cf6'], ['honey', 'Honey', '#ffd166'], ['slate', 'Slate', '#64748b']];
+for (const [m, mood, cat, p] of MOODS) for (const [t, tone, c] of TONES) LOOKS.push(L(cat, `x-${m}-${t}`, `${mood} ${tone}`, p, [[c, 'soft-light', 0.45]]));

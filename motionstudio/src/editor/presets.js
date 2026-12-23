@@ -25,6 +25,14 @@ export const MOTIONS = [
     { id: 'float', name: 'Float', make: (W, H, d) => ({ y: [k(0, 0), k(d / 2, -H * 0.015, 'easeInOut'), k(d, 0, 'easeInOut')] }) },
     { id: 'spin-in', name: 'Spin in', make: () => ({ rot: [k(0, -180), k(0.5, 0, 'easeOut')], scale: [k(0, 0), k(0.5, 1, 'easeOut')] }) },
     { id: 'heartbeat', name: 'Heartbeat', make: () => ({ scale: [k(0, 1), k(0.15, 1.15), k(0.3, 1), k(0.45, 1.12), k(0.6, 1)] }) },
+    { id: 'zoom-in', name: 'Zoom in', make: () => ({ scale: [k(0, 0.2), k(0.4, 1, 'easeOut')], opacity: [k(0, 0), k(0.2, 1)] }) },
+    { id: 'elastic', name: 'Elastic', make: () => ({ scale: [k(0, 0), k(0.2, 1.3, 'easeOut'), k(0.35, 0.85, 'easeInOut'), k(0.5, 1.08, 'easeInOut'), k(0.65, 1, 'easeInOut')] }) },
+    { id: 'roll-in', name: 'Roll in', make: (W) => ({ x: [k(0, -W * 0.3), k(0.6, 0, 'easeOut')], rot: [k(0, -120), k(0.6, 0, 'easeOut')], opacity: [k(0, 0), k(0.2, 1)] }) },
+    { id: 'flicker', name: 'Flicker', make: () => ({ opacity: [k(0, 0), k(0.08, 1), k(0.14, 0.2), k(0.22, 1), k(0.3, 0.4), k(0.4, 1)] }) },
+    { id: 'shake-loop', name: 'Shake', make: (W, H, d) => ({ x: Array.from({ length: Math.floor(d / 0.08) + 1 }, (_, i) => k(i * 0.08, (i % 2 ? 1 : -1) * W * 0.004)) }) },
+    { id: 'swing', name: 'Swing', make: (W, H, d) => ({ rot: Array.from({ length: Math.floor(d / 0.5) + 1 }, (_, i) => k(i * 0.5, i % 2 ? 6 : -6, 'easeInOut')) }) },
+    { id: 'zoom-out', name: 'Zoom out', make: (W, H, d) => ({ scale: [k(Math.max(0, d - 0.4), 1), k(d, 0.2, 'easeIn')], opacity: [k(Math.max(0, d - 0.3), 1), k(d, 0)] }) },
+    { id: 'fall-out', name: 'Fall away', make: (W, H, d) => ({ y: [k(Math.max(0, d - 0.5), 0), k(d, H * 0.2, 'easeIn')], opacity: [k(Math.max(0, d - 0.3), 1), k(d, 0)] }) },
     { id: 'rise', name: 'Rise from bottom', kinds: ['image'], make: (W, H) => ({ y: [k(0, H * 0.9), k(0.6, 0, 'easeOut')] }) },
     // shape-only presets (they animate the stretch tracks directly: grow from the layer's "Grows from" edge)
     { id: 'wipe-in', name: 'Wipe in (grow wide)', kinds: ['shape'], raw: true, make: () => ({ sx: [k(0, 0), k(0.5, 1, 'punch')] }) },
@@ -156,4 +164,14 @@ export function insertUserPreset(draft, preset, t, list) {
     if (preset.kind === 'effect') c.start = t; else { const d = c.end; c.start = t; c.end = t + d; }
     draft[list] = draft[list] ?? [];
     draft[list].push(c);
+}
+
+// Extra animations: every direction combined with every style, coming in and going out
+const DIRS = [['left', 'left', -1, 0], ['right', 'right', 1, 0], ['top', 'top', 0, -1], ['bottom', 'bottom', 0, 1]];
+const MOVES = [['glide', 'Glide', 'easeOut', 0, 1], ['bounce', 'Bounce', 'bounce', 0, 1], ['twist', 'Twist', 'easeOut', 25, 1], ['zoom', 'Zoom', 'easeOut', 0, 0.4]];
+for (const [d, dir, dx, dy] of DIRS) for (const [s, style, ease, rot, size] of MOVES) {
+    MOTIONS.push({ id: `in-${s}-${d}`, name: `${style} from ${dir}`, make: (W, H) => ({ x: [k(0, dx * W * 0.3), k(0.55, 0, ease)], y: [k(0, dy * H * 0.3), k(0.55, 0, ease)],
+        rot: [k(0, rot), k(0.55, 0, ease)], scale: [k(0, size), k(0.55, 1, ease)], opacity: [k(0, 0), k(0.2, 1)] }) });
+    if (s !== 'bounce') MOTIONS.push({ id: `out-${s}-${d}`, name: `${style} to ${dir}`, make: (W, H, len) => { const a = Math.max(0, len - 0.5); return {
+        x: [k(a, 0), k(len, dx * W * 0.3, 'easeIn')], y: [k(a, 0), k(len, dy * H * 0.3, 'easeIn')], rot: [k(a, 0), k(len, rot, 'easeIn')], scale: [k(a, 1), k(len, size, 'easeIn')], opacity: [k(a, 1), k(len, 0)] }; } });
 }

@@ -6,6 +6,7 @@ import Stage from '../editor/Stage';
 import MusicLibrary from '../editor/MusicLibrary';
 import { AUDIO_EXT, VIDEO_EXT } from '../audio/extract';
 import './template.css';
+import { trackView } from '../hooks/track';
 import NameDialog from '../components/NameDialog';
 
 const PHOTO = 'image/jpeg,image/png,image/webp';
@@ -20,6 +21,7 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
     const reelUrl = String(reel?.url ?? reel ?? '');
     const [projects, setProjects] = useState([]), [naming, setNaming] = useState(false);
     useEffect(() => { listProjects().then(l => setProjects(l.filter(r => r.templateId === templateId))).catch(() => { }); }, [templateId, saved]);
+    useEffect(() => { trackView(templateId); }, [templateId]);
     const done = items.filter(s => s.filled).length;
     return (<div className="tp">
         <header><Link to="/explore" className="btn ghost sm"><ChevronLeft size={15}/> Templates</Link><h1>{name}</h1><small>{saved}</small></header>

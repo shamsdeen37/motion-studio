@@ -7,6 +7,7 @@ import { API, DKEY, KEY, UKEY, call, clearSession, getUser, setSession } from '.
 import TeamPanel from './TeamPanel';
 import TemplateLibrary from './TemplateLibrary';
 import CreatorBoard from './CreatorBoard';
+import { Analytics, HomeOrder } from './AdminInsights';
 import ReelDialog from './ReelDialog';
 import { idOf, metaFrom, parseLoose, payloadOf, pretty, sigOf, toDrafts, tryParse, uid } from './adminParse';
 
@@ -289,7 +290,7 @@ export default function Admin() {
             <button className="btn ghost sm" title="Featured" aria-label="Featured" aria-pressed={!!t.featured} onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button>{copy}{del}
         </>;
     };
-    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(user?.role === 'admin' ? [['creators', 'Creators'], ['team', 'Team'], ['filters', 'Categories']] : [])];
+    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(user?.role === 'admin' ? [['analytics', 'Analytics'], ['home', 'Home page'], ['creators', 'Creators'], ['team', 'Team'], ['filters', 'Categories']] : [])];
     const idCount = drafts.reduce((m, d) => (d.check?.ok ? (m[d.check.id] = (m[d.check.id] ?? 0) + 1, m) : m), {});
     const okCount = drafts.filter(d => d.check?.ok).length;
 
@@ -368,6 +369,8 @@ export default function Admin() {
         </>}/> : <p className="adm-muted">Loading templates…</p>)}
 
       {tab === 'creators' && !isCreator && data && <CreatorBoard items={data.items} busy={busy} onApprove={approve} onUnpublish={(ids) => setStatus(ids, 'review')} onOpen={(n) => { setCreator(n); setTab('library'); }}/>}
+      {tab === 'analytics' && !isCreator && data && <Analytics items={data.items}/>}
+      {tab === 'home' && !isCreator && data && <HomeOrder items={data.items} taxonomy={T} busy={busy} onSave={(taxonomy) => guard(async () => { await call('/admin/taxonomy', { method: 'PUT', body: { taxonomy } }); await wrote(); setTax(null); setNote('Home page order saved.'); })}/>}
       {tab === 'team' && user?.role === 'admin' && <TeamPanel meId={user.id}/>}
 
       {tab === 'filters' && !isCreator && <>

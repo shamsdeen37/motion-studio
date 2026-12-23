@@ -52,3 +52,10 @@
   .adm input.in,.adm select.in,.adm textarea.in{max-width:100%!important;width:100%;font-size:16px}
   .modal{place-items:end stretch;padding:0}.modal form{width:auto;border-radius:16px 16px 0 0;padding-bottom:calc(22px + env(safe-area-inset-bottom,0px))}
 }
+/* breathing room */
+.adm h2,.adm h3{line-height:1.4}.adm h3{margin:28px 0 12px}.adm p{line-height:1.6;margin:10px 0}
+.adm .lib-info{gap:7px;padding:14px}.adm .lib-actions{gap:8px;padding-top:12px;margin-top:8px;border-top:1px solid var(--line)}
+.adm label{gap:6px}.adm table td,.adm table th{padding:12px 10px}.adm header{row-gap:14px}
+.ins ul{list-style:none;padding:0;margin:0}.ins li{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 20px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ins li span{display:flex;gap:8px;color:var(--m)}.ins button:not(.btn){background:none;border:1px solid var(--line);border-radius:8px;color:var(--t);padding:7px 12px;cursor:pointer;font:inherit}.ins button:disabled{opacity:.35}
+.bars{display:flex;align-items:flex-end;gap:3px;height:140px}.bars i{flex:1;min-height:2px;background:var(--p);border-radius:3px 3px 0 0}

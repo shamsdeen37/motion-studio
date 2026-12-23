@@ -6,6 +6,7 @@ pool.on('error', (e) => console.error('pg pool error:', e.message));
 
 /** Adds the review/approve column if the database predates it. Existing templates stay live ('approved'). Runs once at startup, so `npm run migrate` is not required for this. */
 export async function ensureSchema() {
+    await pool.query('create table if not exists template_views (template_id text not null, visitor text not null, day date not null default current_date, views int not null default 1, primary key (template_id, visitor, day))');
     await pool.query("alter table templates add column if not exists status text not null default 'approved'");
     await pool.query('alter table templates add column if not exists review_note text'); // why an admin sent it back
     await pool.query('alter table templates add column if not exists created_by int'); // users.id of the author (null = imported / legacy)

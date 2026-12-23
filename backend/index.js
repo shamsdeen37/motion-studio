@@ -226,5 +226,28 @@ app.put('/api/admin/taxonomy', ...admin, h(async (req, res) => {
     res.json({ ok: true });
 }));
 
+// Visit counting: one row per template, visitor and day. Only live templates are counted.
+app.post('/api/templates/:id/view', h(async (req, res) => {
+    const v = String(req.body?.visitor ?? '');
+    if (/^[0-9a-f-]{36}$/.test(v)) await S.pool.query(`insert into template_views (template_id, visitor) select id, $2 from templates where id = $1 and status = 'approved'
+        on conflict (template_id, visitor, day) do update set views = least(template_views.views + 1, 50)`, [req.params.id, v]);
+    res.json({ ok: true });
+}));
+app.get('/api/admin/analytics', ...admin, h(async (req, res) => {
+    const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 90), id = String(req.query.id ?? '');
+    const where = `day > current_date - $1::int and ($2 = '' or template_id = $2)`, args = [days, id];
+    const [total, daily, per] = await Promise.all([
+        S.pool.query(`select coalesce(sum(views),0)::int as views, count(distinct visitor)::int as users from template_views where ${where}`, args),
+        S.pool.query(`select to_char(d, 'YYYY-MM-DD') as day, coalesce(sum(v.views),0)::int as views, count(distinct v.visitor)::int as users
+            from generate_series(current_date - ($1::int - 1), current_date, interval '1 day') d left join template_views v on v.day = d::date and ($2 = '' or v.template_id = $2) group by d order by d`, args),
+        S.pool.query(`select template_id as id, coalesce(sum(views) filter (where day > current_date - $1::int),0)::int as views,
+            count(distinct visitor) filter (where day > current_date - $1::int)::int as users,
+            coalesce(sum(views) filter (where day > current_date - 7),0)::int as week,
+            coalesce(sum(views) filter (where day <= current_date - 7 and day > current_date - 14),0)::int as before
+            from template_views where day > current_date - greatest($1::int, 14) group by template_id`, [days]),
+    ]);
+    res.json({ ...total.rows[0], days: total.rows[0].views ? daily.rows : [], templates: per.rows });
+}));
+
 app.use((e, _req, res, _next) => { if (e.status && e.status < 500) return res.status(e.status).json({ error: e.message }); console.error(e); res.status(e.type === 'entity.too.large' ? 413 : 500).json({ error: e.type === 'entity.too.large' ? 'Upload too large.' : 'Server error.' }); });
 S.ensureSchema().then(() => M.ensureMusic()).then(() => U.ensureUsers({ username: ADMIN_USERNAME, password: ADMIN_PASSWORD })).then((r) => console.log(r.created ? `schema ok; first admin "${r.username}" created` : 'schema ok')).catch((e) => console.error('ensureSchema failed:', e.message)).finally(() => app.listen(PORT, () => console.log(`MotionStudio API on :${PORT}`)));

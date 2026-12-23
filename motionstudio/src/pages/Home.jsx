@@ -20,6 +20,21 @@ const MODES = [
     { to: '/photo', icon: ImageIcon, title: 'Photo editor', text: 'Crop, filter and add text to a photo.' },
 ];
 
+/** One Trending row. The admin's saved order wins; otherwise the automatic ranking. */
+function TrendingRow({ tax }) {
+    const { data } = usePage({ sort: 'trending', page: 1, size: 1000 });
+    const strip = useRef(null);
+    const scroll = (dir) => strip.current.scrollBy({ left: dir * strip.current.clientWidth * 0.85, behavior: 'smooth' });
+    const picked = (tax?.trending ?? []).map(id => data?.items.find(t => t.id === id)).filter(Boolean);
+    const list = picked.length ? picked : data?.items.slice(0, 12);
+    return (<section className="hm-row">
+        <div className="hm-head"><h2><Flame size={20}/> Trending</h2><Link to="/explore">View all</Link>
+            <button onClick={() => scroll(-1)} aria-label="Scroll Trending left"><ChevronLeft size={18}/></button>
+            <button onClick={() => scroll(1)} aria-label="Scroll Trending right"><ChevronRight size={18}/></button></div>
+        <div className="hm-strip" ref={strip}>{list ? list.map(t => <TemplateCard key={t.id} t={t} tax={tax}/>) : Array.from({ length: 5 }, (_, i) => <div key={i} className="card skel"/>)}</div>
+    </section>);
+}
+
 function CategoryRow({ id, title, count, tax }) {
     const { data } = usePage({ cat: id, sort: 'trending', page: 1, size: 20 }); // reads the cached listing, no extra server request
     const strip = useRef(null);
@@ -47,7 +62,7 @@ export default function Home() {
     const tax = meta?.taxonomy, counts = meta?.counts;
     const hero = trending.data?.items[0];
     const fests = tax ? tax.festivals.filter(f => counts.festival[f.id]) : [];
-    const cats = tax ? tax.categories.filter(c => counts.category[c.id]) : [];
+    const cats = tax ? tax.categories.filter(c => c.id !== 'trending' && counts.category[c.id]) : [];
     const go = (e) => { e.preventDefault(); nav(q.trim() ? `/explore?q=${encodeURIComponent(q.trim())}` : '/explore'); };
 
     return (<>
@@ -94,9 +109,7 @@ export default function Home() {
           </Link>); })}</div>
       </Row>}
 
-      <Row icon={Flame} title="Trending" to="/explore">
-        <div className="grid">{trending.data ? trending.data.items.map(t => <TemplateCard key={t.id} t={t} tax={tax}/>) : Array.from({ length: 8 }, (_, i) => <div key={i} className="card skel"/>)}</div>
-      </Row>
+      <TrendingRow tax={tax}/>
 
       <AdSlot label="Homepage banner"/>
 

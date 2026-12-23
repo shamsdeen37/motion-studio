@@ -1,3 +1,4 @@
+import { pathPoint } from '../engine/path';
 import { evaluate, zOf } from '../engine/animation';
 
 // ---- 2D affine matrices [a, b, c, d, e, f] (same convention as canvas setTransform)
@@ -115,8 +116,9 @@ export function computeFrames(tpl, sources, time, measure) {
     for (const ln of st.lines) {
         const L = ln.layer, pts = L.path.map(([x, y]) => [x * W, y * H]), tp = (p) => (sc.all ? pt(sceneM, p) : p); // tp = to screen
         const a = Math.min(ln.head, ln.tail), b = Math.max(ln.head, ln.tail);
-        if (b - a < 0.002) continue;
-        const poly = Array.from({ length: 25 }, (_, k) => { const t = a + ((b - a) * k) / 24, u = 1 - t; return tp([u * u * pts[0][0] + 2 * u * t * pts[1][0] + t * t * pts[2][0], u * u * pts[0][1] + 2 * u * t * pts[1][1] + t * t * pts[2][1]]); });
+        if (b - a < 0.002 || pts.length < 2) continue;
+        const m = 24 * Math.max(1, pts.length - 2);
+        const poly = Array.from({ length: m + 1 }, (_, k) => tp(pathPoint(pts, a + ((b - a) * k) / m)));
         const spts = pts.map(tp), bb = aabb(spts), pad = ((L.width ?? 3) + 8) * (sc.all ? sc.z : 1);
         const corners = [[bb.x0 - pad, bb.y0 - pad], [bb.x1 + pad, bb.y0 - pad], [bb.x1 + pad, bb.y1 + pad], [bb.x0 - pad, bb.y1 + pad]];
         put('line', 1, L, {

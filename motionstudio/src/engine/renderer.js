@@ -1,3 +1,4 @@
+import { pathPoint } from './path';
 import { maskClip } from './mask';
 import { chromaKey, eraseStrokes } from './chroma';
 import { cutFrame } from '../video/videoCutout';
@@ -7,10 +8,6 @@ const dims = (s) => ({ w: s.videoWidth || s.width, h: s.videoHeight || s.height 
 const FALLBACK_FONT = 'Impact, Arial Black, sans-serif';
 
 /** Quadratic bezier point. */
-const qb = (p0, p1, p2, t) => {
-    const u = 1 - t;
-    return [u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]];
-};
 
 /** Fill style: plain colour, or [top, bottom] vertical gradient spanning the text height. */
 function fillFor(ctx, fill, size) {
@@ -259,9 +256,9 @@ export function renderFrame(ctx, tpl, images, time) {
     };
     // sweeping curved lines
     const drawLine = ({ layer, head, tail, opacity }) => {
-        const [p0, p1, p2] = layer.path.map(([x, y]) => [x * W, y * H]);
+        const pts = (layer.path ?? []).map(([x, y]) => [x * W, y * H]);
         const a = Math.min(head, tail), b = Math.max(head, tail);
-        if (b - a < 0.002) return;
+        if (b - a < 0.002 || pts.length < 2) return;
         ctx.save();
         ctx.globalAlpha = opacity;
         ctx.strokeStyle = layer.color ?? '#fff';
@@ -269,8 +266,8 @@ export function renderFrame(ctx, tpl, images, time) {
         ctx.lineCap = 'round';
         ctx.shadowColor = layer.color ?? '#fff'; ctx.shadowBlur = 6;
         ctx.beginPath();
-        const n = 48;
-        for (let i = 0; i <= n; i++) { const [x, y] = qb(p0, p1, p2, a + ((b - a) * i) / n); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+        const n = 48 * Math.max(1, pts.length - 2);
+        for (let i = 0; i <= n; i++) { const [x, y] = pathPoint(pts, a + ((b - a) * i) / n); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
         ctx.stroke();
         ctx.restore();
     };

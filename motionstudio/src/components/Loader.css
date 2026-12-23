@@ -1,0 +1,6 @@
+.ldr{display:grid;place-content:center;justify-items:center;gap:16px;min-height:60vh;color:var(--t);font-size:14px}
+.ldr.full{position:fixed;inset:0;z-index:200;background:var(--bg)}
+.ldr-bars{display:flex;align-items:center;gap:7px;height:56px}
+.ldr-bars i{width:9px;height:100%;border-radius:5px;background:linear-gradient(var(--p),var(--a));animation:ldr 1s ease-in-out infinite}
+@keyframes ldr{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+@media (prefers-reduced-motion:reduce){.ldr-bars i{animation:none;transform:scaleY(.6)}}

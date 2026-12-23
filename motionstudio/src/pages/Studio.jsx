@@ -1,3 +1,4 @@
+import Loader from '../components/Loader';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
@@ -43,7 +44,7 @@ export default function Studio() {
     return (<div className="wrap sec">
         <div className="phead"><h1>Video editor</h1><button className="btn" onClick={() => setAdding(true)}><Plus size={16}/> New project</button></div>
         {error && <p role="alert">{error}</p>}
-        {list === null ? <p>Loading…</p> : !list.length ? <p>No projects yet. Choose New project to start one. Your work is saved in this browser.</p> : <div className="pgrid">{list.map(rec => (
+        {list === null ? <Loader/> : !list.length ? <p>No projects yet. Choose New project to start one. Your work is saved in this browser.</p> : <div className="pgrid">{list.map(rec => (
             <ProjectCard key={rec.id} rec={rec} to={linkTo(rec)} detail={`${rec.project.width}×${rec.project.height}`} onRename={() => setRenaming(rec)} onDownload={() => download(rec)}
                 onDelete={() => { if (window.confirm(`Delete “${rec.name}”? This cannot be undone.`)) removeProject(rec).then(refresh); }}/>))}</div>}
         {adding && <NameDialog title="New video project" initial="My video" onSubmit={create} onCancel={() => setAdding(false)}>

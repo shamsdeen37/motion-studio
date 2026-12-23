@@ -37,6 +37,7 @@ import CaptionPanel from '../editor/CaptionPanel';
 import VoiceTools from '../editor/VoiceTools';
 import SoundPreview from '../editor/SoundPreview';
 import '../editor/deskDock.css';
+import Loader from '../components/Loader';
 import ImageFocus from '../editor/ImageFocus';
 import { denoise } from '../audio/denoise';
 import SizePanel from '../editor/SizePanel';
@@ -119,7 +120,7 @@ export default function Editor() {
 function PublicEditor({ id }) {
     const { tpl: base, status } = useTemplateBody(id);
     if (status === 'loading')
-        return <div className="prose"><p>Loading template…</p></div>;
+        return <Loader text="Loading template…"/>;
     if (!base)
         return <div className="prose"><h1>{status === 'error' ? 'Could not load template' : 'Template not found'}</h1><Link to="/explore" className="btn">Back to templates</Link></div>;
     return <SavedTemplate key={base.id} base={base}/>;
@@ -135,7 +136,7 @@ function SavedTemplate({ base }) {
         loadSaved(rid, p ? undefined : base.id).then(v => on && set({ ...v, rid }));
         return () => { on = false; };
     }, [rid, p, base.id]);
-    if (s?.rid !== rid) return <div className="prose"><p>Loading your edit…</p></div>;
+    if (s?.rid !== rid) return <Loader text="Loading your edit…"/>;
     const name = s.rec?.name ?? (p ? `${base.name}, ${new Date(parseInt(p, 36)).toLocaleString()}` : base.name);
     return <EditorInner key={rid} base={base} saved={{ ...s, name, p }}/>;
 }
@@ -149,7 +150,7 @@ export function StudioEditor() {
         loadSaved(pid).then(({ rec, project }) => on && set({ pid, rec: rec && { ...rec, project } }));
         return () => { on = false; };
     }, [pid]);
-    if (s.pid !== pid) return <div className="prose"><p>Loading project…</p></div>;
+    if (s.pid !== pid) return <Loader text="Loading project…"/>;
     if (!s.rec) return <div className="prose"><h1>Project not found</h1><p>It may have been deleted, or made in another browser.</p><Link to="/studio" className="btn">My projects</Link></div>;
     return <EditorInner key={pid} base={s.rec.project} studio={s.rec}/>;
 }
@@ -166,7 +167,7 @@ function AdminEditor({ id, draftKey }) {
             .catch(e => on && set({ status: e.status === 404 ? 'missing' : e.status === 401 ? 'auth' : 'error', tpl: null, error: e.message }));
         return () => { on = false; };
     }, [id, isDraft]);
-    if (s.status === 'loading') return <div className="prose"><p>Loading template…</p></div>;
+    if (s.status === 'loading') return <Loader text="Loading template…"/>;
     if (!s.tpl) return <div className="prose"><h1>{s.status === 'auth' ? 'Admin session expired' : s.status === 'missing' ? 'Template not found' : 'Could not load template'}</h1><p>{s.status === 'auth' ? 'Log in again on the admin page, then reopen this template.' : s.error}</p><Link to="/admin" className="btn">Back to admin</Link></div>;
     return <EditorInner key={s.tpl.id} base={s.tpl} admin={{ mode: !isDraft ? 'live' : draftKey ? 'draft' : 'preview', id, draftKey, state: s.state }}/>;
 }
@@ -740,6 +741,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const src = uid('file'); keep(src, buf); saveAudio(`${base.id}:${src}`, bufferToWav(buf));
         placeSound(src, `Voice: ${text.slice(0, 24)}`, buf.duration, time);
     }
+    function grade(n, list) { // colour filter on the selected photos, or all of them
+        commit(d => { applyGrade(d, list, GRADES[n][1]); });
+    }
     function voiceProps() {
         const c = captionClip(), item = c && (c.video ? tpl.imageLayers : tpl.audioClips).find(x => x.id === c.id);
         const view = (clean) => <SoundPreview item={item} buffers={allBuffers} clean={clean} onPlay={() => setPlaying(false)}/>;
@@ -837,6 +841,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     useEffect(() => { // on wide screens the library and inspector are panels, not sheets
         if (!mobile && (sheet === 'left' || sheet === 'right')) L({ [sheet]: true });
     }, [sheet, mobile]);
+    useEffect(() => { document.documentElement.style.setProperty('--sw', `${layout.sw ?? 340}px`); }, [layout.sw]);
     const focusSrc = ['crop', 'chroma', 'cutout'].includes(focusMode) ? (selLayer.vid ? stageSources.video(selLayer, time) : stageSources[selLayer.slot]) : null;
     useEffect(() => { // keep the playhead on the clip being edited, so Done shows the result
         if (focusMode && (time < selLayer.start || time >= selLayer.end)) setTime(+((selLayer.start + selLayer.end) / 2).toFixed(3));
@@ -872,7 +877,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const addMore = () => { setTab(sel.kind === 'text' ? 'text' : sel.kind === 'image' ? 'media' : 'audio'); setSheet('left'); };
     // phone toolbar (InShot style): main tools, or actions for whatever is selected
     const tool = (label, Icon, onClick, on) => <button key={label} className={on ? 'on' : ''} onClick={onClick}><Icon size={22}/><span>{label}</span></button>;
-    const tabTool = (id, label, Icon) => tool(label, Icon, () => { if (sheet === 'left' && tab === id) setSheet(null); else openTab(id); }, sheet === 'left' && tab === id);
+    const tabTool = (id, label, Icon) => tool(label, Icon, () => { if (sheet === 'left' && tab === id) setSheet(null); else openTab(id); }, mobile ? sheet === 'left' && tab === id : !sheet && layout.left && tab === id);
     const editTool = (label) => tool(label, SlidersHorizontal, () => setSheet(v => (v === 'right' ? null : 'right')), sheet === 'right');
     // Speed, Freeze and Mask act on the selected clip, or else the clip under the playhead.
     const clipTool = (part) => {
@@ -940,6 +945,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     <div className={'ed ' + (tall ? 'tall' : 'wide') + (layout.left ? '' : ' no-left') + (layout.right ? '' : ' no-right') + (big ? ' big' : '')} style={{ '--vw': videoW + 'px', '--lw': (layout.left ? lw : 0) + 'px', '--rw': (layout.right ? rw : 0) + 'px', '--th': (big ? 150 : th) + 'px' }}>
       <aside className={'ed-left' + (layout.left ? '' : ' off') + (sheet === 'left' ? ' sheet' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('left')} title="Close this panel"><Check size={18}/> Done</button>
+        {!mobile && <b className="ed-lib-title">{tabs.find(t => t[0] === tab)?.[1]}</b>}
         <div className="ed-tabs">{tabs.map(([id, n, Icon]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => (tab === id && !mobile ? L({ left: false }) : setTab(id))}><Icon size={17} aria-hidden="true"/>{n}</button>)}</div>
 
         {tab === 'media' && <>
@@ -1121,7 +1127,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
       {sheet === 'cap' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Captions</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><CaptionPanel clip={captionClip()} commit={commit}/></div></div>}
       {sheet === 'ai' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>AI voice</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><VoiceTools onSpeech={addSpeech} onDenoise={cleanSound} {...voiceProps()}/></div></div>}
       {sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onAdd={addText} onDone={() => setSheet(null)} onPreview={previewAnim}/>}
-      {<nav className="ed-dock"><b className="ed-dock-title">{picking ? `Edit ${sel.kind === 'image' ? 'clip' : sel.kind}` : 'Add to your video, or click something to edit it'}</b>{picking && sel?.kind === 'sound' ? <>
+      {!mobile && sheet && sheet !== 'left' && sheet !== 'right' && <Splitter axis="x" dir={1} value={layout.sw ?? 340} min={260} max={560} onChange={v => L({ sw: v })} onReset={() => L({ sw: 340 })} style={{ position: 'fixed', left: 172 + (layout.sw ?? 340), top: 0, bottom: 0, width: 8, zIndex: 47 }}/>}
+      {<nav className="ed-dock">{!mobile && <div className="ed-dock-col"><b className="ed-dock-title">Add</b>{tabs.map(([id, n, Icon]) => tabTool(id, n, Icon))}</div>}
+        <div className="ed-dock-col"><b className="ed-dock-title">{picking ? 'Edit' : 'Tools'}</b>{picking && sel?.kind === 'sound' ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
           {SOUND_TOOLS.map(([id, label, Icon]) => tool(label, Icon, () => setSheet(v => (v === `snd-${id}` ? null : `snd-${id}`)), sheet === `snd-${id}`))}
           {tool('Split', Scissors, act.split)}
@@ -1143,8 +1151,10 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {sel.kind === 'image' && tool('Crop', Crop, () => setSheet(v => (v === 'img' ? null : 'img')), sheet === 'img')}
           {sel.kind === 'image' && tool('Background', ImageIcon, () => setSheet(v => (v === 'bg' ? null : 'bg')), sheet === 'bg')}
           {sel.kind === 'image' && tool('Transition', Shuffle, () => setSheet(v => (v === 'tx' ? null : 'tx')), sheet === 'tx')}
+        </> : !mobile ? <>
+          {tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tool('Canvas', Maximize, () => setSheet(v => (v === 'canvas' ? null : 'canvas')), sheet === 'canvas')}
         </> : <>
           {tool('Edit', Scissors, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tabTool('media', 'Media', ImageIcon)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}
-        </>}</nav>}
+        </>}</div></nav>}
     </div></>);
 }

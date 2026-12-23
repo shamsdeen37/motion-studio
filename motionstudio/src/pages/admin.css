@@ -59,3 +59,11 @@
 .ins ul{list-style:none;padding:0;margin:0}.ins li{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 20px;padding:12px 0;border-bottom:1px solid var(--line)}
 .ins li span{display:flex;gap:8px;color:var(--m)}.ins button:not(.btn){background:none;border:1px solid var(--line);border-radius:8px;color:var(--t);padding:7px 12px;cursor:pointer;font:inherit}.ins button:disabled{opacity:.35}
 .bars{display:flex;align-items:flex-end;gap:3px;height:140px}.bars i{flex:1;min-height:2px;background:var(--p);border-radius:3px 3px 0 0}
+/* grid on every screen, including phones */
+@media(max-width:640px){.lib-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.lib-card{display:flex}.lib-thumb{height:130px;min-height:0}.lib-info{padding:10px}.lib-actions .btn{flex:1}}
+@media(max-width:360px){.lib-grid{grid-template-columns:minmax(0,1fr)}}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;margin-top:16px}
+.chart{border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}.adm .chart h3{margin:0 0 14px;font-size:15px}
+.hbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;margin-top:12px;font-size:13px}.hbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbar i{grid-column:1/-1;height:8px;border-radius:9px;background:var(--p);min-width:2px}
+.bars.users i{background:#ec4899}

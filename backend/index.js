@@ -106,6 +106,8 @@ const isAdmin = (u) => u.role === 'admin';
 const owns = (u, t) => !!t && t.createdBy === u.id;
 const canSee = (u, t) => !!t && (isAdmin(u) || owns(u, t));
 const canEdit = (u, t) => !!t && (isAdmin(u) || (owns(u, t) && t.status !== 'approved'));
+// content changes and deletes: creators only while it is a draft (canEdit still lets them pull a review back)
+const canWrite = (u, t) => !!t && (isAdmin(u) || (owns(u, t) && t.status === 'draft'));
 const metaFor = (u, m) => { if (isAdmin(u) || !m || typeof m !== 'object') return m; const { featured, ...rest } = m; return rest; }; // only admins can feature
 const STATUSES = ['draft', 'review', 'approved'];
 
@@ -156,7 +158,7 @@ app.post('/api/admin/templates', auth, h(async (req, res) => {
     for (const { body, r } of built) {
         if (r.errors) { results.push({ id: nameOf(body), ok: false, errors: r.errors }); continue; }
         const ex = info.get(r.id);
-        if (ex && !canEdit(req.user, ex)) { results.push({ id: r.id, ok: false, errors: ['This id already belongs to another template that you cannot change. Rename it.'] }); continue; }
+        if (ex && !canWrite(req.user, ex)) { results.push({ id: r.id, ok: false, errors: ['This id already belongs to another template that you cannot change. Rename it.'] }); continue; }
         const miss = await M.missing(r.body);
         if (miss.length) { results.push({ id: r.id, ok: false, errors: miss }); continue; }
         good.push(r); results.push({ id: r.id, ok: true, warnings: r.warnings });
@@ -198,7 +200,7 @@ app.post('/api/admin/status', auth, h(async (req, res) => {
 app.put('/api/admin/templates/:id', auth, h(async (req, res) => {
     const ex = await S.getOne(req.params.id);
     if (!canSee(req.user, ex)) return res.status(404).json({ error: 'Not found.' });
-    if (!canEdit(req.user, ex)) return res.status(403).json({ error: 'This template is published. Only an admin can change it.' });
+    if (!canWrite(req.user, ex)) return res.status(403).json({ error: 'Only drafts can be edited. Pull it back from review first; live templates are changed by an admin.' });
     const r = S.build({ body: req.body?.body, meta: metaFor(req.user, req.body?.meta) }, ex);
     if (r.errors) return res.status(422).json({ error: r.errors.join(' '), errors: r.errors });
     const miss = await M.missing(r.body);
@@ -213,7 +215,7 @@ app.put('/api/admin/templates/:id', auth, h(async (req, res) => {
 app.delete('/api/admin/templates/:id', auth, h(async (req, res) => {
     const ex = (await S.getInfo([req.params.id])).get(req.params.id);
     if (!canSee(req.user, ex)) return res.status(404).json({ error: 'Not found.' });
-    if (!canEdit(req.user, ex)) return res.status(403).json({ error: 'Published templates can only be deleted by an admin.' });
+    if (!canWrite(req.user, ex)) return res.status(403).json({ error: 'Published templates can only be deleted by an admin.' });
     await S.deleteTemplate(req.params.id);
     res.json({ ok: true });
 }));
@@ -233,18 +235,19 @@ app.post('/api/templates/:id/view', h(async (req, res) => {
         on conflict (template_id, visitor, day) do update set views = least(template_views.views + 1, 50)`, [req.params.id, v]);
     res.json({ ok: true });
 }));
-app.get('/api/admin/analytics', ...admin, h(async (req, res) => {
+app.get('/api/admin/analytics', auth, h(async (req, res) => {
+    const mine = isAdmin(req.user) ? null : (await S.listForAdmin(req.user.id)).map(t => t.id);
     const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 90), id = String(req.query.id ?? '');
-    const where = `day > current_date - $1::int and ($2 = '' or template_id = $2)`, args = [days, id];
+    const where = `day > current_date - $1::int and ($2 = '' or template_id = $2) and ($3::text[] is null or template_id = any($3))`, args = [days, id, mine];
     const [total, daily, per] = await Promise.all([
         S.pool.query(`select coalesce(sum(views),0)::int as views, count(distinct visitor)::int as users from template_views where ${where}`, args),
         S.pool.query(`select to_char(d, 'YYYY-MM-DD') as day, coalesce(sum(v.views),0)::int as views, count(distinct v.visitor)::int as users
-            from generate_series(current_date - ($1::int - 1), current_date, interval '1 day') d left join template_views v on v.day = d::date and ($2 = '' or v.template_id = $2) group by d order by d`, args),
+            from generate_series(current_date - ($1::int - 1), current_date, interval '1 day') d left join template_views v on v.day = d::date and ($2 = '' or v.template_id = $2) and ($3::text[] is null or v.template_id = any($3)) group by d order by d`, args),
         S.pool.query(`select template_id as id, coalesce(sum(views) filter (where day > current_date - $1::int),0)::int as views,
             count(distinct visitor) filter (where day > current_date - $1::int)::int as users,
             coalesce(sum(views) filter (where day > current_date - 7),0)::int as week,
             coalesce(sum(views) filter (where day <= current_date - 7 and day > current_date - 14),0)::int as before
-            from template_views where day > current_date - greatest($1::int, 14) group by template_id`, [days]),
+            from template_views where day > current_date - greatest($1::int, 14) and ($2::text[] is null or template_id = any($2)) group by template_id`, [days, mine]),
     ]);
     res.json({ ...total.rows[0], days: total.rows[0].views ? daily.rows : [], templates: per.rows });
 }));

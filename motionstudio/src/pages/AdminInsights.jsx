@@ -2,18 +2,24 @@ import { useEffect, useState } from 'react';
 import { call } from './adminApi';
 
 const sum = (l, k) => l.reduce((n, r) => n + r[k], 0);
-function Bars({ days }) {
-    const max = Math.max(1, ...days.map(d => d.views));
+function Bars({ days, k = 'views' }) {
+    const max = Math.max(1, ...days.map(d => d[k]));
     if (!days.length) return <p className="adm-muted">No visits recorded in this period.</p>;
-    return <div className="bars">{days.map(d => <i key={d.day} title={`${d.day}: ${d.views} views, ${d.users} users`} style={{ height: `${d.views / max * 100}%` }}/>)}</div>;
+    return <div className={`bars ${k}`}>{days.map(d => <i key={d.day} title={`${d.day}: ${d.views} views, ${d.users} users`} style={{ height: `${d[k] / max * 100}%` }}/>)}</div>;
 }
 
-export function Analytics({ items }) {
-    const [range, setRange] = useState(30), [id, setId] = useState(''), [d, setD] = useState(null), [err, setErr] = useState('');
+function Ranked({ title, data }) {
+    const max = Math.max(1, ...data.map(x => x[1]));
+    return (<section className="chart"><h3>{title}</h3>{!data.some(x => x[1]) ? <p className="adm-muted">Nothing to show yet.</p>
+        : [...data].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, n]) => <div className="hbar" key={name}><span>{name}</span><b>{n}</b><i style={{ width: `${n / max * 100}%` }}/></div>)}</section>);
+}
+const totals = (list, key, val) => Object.entries(list.reduce((m, r) => ({ ...m, [key(r)]: (m[key(r)] ?? 0) + val(r) }), {}));
+
+export function Analytics({ items, isAdmin, initial = '' }) {
+    const [range, setRange] = useState(30), [id, setId] = useState(initial), [d, setD] = useState(null), [err, setErr] = useState('');
     useEffect(() => { setD(null); setErr(''); call(`/admin/analytics?days=${range}&id=${encodeURIComponent(id)}`).then(setD).catch(e => setErr(e.message)); }, [range, id]);
-    const info = new Map(items.map(t => [t.id, t]));
-    const rows = (d?.templates ?? []).filter(r => info.has(r.id)).map(r => ({ ...r, ...info.get(r.id), by: info.get(r.id).createdByName ?? 'Imported' }));
-    const makers = [...new Set(rows.map(r => r.by))].map(n => { const l = rows.filter(r => r.by === n); return { n, count: l.length, views: sum(l, 'views') }; }).sort((a, b) => b.views - a.views);
+    const seen = new Map((d?.templates ?? []).map(r => [r.id, r]));
+    const rows = items.map(t => ({ views: 0, users: 0, week: 0, before: 0, ...seen.get(t.id), ...t, by: t.createdByName ?? 'Imported' }));
     const trend = rows.filter(r => r.week > 0).sort((a, b) => (b.week - b.before) - (a.week - a.before)).slice(0, 5);
     return (<div className="ins">
         <div className="lib-bar">
@@ -22,14 +28,23 @@ export function Analytics({ items }) {
         </div>
         {err ? <p className="err">{err}</p> : !d ? <p className="adm-muted">Loading…</p> : <>
             <div className="stats-row"><div><strong>{d.views}</strong>Views</div><div><strong>{d.users}</strong>Users</div></div>
-            <h3>Daily views</h3><Bars days={d.days}/>
+            <div className="charts">
+                <section className="chart"><h3>Daily views</h3><Bars days={d.days}/></section>
+                <section className="chart"><h3>Daily users</h3><Bars days={d.days} k="users"/></section>
+                {!id && <>
+                    <Ranked title="Top templates" data={rows.map(r => [r.name === '' ? r.id : r.name, r.views])}/>
+                    <Ranked title="Views by category" data={totals(rows, r => r.category, r => r.views)}/>
+                    <Ranked title="Templates by status" data={totals(rows, r => ({ approved: 'Live', review: 'In review', draft: 'Draft' })[r.status], () => 1)}/>
+                    {isAdmin && <Ranked title="Views by creator" data={totals(rows, r => r.by, r => r.views)}/>}
+                </>}
+            </div>
             {!id && <>
                 <h3>Trending this week</h3>
-                <ul>{trend.map(r => <li key={r.id}><button onClick={() => setId(r.id)}>{r.name}</button><span>{r.week} views, {r.before} the week before</span></li>)}</ul>
-                <h3>Templates</h3>
-                <ul>{rows.sort((a, b) => b.views - a.views).map(r => <li key={r.id}><button onClick={() => setId(r.id)}>{r.name}</button><span>{r.views} views, {r.users} users</span></li>)}</ul>
-                <h3>Creators</h3>
-                <ul>{makers.map(m => <li key={m.n}><b>{m.n}</b><span>{m.views} views across {m.count} templates</span></li>)}</ul>
+                {trend.length ? <ul>{trend.map(r => <li key={r.id}><button onClick={() => setId(r.id)}>{r.name}</button><span>{r.week} views, {r.before} the week before</span></li>)}</ul> : <p className="adm-muted">No visits this week.</p>}
+                <h3>All templates</h3>
+                <div className="lib-grid">{[...rows].sort((a, b) => b.views - a.views).map(r => <article key={r.id} className="lib-card"><div className="lib-info">
+                    <strong>{r.name}</strong><span>{r.views} views</span><span className="adm-muted">{r.users} users</span>
+                    <div className="lib-actions"><button className="btn ghost sm" onClick={() => setId(r.id)}>Details</button></div></div></article>)}</div>
             </>}
         </>}
     </div>);

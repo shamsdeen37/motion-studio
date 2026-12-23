@@ -117,6 +117,7 @@ export default function Admin() {
     const [drafts, setDrafts] = useState(loadDrafts), [live, setLive] = useState(null), [cur, setCur] = useState(null);
     const [results, setResults] = useState(null), [importErrs, setImportErrs] = useState([]);
     const edRef = useRef(null);
+    const [stat, setStat] = useState('');
     const [reelAsk, setReelAsk] = useState(null), [creator, setCreator] = useState('');
     const [tab, setTab] = useState(() => (loadDrafts().length ? 'add' : 'library'));
     const [scratch, setScratch] = useState({ name: '', format: 'vertical', duration: 8, photos: 3 });
@@ -280,17 +281,21 @@ export default function Admin() {
         const edit = <><Link className="btn sm" to={`/editor/${t.id}?admin=1`}><Eye size={13}/> Visual edit</Link><button className="btn ghost sm" onClick={() => openLive(t.id)}><Pencil size={13}/> Details</button></>;
         const copy = <button className="btn ghost sm" title="Copy as a new draft" aria-label="Copy as a new draft" onClick={() => copyAsDraft(t.id)}><Copy size={13}/></button>;
         const del = <button className="btn ghost sm" title="Delete" aria-label="Delete" onClick={() => remove(t.id)}><Trash2 size={13}/></button>;
-        if (isCreator) return t.status === 'approved' ? <><Link className="btn ghost sm" to={`/editor/${t.id}`}>View</Link>{copy}</> : <>{edit}
-            {t.status === 'draft' ? <button className="btn sm" disabled={busy} onClick={() => submit([t.id])}><CheckCircle2 size={13}/> Send to review</button>
-                : <button className="btn ghost sm" disabled={busy} onClick={() => withdraw([t.id])}><Undo2 size={13}/> Withdraw</button>}{del}</>;
+        const chart = <button className="btn ghost sm" onClick={() => { setStat(t.id); setTab('analytics'); }}>Analytics</button>;
+        // creators: edit only drafts; in review they can pull it back; live is read-only
+        if (isCreator) {
+            if (t.status === 'approved') return <><Link className="btn ghost sm" to={`/editor/${t.id}`}>View</Link>{chart}{copy}</>;
+            if (t.status === 'review') return <><button className="btn sm" disabled={busy} onClick={() => withdraw([t.id])}><Undo2 size={13}/> Pull back to edit</button>{chart}</>;
+            return <>{edit}<button className="btn sm" disabled={busy} onClick={() => submit([t.id])}><CheckCircle2 size={13}/> Send to review</button>{chart}{del}</>;
+        }
         return <>
             {t.status === 'review' && <><button className="btn sm" disabled={busy} onClick={() => approve([t.id])}><CheckCircle2 size={13}/> Approve</button><button className="btn ghost sm" disabled={busy} onClick={() => sendBack(t.id)}><Undo2 size={13}/> Send back</button></>}
             {edit}
             {t.status === 'approved' && <><Link className="btn ghost sm" to={`/editor/${t.id}`}>View</Link><button className="btn ghost sm" onClick={() => unpublish(t.id)}><Undo2 size={13}/> Unpublish</button></>}
-            <button className="btn ghost sm" title="Featured" aria-label="Featured" aria-pressed={!!t.featured} onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button>{copy}{del}
+            <button className="btn ghost sm" title="Featured" aria-label="Featured" aria-pressed={!!t.featured} onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button>{chart}{copy}{del}
         </>;
     };
-    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(user?.role === 'admin' ? [['analytics', 'Analytics'], ['home', 'Home page'], ['creators', 'Creators'], ['team', 'Team'], ['filters', 'Categories']] : [])];
+    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ...(isCreator ? [['analytics', 'Analytics']] : []), ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(user?.role === 'admin' ? [['analytics', 'Analytics'], ['home', 'Home page'], ['creators', 'Creators'], ['team', 'Team'], ['filters', 'Categories']] : [])];
     const idCount = drafts.reduce((m, d) => (d.check?.ok ? (m[d.check.id] = (m[d.check.id] ?? 0) + 1, m) : m), {});
     const okCount = drafts.filter(d => d.check?.ok).length;
 
@@ -302,7 +307,7 @@ export default function Admin() {
       {!isCreator && data && <div className="stats-row">{[['approved', 'Live'], ['review', 'Waiting for you'], ['draft', 'Drafts']].map(([s, l]) => <div key={s}><strong>{data.items.filter(t => t.status === s).length}</strong>{l}</div>)}
         <div><strong>{new Set(data.items.map(t => t.createdByName ?? 'Imported')).size}</strong>Creators</div></div>}
       {reelAsk && <ReelDialog name={reelAsk.body.name ?? 'template'} initial={reelAsk.body.reel?.url ?? (typeof reelAsk.body.reel === 'string' ? reelAsk.body.reel : '')} onSubmit={sendWithReel} onCancel={() => setReelAsk(null)}/>}
-      <nav className="adm-nav" aria-label="Sections">{tabs.map(([id, text]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{text}</button>)}</nav>
+      <nav className="adm-nav" aria-label="Sections">{tabs.map(([id, text]) => <button key={id} aria-pressed={tab === id} onClick={() => { setStat(''); setTab(id); }}>{text}</button>)}</nav>
       {showPw && <ChangePassword onClose={() => setShowPw(false)}/>}
       {note && <p className={note.bad ? 'err' : ''} style={note.bad ? undefined : { color: OK }}>{note.text}</p>}
 
@@ -369,7 +374,7 @@ export default function Admin() {
         </>}/> : <p className="adm-muted">Loading templates…</p>)}
 
       {tab === 'creators' && !isCreator && data && <CreatorBoard items={data.items} busy={busy} onApprove={approve} onUnpublish={(ids) => setStatus(ids, 'review')} onOpen={(n) => { setCreator(n); setTab('library'); }}/>}
-      {tab === 'analytics' && !isCreator && data && <Analytics items={data.items}/>}
+      {tab === 'analytics' && data && <Analytics items={data.items} isAdmin={!isCreator} initial={stat} key={stat}/>}
       {tab === 'home' && !isCreator && data && <HomeOrder items={data.items} taxonomy={T} busy={busy} onSave={(taxonomy) => guard(async () => { await call('/admin/taxonomy', { method: 'PUT', body: { taxonomy } }); await wrote(); setTax(null); setNote('Home page order saved.'); })}/>}
       {tab === 'team' && user?.role === 'admin' && <TeamPanel meId={user.id}/>}
 

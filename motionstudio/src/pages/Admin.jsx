@@ -293,7 +293,7 @@ export default function Admin() {
     const idCount = drafts.reduce((m, d) => (d.check?.ok ? (m[d.check.id] = (m[d.check.id] ?? 0) + 1, m) : m), {});
     const okCount = drafts.filter(d => d.check?.ok).length;
 
-    return (<div className="wrap sec">
+    return (<div className="wrap sec adm">
       <header className="adm-head">
         <h2>{isCreator ? 'Creator studio' : 'Template admin'} {user && <small className="adm-muted" style={{ fontSize: 14 }}>{user.displayName}</small>}</h2>
         <div style={{ display: 'flex', gap: 8 }}><button className="btn ghost sm" onClick={() => setShowPw(v => !v)}>Change password</button><button className="btn ghost sm" onClick={logout}>Log out</button></div>
@@ -301,7 +301,7 @@ export default function Admin() {
       {!isCreator && data && <div className="stats-row">{[['approved', 'Live'], ['review', 'Waiting for you'], ['draft', 'Drafts']].map(([s, l]) => <div key={s}><strong>{data.items.filter(t => t.status === s).length}</strong>{l}</div>)}
         <div><strong>{new Set(data.items.map(t => t.createdByName ?? 'Imported')).size}</strong>Creators</div></div>}
       {reelAsk && <ReelDialog name={reelAsk.body.name ?? 'template'} initial={reelAsk.body.reel?.url ?? (typeof reelAsk.body.reel === 'string' ? reelAsk.body.reel : '')} onSubmit={sendWithReel} onCancel={() => setReelAsk(null)}/>}
-      <div className="adm-tabs">{tabs.map(([id, text]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{text}</button>)}</div>
+      <nav className="adm-nav" aria-label="Sections">{tabs.map(([id, text]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{text}</button>)}</nav>
       {showPw && <ChangePassword onClose={() => setShowPw(false)}/>}
       {note && <p className={note.bad ? 'err' : ''} style={note.bad ? undefined : { color: OK }}>{note.text}</p>}
 

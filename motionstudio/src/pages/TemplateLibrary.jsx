@@ -9,6 +9,13 @@ const author = (t) => t.createdByName ?? 'Imported';
 const day = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Date unknown');
 const src = (u) => (/^(https?:|data:|\/)/.test(u) ? u : `${import.meta.env.BASE_URL}templates/${u}`);
 
+/** Two main actions stay visible; the rest sit behind "More". */
+function Actions({ children }) {
+    const [open, setOpen] = useState(false);
+    return (<div className={open ? 'lib-actions open' : 'lib-actions'}>{children}
+        <button className="btn ghost sm more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Less' : 'More'}</button></div>);
+}
+
 /** Templates grouped by category, with who made each one and when. */
 export default function TemplateLibrary({ items, categories, isAdmin, actions, bulk, creator = '' }) {
     const [cat, setCat] = useState(''), [status, setStatus] = useState(''), [who, setWho] = useState(creator);
@@ -51,7 +58,7 @@ export default function TemplateLibrary({ items, categories, isAdmin, actions, b
                         <span className="adm-muted">Created {day(t.added)}</span>
                         <span className="adm-muted">{t.duration}s, {t.requiredImages} photos, {t.lang}</span>
                         {t.status === 'draft' && t.reviewNote && <span className="lib-note">Fix: {t.reviewNote}</span>}
-                        <div className="lib-actions">{actions(t)}</div>
+                        <Actions>{actions(t)}</Actions>
                     </div>
                 </article>)}</div>
             </section>)}

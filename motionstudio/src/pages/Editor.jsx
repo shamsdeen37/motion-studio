@@ -954,8 +954,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           <div className="ed-addtiles">{[['Add photos', ImageIcon, IMAGE_ACCEPT, addMoreImages], ['Add videos', Play, VIDEO_ACCEPT, (f) => addVideos(f, time)]].map(([n, Icon, accept, run]) => <label key={n}><Icon size={22}/>{n}<input type="file" hidden multiple accept={accept} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) run(f); e.target.value = ''; }}/></label>)}</div>
           {studio && <>
             <p className="ed-hint"><Link to="/studio">← My projects</Link> · {saved}</p>
-            <label className="ed-field">Video length (seconds)<input key={tpl.duration} className="in" type="number" min={Math.ceil(minLength)} max={600} step={1} defaultValue={tpl.duration}
-              onBlur={e => { const v = clamp(+e.target.value || tpl.duration, minLength, 600); e.target.value = v; if (v !== tpl.duration) commit(d => { d.duration = v; }); }}
+            <label className="ed-field">Video length (seconds)<input key={tpl.duration} className="in" type="number" min={Math.ceil(minLength)} step={1} defaultValue={tpl.duration}
+              onBlur={e => { const v = Math.max(+e.target.value || tpl.duration, minLength); e.target.value = v; if (v !== tpl.duration) commit(d => { d.duration = v; }); }}
               onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}/></label>
           </>}
           <h4>{studio ? `Photos · ${filled}` : `Photos · ${filled}/${base.requiredImages}`}</h4>
@@ -999,7 +999,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             <button className="cat" onClick={() => clipSoundAsMusic(videoClip)}>Use its sound as music</button>
             <button className="cat" onClick={() => saveClipSound(videoClip, 'mp3')}>Save audio (MP3)</button>
             <button className="cat" onClick={() => saveClipSound(videoClip, 'wav')}>Save audio (WAV)</button></div>}
-          {videoClip && <label className="ed-field">Clip volume<input type="range" min={0} max={2} step={0.05} value={videoClip.volume ?? 1} onChange={e => commit(d => { d.imageLayers[selOk.i].volume = +e.target.value; }, `vol-${selOk.i}`)}/></label>}
+          {videoClip && <label className="ed-field">Clip volume<input type="range" min={0} max={4} step={0.05} value={videoClip.volume ?? 1} onChange={e => commit(d => { d.imageLayers[selOk.i].volume = +e.target.value; }, `vol-${selOk.i}`)}/></label>}
           <AdSlot label="Below preview"/>
         </>}
 
@@ -1011,7 +1011,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           <h4>Quick text edit</h4>
           {tpl.textLayers.map((t, i) => !shown[i] ? null : (<div className="ed-field" key={t.id ?? i} style={{ display: 'block' }}>
             <label style={{ display: 'block', marginBottom: 4 }}>Text {i + 1}{t.id ? ` · ${t.id}` : ''}</label>
-            <input className="in" style={{ width: '100%' }} value={t.text} maxLength={40} onFocus={() => setSel({ kind: 'text', i })} onChange={e => setText(i, { text: base.keepCase ? e.target.value : e.target.value.toUpperCase() })}/>
+            <input className="in" style={{ width: '100%' }} value={t.text} onFocus={() => setSel({ kind: 'text', i })} onChange={e => setText(i, { text: base.keepCase ? e.target.value : e.target.value.toUpperCase() })}/>
             <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
               <input type="color" value={colorOf(t)} onChange={e => setText(i, { color: e.target.value })}/>
               <input type="range" min={20} max={500} value={t.size} style={{ flex: 1, accentColor: '#8B5CF6' }} onChange={e => setText(i, { size: +e.target.value })}/>

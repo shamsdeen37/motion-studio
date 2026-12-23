@@ -27,16 +27,16 @@ export default function SoundTools({ part, clip, onSet, onSpeed, onBeats, onBeat
                 <div className="ts-list">{SFX.map(s => <Chip key={s.id} onClick={() => { onSfx(s.id); onDone(); }}>♪ {s.name}</Chip>)}</div>
             </>}
             {part === 'volume' && <>
-                <Slider label="Volume" min={0} max={2} value={clip.volume ?? 1} onChange={v => onSet('volume', v)}/>
+                <Slider label="Volume" min={0} max={4} value={clip.volume ?? 1} onChange={v => onSet('volume', v)}/>
                 <Chip on={clip.muted} onClick={() => onSet('muted', clip.muted ? undefined : true)}>Mute</Chip>
             </>}
             {part === 'fade' && <>
-                <Slider label="Fade in (s)" min={0} max={5} value={clip.fadeIn ?? 0} onChange={v => onSet('fadeIn', v)}/>
-                <Slider label="Fade out (s)" min={0} max={5} value={clip.fadeOut ?? 0} onChange={v => onSet('fadeOut', v)}/>
+                <Slider label="Fade in (s)" min={0} max={60} value={clip.fadeIn ?? 0} onChange={v => onSet('fadeIn', v)}/>
+                <Slider label="Fade out (s)" min={0} max={60} value={clip.fadeOut ?? 0} onChange={v => onSet('fadeOut', v)}/>
             </>}
             {part === 'speed' && <>
                 <div className="ts-list">{[0.5, 1, 1.5, 2].map(s => <Chip key={s} on={(clip.speed ?? 1) === s} onClick={() => onSpeed(s)}>{s}x</Chip>)}</div>
-                <Slider label="Speed" min={0.25} max={4} value={clip.speed ?? 1} onChange={onSpeed}/>
+                <Slider label="Speed" min={0.1} max={10} value={clip.speed ?? 1} onChange={onSpeed}/>
                 <Chip on={clip.keepPitch} onClick={() => onSet('keepPitch', clip.keepPitch ? undefined : true)}>Keep original pitch</Chip>
             </>}
             {part === 'beats' && <div className="ts-list"><Chip onClick={() => onBeats(clip)}>Find beats</Chip><Chip onClick={() => onBeatCut(2)}>Cut photos to beats</Chip></div>}

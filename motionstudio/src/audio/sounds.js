@@ -2,7 +2,7 @@ import { applyFx, PITCH } from './voiceFx';
 import { stretched } from './stretch';
 // Extra music / sound-effect clips (project.audioClips) and the player + exporter mix for all tracks.
 // clip: { id, src, name, start, end, offset, fileDuration, volume, fadeIn, fadeOut, hidden, speed }
-// speed (0.25-4, default 1): the clip plays the file faster or slower. start/end are timeline seconds, offset is a position in the file,
+// speed (0.1-10, default 1): the clip plays the file faster or slower. start/end are timeline seconds, offset is a position in the file,
 // so the part of the file that is used is (end - start) * speed long.
 import { clipLen, fileTimeAt, schedule } from './audio';
 import { automate, reversed, voiceSpans } from './mix';

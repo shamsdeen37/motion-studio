@@ -59,7 +59,7 @@ function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
         <label style={field}>Category<select className="in" value={item.meta.category ?? ''} onChange={e => setMeta('category', e.target.value)}><Opts list={T?.categories ?? []} cur={item.meta.category}/></select></label>
         <label style={field}>Festival<select className="in" value={item.meta.festival ?? ''} onChange={e => setMeta('festival', e.target.value)}><Opts list={T?.festivals ?? []} cur={item.meta.festival} blank="— none —"/></select></label>
         <label style={field}>Language<select className="in" value={item.meta.lang ?? 'en'} onChange={e => setMeta('lang', e.target.value)}><Opts list={T?.languages ?? []} cur={item.meta.lang}/></select></label>
-        <label style={field}>Card text (hook)<input className="in" value={item.meta.hook ?? ''} maxLength={80} onChange={e => setMeta('hook', e.target.value)}/></label>
+        <label style={field}>Card text (hook)<input className="in" value={item.meta.hook ?? ''} onChange={e => setMeta('hook', e.target.value)}/></label>
         <label style={field}>Tags (comma separated)<input className="in" value={item.meta.tags ?? ''} onChange={e => setMeta('tags', e.target.value)}/></label>
         <label style={field}>Thumbnail (https:// URL, or path under public/templates/)<input className="in" value={item.meta.thumb ?? ''} onChange={e => setMeta('thumb', e.target.value)}/></label>
         {canFeature && <label style={{ ...field, alignContent: 'end' }}><span><input type="checkbox" checked={!!item.meta.featured} onChange={e => setMeta('featured', e.target.checked)}/> Featured (shown first)</span></label>}
@@ -322,8 +322,8 @@ export default function Admin() {
       <div style={{ ...box, marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
         <label style={field}>Or start from scratch — name<input className="in" placeholder="My new template" value={scratch.name} onChange={e => setScratch(s => ({ ...s, name: e.target.value }))}/></label>
         <label style={field}>Format<select className="in" value={scratch.format} onChange={e => setScratch(s => ({ ...s, format: e.target.value }))}><option value="vertical">Vertical 9:16</option><option value="horizontal">Horizontal 16:9</option><option value="square">Square 1:1</option></select></label>
-        <label style={field}>Seconds<input className="in" type="number" min={1} max={120} style={{ width: 80 }} value={scratch.duration} onChange={e => setScratch(s => ({ ...s, duration: e.target.value }))}/></label>
-        <label style={field}>Photos<input className="in" type="number" min={1} max={20} style={{ width: 80 }} value={scratch.photos} onChange={e => setScratch(s => ({ ...s, photos: e.target.value }))}/></label>
+        <label style={field}>Seconds<input className="in" type="number" min={1} style={{ width: 80 }} value={scratch.duration} onChange={e => setScratch(s => ({ ...s, duration: e.target.value }))}/></label>
+        <label style={field}>Photos<input className="in" type="number" min={1} style={{ width: 80 }} value={scratch.photos} onChange={e => setScratch(s => ({ ...s, photos: e.target.value }))}/></label>
         <button className="btn sm" disabled={busy} onClick={newFromScratch}>Create blank template</button>
       </div>
       {importErrs.length > 0 && <ul style={{ margin: '10px 0', paddingLeft: 18, fontSize: 13, color: BAD }}>{importErrs.map((e, i) => <li key={i}>{e}</li>)}</ul>}

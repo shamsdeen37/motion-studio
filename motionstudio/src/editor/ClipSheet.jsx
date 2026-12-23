@@ -14,7 +14,7 @@ export default function ClipSheet({ part, sel, layer, commit, time, setMsg, onCu
         };
         return (<div>
             <div className="ed-chips">{[0.25, 0.5, 1, 1.5, 2, 4].map(s => <button key={s} className="cat" aria-pressed={(layer.speed ?? 1) === s} onClick={() => set(s)}>{s < 1 ? `Slow ${s}x` : `${s}x`}</button>)}</div>
-            <label className="ed-field">Speed {(layer.speed ?? 1).toFixed(2)}x<input type="range" min={0.25} max={4} step={0.05} value={layer.speed ?? 1} onChange={e => set(+e.target.value)}/></label>
+            <label className="ed-field">Speed {(layer.speed ?? 1).toFixed(2)}x<input type="range" min={0.1} max={10} step={0.05} value={layer.speed ?? 1} onChange={e => set(+e.target.value)}/></label>
             <p className="ed-hint">Speed curve (the clip’s own sound is muted while a curve is on)</p>
             <div className="sz">{[['', ['None', [1, 1]]], ...Object.entries(CURVES)].map(([id, [name, pts]]) => <button key={name} className={(layer.curve ?? '') === id ? 'on' : ''} onClick={() => edit(l => {
                 if (id) { if (!l.curve) l.volumeBefore = l.volume ?? 1; l.curve = id; l.volume = 0; }

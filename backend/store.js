@@ -114,8 +114,8 @@ export function blank(opts = {}) {
     const [fw, fh] = FORMATS[opts.format] ?? FORMATS.vertical;
     const num = (v, d, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
     const width = Math.round(num(opts.width, fw, 120, 4000)), height = Math.round(num(opts.height, fh, 120, 4000));
-    const duration = num(opts.duration, 8, 1, 120), fps = Math.round(num(opts.fps, 30, 12, 60)), photos = Math.round(num(opts.photos, 3, 1, 20));
-    const name = String(opts.name ?? '').trim().slice(0, 120) || 'New template';
+    const duration = num(opts.duration, 8, 1, 36000), fps = Math.round(num(opts.fps, 30, 12, 60)), photos = Math.round(num(opts.photos, 3, 1, 500));
+    const name = String(opts.name ?? '').trim() || 'New template';
     const r = (n) => +n.toFixed(3), seg = duration / photos;
     return {
         id: slug(name) || 'new_template', name, width, height, duration: r(duration), fps, requiredImages: photos, beats: [],
@@ -132,7 +132,7 @@ export function blank(opts = {}) {
 
 // ---------------------------------------------------------------- normalise one template -> DB row
 export const slug = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80);
-const tagsOf = (t) => (Array.isArray(t) ? t : String(t ?? '').split(',')).map(x => String(x).trim().toLowerCase()).filter(Boolean).map(x => x.slice(0, 40)).slice(0, 15);
+const tagsOf = (t) => (Array.isArray(t) ? t : String(t ?? '').split(',')).map(x => String(x).trim().toLowerCase()).filter(Boolean);
 
 /** input: { body?, meta? }. existing (for edits): { id, body, meta }. Returns { id, row, body, warnings } or { errors }. */
 export function build({ body, meta }, existing) {
@@ -149,8 +149,8 @@ export function build({ body, meta }, existing) {
     return {
         id, body: clean, warnings,
         row: {
-            id, name: String(b.name ?? id).slice(0, 120), category, festival: m.festival ? slug(m.festival) : null, lang,
-            tags: tagsOf(m.tags), hook: String(m.hook ?? '').slice(0, 80), thumb: String(m.thumb ?? '').slice(0, 300),
+            id, name: String(b.name ?? id), category, festival: m.festival ? slug(m.festival) : null, lang,
+            tags: tagsOf(m.tags), hook: String(m.hook ?? ''), thumb: String(m.thumb ?? ''),
             duration: b.duration, width: b.width, height: b.height, required_images: b.requiredImages,
             featured: !!m.featured, added: /^\d{4}-\d{2}-\d{2}$/.test(m.added) ? m.added : null,
         },

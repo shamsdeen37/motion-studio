@@ -190,7 +190,7 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
                 {camHandles}
             </svg>}
             {!playing && <button className={'ed-camchip' + (camSel ? ' on' : '')} title={camSel ? 'Camera selected: drag the picture to move it, corner dots zoom, round dot rotates. Each drag sets keyframes at the playhead.' : 'Select the camera to drag it'} onPointerDown={e => e.stopPropagation()} onClick={() => setSel(camSel ? null : { kind: 'scene', i: 0 })}>🎥 Camera</button>}
-            {ef && editLayer && <input className="ed-textedit" autoFocus value={editLayer.text} maxLength={60}
+            {ef && editLayer && <input className="ed-textedit" autoFocus value={editLayer.text}
                 style={{ left: ef.center[0] * k, top: ef.center[1] * k, width: Math.min(dw - 8, 230) }}
                 onFocus={begin} onBlur={() => { end(); setEditing(null); }} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
                 onChange={e => onEditText(editing, e.target.value)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); e.stopPropagation(); }} />}

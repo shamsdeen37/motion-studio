@@ -14,7 +14,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(compression()); // gzip: manifest + template bodies shrink ~5-8x (matters for Render's free bandwidth)
 app.use(cors({ origin: CORS_ORIGIN ? CORS_ORIGIN.split(',').map(s => s.trim()) : true, maxAge: 86400 }));
-app.use(express.json({ limit: '25mb' }));
+app.use(express.json({ limit: '100mb' }));
 const h = (fn) => (req, res, next) => fn(req, res).catch(next);
 
 // ---------------------------------------------------------------- accounts: admin + creator (stored in the database, see users.js)

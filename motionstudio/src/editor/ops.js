@@ -114,9 +114,9 @@ export function splitLayer(d, kind, i, t) {
     return i + 1;
 }
 
-/** Changes a sound clip's speed (0.25-4). The clip keeps its start; its end moves so the same part of the file is still used. */
+/** Changes a sound clip's speed (0.1-10). The clip keeps its start; its end moves so the same part of the file is still used. */
 export function setClipSpeed(d, i, speed) {
-    const c = d.audioClips[i], s = Math.min(4, Math.max(0.25, +speed || 1)), span = (c.end - c.start) * (c.speed ?? 1);
+    const c = d.audioClips[i], s = Math.min(10, Math.max(0.1, +speed || 1)), span = (c.end - c.start) * (c.speed ?? 1);
     const room = c.loop ? Infinity : (c.fileDuration - (c.offset ?? 0)) / s;
     c.end = +Math.min(d.duration, c.start + Math.min(span / s, room)).toFixed(3);
     if (s === 1) delete c.speed; else c.speed = +s.toFixed(2);

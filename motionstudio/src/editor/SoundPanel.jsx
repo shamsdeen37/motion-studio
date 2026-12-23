@@ -4,7 +4,7 @@ import { SFX } from '../audio/sounds';
 import { kfAt } from '../audio/mix';
 import { MEDIA_ACCEPT } from '../audio/extract';
 
-const SLIDERS = [['volume', 'Volume', 0, 2], ['fadeIn', 'Fade in (s)', 0, 5], ['fadeOut', 'Fade out (s)', 0, 5]];
+const SLIDERS = [['volume', 'Volume', 0, 4], ['fadeIn', 'Fade in (s)', 0, 60], ['fadeOut', 'Fade out (s)', 0, 60]];
 
 export function Recorder({ onFile }) {
     const rec = useRef(null), [on, setOn] = useState(false), [err, setErr] = useState('');
@@ -67,7 +67,7 @@ export default function SoundPanel({ clip, onFile, onSfx, onSet, onBeatCut, drag
             <h4>Sound effect</h4>
             <div className="ed-chips">{[['', 'None'], ...FX].map(([id, name]) => <button key={id} className="cat" aria-pressed={(clip.fx ?? '') === id} style={(clip.fx ?? '') === id ? { outline: '2px solid #38bdf8' } : undefined} onClick={() => onSet('fx', id)}>{name}</button>)}</div>
             {SLIDERS.map(([k, name, min, max]) => <label key={k} className="ed-field">{name}<input type="range" min={min} max={max} step={0.05} value={clip[k] ?? (k === 'volume' ? 1 : 0)} onChange={e => onSet(k, +e.target.value)} /></label>)}
-            <label className="ed-field">Speed {(clip.speed ?? 1).toFixed(2)}x<input type="range" min={0.25} max={4} step={0.05} value={clip.speed ?? 1} onChange={e => onSpeed(+e.target.value)} /></label>
+            <label className="ed-field">Speed {(clip.speed ?? 1).toFixed(2)}x<input type="range" min={0.1} max={10} step={0.05} value={clip.speed ?? 1} onChange={e => onSpeed(+e.target.value)} /></label>
             <div className="ed-chips">{[0.5, 1, 1.5, 2].map(s => <button key={s} className="cat" onClick={() => onSpeed(s)}>{s}x</button>)}</div>
             <label className="ed-field" style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={!!clip.keepPitch} onChange={e => onSet('keepPitch', e.target.checked || undefined)} />Keep the original pitch</label>
             <p className="ed-hint">{clip.keepPitch ? 'Only the pace changes. Long files may pause briefly the first time you play them.' : 'Faster sounds higher, slower sounds lower.'} The clip gets shorter or longer on the timeline to match.</p>

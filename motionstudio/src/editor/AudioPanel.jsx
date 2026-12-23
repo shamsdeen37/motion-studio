@@ -49,9 +49,9 @@ export default function AudioPanel({ project: p, buffer, commit, time, onImport,
             {!buffer && <p className="ed-hint" style={{ color: '#f59e0b' }}>The audio file isn’t loaded on this device. Press Replace and choose “{a.name}” again to hear and export it.</p>}
             <button className="btn sm" disabled={!buffer} onClick={onUnlock}>Split, speed and effects</button>
             <p className="ed-hint">Turns the music into a normal sound clip. Detect beats first, because detection only works before this. Undo reverses it.</p>
-            <div className="ed-field"><label>Volume</label><Num v={a.volume ?? 1} min={0} max={1.5} step={0.01} onChange={v => set('volume', v)} /></div>
-            <div className="ed-field"><label>Fade in (s)</label><Num v={a.fadeIn ?? 0} min={0} max={8} step={0.1} onChange={v => set('fadeIn', v)} /></div>
-            <div className="ed-field"><label>Fade out (s)</label><Num v={a.fadeOut ?? 0} min={0} max={8} step={0.1} onChange={v => set('fadeOut', v)} /></div>
+            <div className="ed-field"><label>Volume</label><Num v={a.volume ?? 1} min={0} max={4} step={0.01} onChange={v => set('volume', v)} /></div>
+            <div className="ed-field"><label>Fade in (s)</label><Num v={a.fadeIn ?? 0} min={0} max={60} step={0.1} onChange={v => set('fadeIn', v)} /></div>
+            <div className="ed-field"><label>Fade out (s)</label><Num v={a.fadeOut ?? 0} min={0} max={60} step={0.1} onChange={v => set('fadeOut', v)} /></div>
             <div className="ed-field"><label>Starts at (s)</label><Num v={a.start} min={0} max={p.duration} step={0.05} onChange={v => set('start', Math.max(0, v))} /></div>
             <div className="ed-field"><label>Use from (s)</label><Num v={a.trimStart} min={0} max={Math.max(0.1, (a.trimEnd ?? a.fileDuration) - 0.1)} step={0.05} onChange={v => set('trimStart', Math.max(0, v))} /></div>
             <div className="ed-field"><label>Use until (s)</label><Num v={a.trimEnd ?? a.fileDuration} min={Math.min(a.fileDuration, a.trimStart + 0.1)} max={a.fileDuration} step={0.05} onChange={v => set('trimEnd', Math.min(a.fileDuration, v))} /></div>

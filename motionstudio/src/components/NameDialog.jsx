@@ -13,7 +13,7 @@ export default function NameDialog({ title, initial = '', action = 'Create', onS
     return (<dialog ref={ref} className="name-dlg" aria-label={title} onCancel={e => { e.preventDefault(); onCancel(); }}>
         <form onSubmit={e => { e.preventDefault(); if (name.trim()) onSubmit(name.trim()); }}>
             <h2>{title}</h2>
-            <label>Project name<input ref={input} className="in" value={name} maxLength={60} required autoFocus onChange={e => setName(e.target.value)}/></label>
+            <label>Project name<input ref={input} className="in" value={name} required autoFocus onChange={e => setName(e.target.value)}/></label>
             {children}
             <div className="row">
                 <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>

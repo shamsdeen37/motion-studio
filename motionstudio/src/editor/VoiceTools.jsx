@@ -15,7 +15,7 @@ export default function VoiceTools({ onSpeech, onDenoise, preview, cleanPreview 
     }
     return (<div>
         <p className="ts-h">Text to speech (English)</p>
-        <textarea className="in" rows={3} maxLength={300} value={text} placeholder="Type what the voice should say" onChange={e => setText(e.target.value)}/>
+        <textarea className="in" rows={3} value={text} placeholder="Type what the voice should say" onChange={e => setText(e.target.value)}/>
         <div className="ed-chips">{VOICES.map(([v, n]) => <button key={v} className={voice === v ? 'on' : ''} onClick={() => setVoice(v)}>{n}</button>)}</div>
         <button className="btn sm" disabled={busy || !text.trim()} onClick={speak}>{busy ? 'Working…' : 'Create voice'}</button>
         <p className="ts-h">Noise reduction</p>

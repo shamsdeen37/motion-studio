@@ -117,7 +117,7 @@ function CameraMoves({ project, time, commit }) {
     const [len, setLen] = useState(1), [str, setStr] = useState(1);
     return (<div className="ed-kf">
         <h5>Quick moves <small>(starts at the playhead {time.toFixed(2)}s)</small></h5>
-        <div className="ed-field"><label>Takes (seconds)</label><Num v={len} min={0.2} max={5} step={0.1} onChange={v => setLen(Math.max(0.1, v))} /></div>
+        <div className="ed-field"><label>Takes (seconds)</label><Num v={len} min={0.2} max={30} step={0.1} onChange={v => setLen(Math.max(0.1, v))} /></div>
         <div className="ed-field"><label>Strength</label><select className="in" value={str} onChange={e => setStr(+e.target.value)}>{STRENGTHS.map(([n, v]) => <option key={n} value={v}>{n}</option>)}</select></div>
         <div className="ed-chips">{CAM_MOVES.map(([id, label]) => <button key={id} className="cat" onClick={() => commit(d => addCamMove(d, id, time, len, str, project.width, project.height))}>{label}</button>)}</div>
         <p className="ed-hint">Press a button to add the move at the playhead. Press several in a row for a longer path (move the playhead between them). Fine-tune by dragging the picture in the preview.</p>
@@ -174,7 +174,7 @@ function Global({ project: p, commit, time, setTime, trackKey, setTrackKey, selK
     const setP = (path, v) => commit(d => setPath(d, path, v), `g-${path}`);
     return (<div>
         <h4>Project</h4>
-        <div className="ed-field"><label>Duration (s)</label><Num v={p.duration} min={1} max={90} step={0.1} onChange={v => setP('duration', Math.max(1, v))} /></div>
+        <div className="ed-field"><label>Duration (s)</label><Num v={p.duration} min={1} max={600} step={0.1} onChange={v => setP('duration', Math.max(1, v))} /></div>
         <div className="ed-field"><label>Frame rate</label><select className="in" value={p.fps} onChange={e => setP('fps', +e.target.value)}>{[24, 30, 60].map(f => <option key={f}>{f}</option>)}</select></div>
         <h4>Background</h4>
         <div className="ed-field"><label>Type</label><select className="in" value={bg ? (bg.type ?? 'radial') : 'none'} onChange={e => commit(d => { const v = e.target.value; if (v === 'none') delete d.background; else d.background = BG_DEFAULTS[v]; })}>

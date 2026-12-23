@@ -8,13 +8,12 @@ import crypto from 'node:crypto';
 
 const env = process.env;
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
-export const MAX_BYTES = 25 * 1024 * 1024;
 export const MIME_EXT = { 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/webm': 'weba' };
 const EXT_MIME = { mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', weba: 'audio/webm', webm: 'audio/webm' };
 const newId = () => crypto.randomUUID();
 const checkUpload = ({ mime, size }) => {
     if (!MIME_EXT[mime]) throw bad(`Unsupported type "${mime}". Use MP3, M4A/AAC, WAV, OGG or WEBM.`);
-    if (!(size > 0 && size <= MAX_BYTES)) throw bad(`File must be between 1 byte and ${MAX_BYTES / 1048576} MB.`);
+    if (!(size > 0)) throw bad('The file is empty.');
 };
 
 // ---------------------------------------------------------------- Cloudinary

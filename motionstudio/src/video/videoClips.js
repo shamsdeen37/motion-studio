@@ -21,9 +21,9 @@ export const sourceTime = (l, t) => Math.min(Math.max(0, (l.vidDur ?? 0) - 0.05)
 const r3 = (n) => +n.toFixed(3);
 const shiftFrom = (d, from, by, skip) => { for (const l of d.imageLayers) if (l !== skip && l.start >= from - 0.001) { l.start = r3(l.start + by); l.end = r3(l.end + by); } };
 
-/** 0.25-4. The same part of the video plays; the clip gets shorter or longer and later clips move with it. */
+/** 0.1-10. The same part of the video plays; the clip gets shorter or longer and later clips move with it. */
 export function setVideoSpeed(d, i, speed) {
-    const l = d.imageLayers[i], s = Math.min(4, Math.max(0.25, speed)), oldEnd = l.end;
+    const l = d.imageLayers[i], s = Math.min(10, Math.max(0.1, speed)), oldEnd = l.end;
     const end = r3(l.start + ((l.end - l.start) * (l.speed ?? 1)) / s);
     shiftFrom(d, oldEnd, end - oldEnd, l);
     l.end = end; l.speed = +s.toFixed(2);

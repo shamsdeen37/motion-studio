@@ -45,3 +45,15 @@ a{color:inherit;text-decoration:none}h1,h2,h3{margin:0}
 .grid .card h3{font-size:11px;line-height:1.3;margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .grid .card .meta,.grid .card .btn{display:none}
 }
+
+/* phone + tablet: keep the menu (it used to be hidden), as a second row under the logo */
+@media(max-width:900px){
+  .nav .wrap{flex-wrap:wrap;height:auto;gap:8px;padding-top:10px;padding-bottom:8px}
+  .nav .wrap>.btn{margin-left:auto}
+  .nav nav{display:flex;order:3;width:100%;margin:0;gap:22px;overflow-x:auto;white-space:nowrap;padding:4px 0}
+}
+/* text and list pages sit in the middle of wide screens */
+.prose{width:100%;margin:0 auto}
+.proj{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.proj>a{flex:1;min-width:160px}
+@media(min-width:1600px){.wrap{max-width:1440px}}

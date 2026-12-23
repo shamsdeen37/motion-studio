@@ -55,3 +55,6 @@ a.hm-mode:hover,a.hm-mode:focus-visible{border-color:var(--p)}
 .hm-strip{display:grid;grid-auto-flow:column;grid-auto-columns:220px;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:6px 2px 12px;scrollbar-width:thin}
 .hm-strip>*{scroll-snap-align:start}.hm-strip .skel{aspect-ratio:9/16}
 @media(max-width:760px){.hm-modes{grid-template-columns:1fr;gap:10px}.hm-mode{padding:14px}.hm-strip{grid-auto-columns:44vw}.hm-head button{display:none}}
+.hm-modes{margin-top:24px}
+/* phone + tablet: headline and search first, live preview under them */
+@media(max-width:860px){.hero2-demo{order:0}}

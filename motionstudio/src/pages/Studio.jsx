@@ -26,7 +26,7 @@ export default function Studio() {
         {error && <p role="alert">{error}</p>}
         <h2>My projects</h2>
         {list === null ? <p>Loading…</p> : !list.length ? <p>No projects yet. Pick a size above to start one.</p> : list.map(rec => (
-            <p key={rec.id}><Link to={rec.templateId ? `/editor/${rec.templateId}${rec.id.split(':')[2] ? `?p=${rec.id.split(':')[2]}` : ''}` : `/studio/${rec.id}`}><b>{rec.name}</b></Link> · {rec.project.width}×{rec.project.height} · {new Date(rec.updated).toLocaleString()}{' '}
+            <p key={rec.id} className="proj"><Link to={rec.templateId ? `/editor/${rec.templateId}${rec.id.split(':')[2] ? `?p=${rec.id.split(':')[2]}` : ''}` : `/studio/${rec.id}`}><b>{rec.name}</b></Link> · {rec.project.width}×{rec.project.height} · {new Date(rec.updated).toLocaleString()}{' '}
                 <button className="btn ghost sm" onClick={() => download(rec)}>Download JSON</button>{' '}
                 <button className="btn ghost sm" onClick={() => { if (window.confirm(`Delete “${rec.name}”? This cannot be undone.`)) removeProject(rec).then(refresh); }}>Delete</button></p>
         ))}

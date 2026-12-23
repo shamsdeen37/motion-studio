@@ -1,0 +1,11 @@
+.pe{display:flex;flex-direction:column;height:100vh;height:100dvh}
+.pe header{display:flex;align-items:center;gap:6px;padding:8px;border-bottom:1px solid var(--line)}.pe header small{flex:1;color:var(--m);font-size:11px}
+.pe main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:10px;container-type:size}
+.pe-pic{position:relative;line-height:0;touch-action:none;overflow:hidden}
+.pe-pic canvas{max-width:calc(100cqw - 20px);max-height:calc(100cqh - 20px)}
+.pe-pic i{position:absolute;border:2px solid #fff;box-shadow:0 0 0 2000px #0008;pointer-events:none}
+.pe footer{border-top:1px solid var(--line);background:var(--bg2)}
+.pe-tools,.pe nav{display:flex;gap:8px;padding:8px;overflow-x:auto;align-items:center}
+.pe button:not(.btn),.pe-tools>input:not([type=color]){flex:none;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:#fff;text-transform:capitalize}
+.pe button.on{border-color:var(--p);background:#8b5cf633}.pe nav button{flex:1}
+.pe label{display:flex;flex:none;flex-direction:column;font-size:12px;text-transform:capitalize;min-width:140px}

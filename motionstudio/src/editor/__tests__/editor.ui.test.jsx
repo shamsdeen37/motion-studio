@@ -25,7 +25,7 @@ beforeAll(async () => {
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 const tpl = templates.find(t => t.id === 'attitude_edit_001'); // text 0: x = centre, y = 1500, visible 0.2s – 6.47s
-const open = () => render(<MemoryRouter initialEntries={[`/editor/${tpl.id}`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+const open = () => render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
 const toClient = (x, y) => ({ clientX: VIEW.left + x / 2, clientY: VIEW.top + y / 2, button: 0 });
 const scrub = (c, t) => fireEvent.change(c.container.querySelector('.ed-transport input[type=range]'), { target: { value: String(t) } });
 const field = (label) => screen.getByText(label, { selector: 'label' }).parentElement.querySelector('input[type=number]');

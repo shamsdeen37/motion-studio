@@ -44,12 +44,13 @@ import { uid } from '../editor/useProject';
 import { useVideos } from '../video/useVideos';
 import { addVideoLayer, freezeAt } from '../video/videoClips';
 import { Upload as ExportIcon, Wand2 as PresetIcon, Maximize as BigIcon, Minimize as SmallIcon } from 'lucide-react';
-import { fileRefs, getProject, putProject } from '../editor/projects';
+import { loadSaved, templateRecordId } from '../editor/projects';
+import { useAutosave } from '../editor/useAutosave';
 import FxPanel, { FX_MIME, EFFECTS } from '../editor/FxPanel';
 import { cutsOf, removeTransition, setTransition } from '../editor/cuts';
 import { applyGrade, pairsFor, placeEffect, tryEffect } from '../editor/transitions';
 import { GRADES } from '../editor/schema';
-import EntryGate from '../editor/EntryGate';
+import TemplatePage from './TemplatePage';
 import '../editor/editor.css';
 
 const TEXT_STYLES = [['Title', 'YOUR TITLE', 0.12], ['Subtitle', 'Your subtitle', 0.06], ['Caption', 'Your caption', 0.038]];
@@ -93,7 +94,22 @@ function PublicEditor({ id }) {
         return <div className="prose"><p>Loading template…</p></div>;
     if (!base)
         return <div className="prose"><h1>{status === 'error' ? 'Could not load template' : 'Template not found'}</h1><Link to="/explore" className="btn">Back to templates</Link></div>;
-    return <EditorInner key={base.id} base={base}/>;
+    return <SavedTemplate key={base.id} base={base}/>;
+}
+
+function SavedTemplate({ base }) {
+    const [sp] = useSearchParams();
+    const p = sp.get('p'); // which project of this template; none = the first one
+    const rid = templateRecordId(base.id) + (p ? `:${p}` : '');
+    const [s, set] = useState(null);
+    useEffect(() => {
+        let on = true;
+        loadSaved(rid, p ? undefined : base.id).then(v => on && set({ ...v, rid }));
+        return () => { on = false; };
+    }, [rid, p, base.id]);
+    if (s?.rid !== rid) return <div className="prose"><p>Loading your edit…</p></div>;
+    const name = s.rec?.name ?? (p ? `${base.name}, ${new Date(parseInt(p, 36)).toLocaleString()}` : base.name);
+    return <EditorInner key={rid} base={base} saved={{ ...s, name, p }}/>;
 }
 
 /** The free editor (/studio/:pid): a saved blank project instead of a template. */
@@ -102,7 +118,7 @@ export function StudioEditor() {
     const [s, set] = useState({ pid: null, rec: null });
     useEffect(() => {
         let on = true;
-        getProject(pid).catch(() => null).then(rec => on && set({ pid, rec: rec ?? null }));
+        loadSaved(pid).then(({ rec, project }) => on && set({ pid, rec: rec && { ...rec, project } }));
         return () => { on = false; };
     }, [pid]);
     if (s.pid !== pid) return <div className="prose"><p>Loading project…</p></div>;
@@ -127,8 +143,10 @@ function AdminEditor({ id, draftKey }) {
     return <EditorInner key={s.tpl.id} base={s.tpl} admin={{ mode: !isDraft ? 'live' : draftKey ? 'draft' : 'preview', id, draftKey, state: s.state }}/>;
 }
 
-function EditorInner({ base, admin = null, studio = null }) {
-    const { project: tpl, commit, begin, end, undo, redo, reset, replaceAll, canUndo, canRedo, edited } = useProject(base, { persist: !admin && !studio });
+function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }) {
+    const [query, setQuery] = useSearchParams();
+    const onTemplatePage = !admin && !studio && query.get('edit') !== '1'; // ?edit=1 keeps the editor open after a refresh
+    const { project: tpl, commit, begin, end, undo, redo, reset, replaceAll, canUndo, canRedo, edited } = useProject(base, { saved: saved_?.project });
     const sm = useMemo(() => slotMap(base.requiredImages), [base.requiredImages]); // where every picture lives: photos, cutouts, extras
     const { slots, load, loadMany, addExtras, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio, extra: { base: sm.extraBase, max: EXTRA_MAX } }); // empty slots start with built-in demo images (preview only); extras never do
     const mobile = useMobile();
@@ -146,39 +164,9 @@ function EditorInner({ base, admin = null, studio = null }) {
     const L = (patch) => setLayout(l => ({ ...l, ...patch }));
     useEffect(() => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch { /* ignore */ } }, [layout]);
 
-    // ---- free editor: restore photos, then keep the project (JSON + file references) saved in IndexedDB
-    const [restored, setRestored] = useState(!studio), [saved, setSaved] = useState('Saved on this device');
-    const stored = useRef(new Map());
-    useEffect(() => {
-        if (!studio) return;
-        (async () => {
-            for (const img of studio.files?.images ?? []) {
-                const file = await loadAudio(img.key); // the on-device file store
-                if (file) { stored.current.set(img.key, file); await load(img.slot, file).catch(() => { }); }
-            }
-            setRestored(true);
-        })();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-    const pending = useRef(null);
-    useEffect(() => {
-        if (!studio || !restored) return;
-        pending.current = async () => {
-            pending.current = null;
-            const files = fileRefs(studio.id, tpl, slots), keys = new Set(files.images.map(i => i.key));
-            for (const img of files.images) {
-                const file = slots[img.slot].file;
-                if (stored.current.get(img.key) !== file) { await saveAudio(img.key, file); stored.current.set(img.key, file); }
-            }
-            for (const key of [...stored.current.keys()]) if (!keys.has(key)) { stored.current.delete(key); deleteAudio(key); }
-            try { await putProject({ ...studio, updated: Date.now(), project: tpl, files }); setSaved('Saved on this device'); }
-            catch { setSaved('Not saved: browser storage is full or blocked'); }
-        };
-        setSaved('Saving…');
-        const timer = setTimeout(() => pending.current?.(), 400);
-        return () => clearTimeout(timer);
-    }, [tpl, slots, restored]); // eslint-disable-line react-hooks/exhaustive-deps
-    useEffect(() => () => { pending.current?.(); }, []); // leaving the page within the delay still saves
+    // ---- save everything on this device (studio projects and template edits)
+    const meta = admin ? null : studio ? { id: studio.id, name: studio.name, rec: studio } : { id: saved_.rid, name: saved_.name, templateId: base.id, rec: saved_.rec };
+    const { restored, saved } = useAutosave({ meta, project: tpl, mediaId: base.id, slots, load, cutOf: sm.cutOf, autoMade, declined, edited });
     const minLength = Math.max(1, ...[...tpl.imageLayers, ...tpl.textLayers, ...(tpl.stickerLayers ?? []), ...(tpl.shapeLayers ?? []), ...(tpl.lineLayers ?? [])].map(l => l.end));
 
     // ---- magnetic main track: every edit (or finished drag) re-packs the photos as part of the same undo step
@@ -626,11 +614,7 @@ function EditorInner({ base, admin = null, studio = null }) {
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [slots, restored, busyCount, cutNeeded.join()]);
-    // ---- entry popups (visitors only): 1. required photos + background removal, 2. recommended reel + music
-    const [gate, setGate] = useState(() => (!admin && !studio && base.requiredImages > 0 ? 'photos' : null));
     const cutTotal = cutNeeded.length;
-    const cutDone = cutNeeded.filter((k) => { const p = slots[k]; return p?.file && !cutJobs[k] && (declined.current.get(k) === p.file || (autoMade.current.get(k) === p.file && slots[sm.cutOf(k)] && !slots[sm.cutOf(k)].demo)); }).length;
-    useEffect(() => { if (gate === 'photos' && filled === base.requiredImages && cutDone === cutTotal) setGate('reel'); }, [gate, filled, cutDone, cutTotal, base.requiredImages]);
     const drop = (i) => (e) => { e.preventDefault(); setOver(-1); loadMany([...e.dataTransfer.files], i); };
 
     // ---- export / project files
@@ -807,11 +791,32 @@ function EditorInner({ base, admin = null, studio = null }) {
     const screen = typeof window !== 'undefined' ? { w: window.innerWidth, h: window.innerHeight } : { w: 1280, h: 800 };
     const videoW = layout.vw ?? Math.round(clamp((screen.h - 174) * (tpl.width / tpl.height), 300, Math.max(300, screen.w * 0.4)));
 
+    if (onTemplatePage) {
+        // a "swapped" layer is a template photo layer that now shows the user's video
+        const swapped = (n) => tpl.imageLayers.find(l => l.swap && l.slot === n);
+        const items = slots.slice(0, base.requiredImages).map((p, n) => {
+            const v = swapped(n);
+            return { filled: !!v || !!(p && !p.demo), thumb: v ? videos.files[v.vid]?.thumb : p?.url, canVideo: !cutNeeded.includes(n) };
+        });
+        const dropVideo = (n) => commit(d => { for (const l of d.imageLayers) if (l.swap && l.slot === n) { delete l.vid; delete l.vidDur; delete l.swap; delete l.volume; delete l.offset; } });
+        const onPhoto = async (n, file) => { if (swapped(n)) dropVideo(n); if (!(await load(n, file).catch(() => false))) setMsg('Choose a JPG, PNG or WebP picture.'); };
+        const onVideo = async (n, file) => {
+            try {
+                setMsg(`Loading “${file.name}”…`);
+                const info = await videos.add(file, uid('video'));
+                commit(d => { for (const l of d.imageLayers) if (l.slot === n && (!l.vid || l.swap)) Object.assign(l, { vid: info.src, vidDur: +info.duration.toFixed(3), name: info.name, offset: 0, volume: 1, swap: true }); });
+                setMsg(null);
+            } catch (e) { setMsg(e.message); }
+        };
+        return <TemplatePage name={base.name} templateId={base.id} recordId={saved_.rid} recordName={saved_.name}
+            onOpen={(rid) => { const p = rid.split(':')[2]; setQuery(p ? { p } : {}); }} onNew={() => setQuery({ p: Date.now().toString(36) })} reel={base.reel} items={items} stage={{ tpl, sources: stageSources, time, fontTick: fontTick + videos.tick }}
+            playing={playing} setPlaying={setPlaying} onPhoto={onPhoto} onPhotos={(files) => files.slice(0, base.requiredImages).forEach((f, n) => onPhoto(n, f))}
+            onVideo={onVideo} onMusic={importAudio} music={(tpl.audioClips ?? []).find(c => String(c.id).startsWith('music'))?.name ?? tpl.audio?.name}
+            ready={restored && items.every(x => x.filled)} busy={busyCount > 0} prog={prog} url={url} fileName={`${tpl.id}.mp4`}
+            onExport={doExport} onCancel={() => abort.current?.abort()} onEdit={() => { setPlaying(false); setQuery(q => { q.set('edit', '1'); return q; }); }} status={err ?? msg} saved={saved}/>;
+    }
+
     return (<>
-            {gate && <EntryGate step={gate} name={base.name} slots={slots.slice(0, base.requiredImages)} cutTotal={cutTotal} cutDone={cutDone}
-              cutLabel={busyCount ? cutLabel(Object.values(cutJobs).find(j => j.phase !== 'queued') ?? Object.values(cutJobs)[0]) : ''}
-              reel={base.reel} music={tpl.audio || tpl.audioClips?.length} status={err ?? msg} onImport={importAudio} onClose={() => setGate(null)}
-              onPick={(i) => { target.current = i; pick.current?.click(); }}/>}
             <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
     <input ref={cutPick} type="file" hidden accept="image/png,image/webp" onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
     <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>
@@ -910,7 +915,7 @@ function EditorInner({ base, admin = null, studio = null }) {
 
       <main className={'ed-stage' + (fs ? ' fs' : '')}>
         <div className="ed-tools">
-          <Link to={admin ? (getUser()?.role === 'creator' ? '/creator' : '/admin') : '/explore'} className="btn sm ghost" title={admin ? 'Back to admin' : 'Back to templates'}><ChevronLeft size={14}/></Link>
+          <Link to={admin ? (getUser()?.role === 'creator' ? '/creator' : '/admin') : studio ? '/studio' : `/editor/${base.id}${saved_?.p ? `?p=${saved_.p}` : ''}`} className="btn sm ghost" title={admin ? 'Back to admin' : 'Back to templates'}><ChevronLeft size={14}/></Link>
           <button className={'btn sm ghost ed-desk' + (layout.left ? ' lit' : '')} onClick={() => L({ left: !layout.left })} title="Show / hide the media panel"><PanelLeft size={14}/></button>
           <button className={'btn sm ghost' + (big ? ' lit' : '')} onClick={() => { setBig(b => !b); setSheet(null); }} title={big ? 'Show the panels again' : 'Bigger video'} aria-label={big ? 'Show the panels again' : 'Bigger video'}>{big ? <SmallIcon size={14}/> : <BigIcon size={14}/>}</button>
           <button className="btn sm ghost" onClick={() => goFs(true)} title="Full screen preview" aria-label="Full screen preview"><Maximize size={14}/></button>

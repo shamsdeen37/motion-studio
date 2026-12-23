@@ -21,7 +21,7 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 const at = (el) => parseFloat(el.style.left);
 
 it('ctrl-click selects several clips, dragging one moves them all, one undo restores', () => {
-    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
     const q = (s) => c.querySelector(`[data-item="${s}"]`);
     fireEvent.keyDown(window, { key: 'a', ctrlKey: true });
     expect(c.querySelector('.ed-selbar b').textContent).toMatch(/selected/);
@@ -46,7 +46,7 @@ it('ctrl-click selects several clips, dragging one moves them all, one undo rest
 });
 
 it('adds a photo from the library and undoes it in one step', () => {
-    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
     const count = () => c.querySelectorAll('[data-item^="image:"]').length, n = count();
     fireEvent.click(c.querySelector('[title^="Magnetic photo track"]'));
     fireEvent.click(c.querySelector('.ed-add'));
@@ -56,7 +56,7 @@ it('adds a photo from the library and undoes it in one step', () => {
 });
 
 it('adds a sound effect, selects it without crashing, and deletes it', () => {
-    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
     fireEvent.click([...c.querySelectorAll('.ed-tabs button')].find(b => b.textContent === 'Audio'));
     fireEvent.click(c.querySelector('[data-sfx="pop"]'));
     expect(c.querySelector('[data-item="sound:0"]')).not.toBeNull();
@@ -65,7 +65,7 @@ it('adds a sound effect, selects it without crashing, and deletes it', () => {
 });
 
 it('hides a whole track from its header', () => {
-    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
     fireEvent.click(c.querySelector('.ed-eye'));
     expect(c.querySelector('.ed-eye.off')).not.toBeNull();
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
@@ -73,7 +73,7 @@ it('hides a whole track from its header', () => {
 });
 
 it('closes a panel, brings it back, and switches to the big preview', () => {
-    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
     const off = () => c.querySelector('.ed-left').classList.contains('off');
     fireEvent.click(c.querySelector('.ed-left .ed-sheet-x'));
     expect(off()).toBe(true);
@@ -84,6 +84,6 @@ it('closes a panel, brings it back, and switches to the big preview', () => {
 });
 
 it('places the video by its shape: vertical on the right layout', () => {
-    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
     expect(c.querySelector(tpl.height > tpl.width ? '.ed.tall' : '.ed.wide')).not.toBeNull();
 });

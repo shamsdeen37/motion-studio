@@ -5,14 +5,12 @@ import { labelOf } from '../templates/meta';
 import { resetCatalog, setDraftBody } from '../templates/catalog';
 import { API, DKEY, KEY, UKEY, call, clearSession, getUser, setSession } from './adminApi';
 import TeamPanel from './TeamPanel';
+import TemplateLibrary from './TemplateLibrary';
 import { idOf, metaFrom, parseLoose, payloadOf, pretty, sigOf, toDrafts, tryParse, uid } from './adminParse';
 
 const OK = '#22c55e', BAD = '#ef4444', WARN = '#f59e0b';
 const box = { padding: 16, border: '1px solid rgba(128,128,128,.3)', borderRadius: 12 };
 const field = { display: 'grid', gap: 4, fontSize: 13 };
-
-const BADGE = { draft: ['Draft', '#94a3b8'], review: ['In review', WARN], approved: ['Live', OK] };
-const Badge = ({ s }) => { const [t, c] = BADGE[s] ?? [s, '#94a3b8']; return <span style={{ color: c, border: `1px solid ${c}`, borderRadius: 9, padding: '1px 8px', fontSize: 12, whiteSpace: 'nowrap' }}>{t}</span>; };
 
 const Opts = ({ list, cur, blank }) => (<>{blank != null && <option value="">{blank}</option>}
   {list.map(x => <option key={x.id} value={x.id}>{typeof x.label === 'string' ? x.label : labelOf(x)}</option>)}
@@ -113,6 +111,7 @@ export default function Admin() {
     const [drafts, setDrafts] = useState(loadDrafts), [live, setLive] = useState(null), [cur, setCur] = useState(null);
     const [results, setResults] = useState(null), [importErrs, setImportErrs] = useState([]);
     const edRef = useRef(null);
+    const [tab, setTab] = useState(() => (loadDrafts().length ? 'add' : 'library'));
     const [scratch, setScratch] = useState({ name: '', format: 'vertical', duration: 8, photos: 3 });
     const isCreator = user?.role === 'creator';
     const here = useLocation().pathname.startsWith('/creator') ? '/creator' : '/admin'; // creators work at /creator, admins at /admin
@@ -234,7 +233,7 @@ export default function Admin() {
         const t = await call(`/admin/templates/${id}`);
         const body = { ...t.body, id: `${id}_copy`.slice(0, 80), name: `${t.body.name ?? id} (copy)` };
         const [d] = await checkMany([withAutoId({ key: uid(), source: `copy of ${id}`, meta: { ...metaFrom(t.meta, body), featured: false }, text: pretty(body), check: null })]);
-        setDrafts(p => [...p, d]); setCur({ kind: 'draft', key: d.key }); focusEditor();
+        setDrafts(p => [...p, d]); setTab('add'); setCur({ kind: 'draft', key: d.key }); focusEditor();
     });
     const toggleFeatured = (t) => guard(async () => { await call(`/admin/templates/${t.id}`, { method: 'PUT', body: { meta: { featured: !t.featured } } }); await wrote(); });
     const remove = (id) => { if (!confirm(`Delete "${id}" permanently?`)) return; guard(async () => { await call(`/admin/templates/${id}`, { method: 'DELETE' }); if (cur?.id === id) setCur(null); await wrote(); }); };
@@ -260,24 +259,37 @@ export default function Admin() {
         <button className="btn" disabled={busy || !uname.trim() || !pw}>Log in</button>{note && <p className="err">{note.text}</p>}
       </form><p style={{ color: 'var(--m)', fontSize: 13 }}>The server may need up to a minute to wake up after being idle.</p></div>);
 
-    const T = data?.taxonomy, needle = q.trim().toLowerCase(), byId = new Map((data?.items ?? []).map(t => [t.id, t]));
-    const match = (t) => !needle || `${t.id} ${t.name} ${t.category} ${t.festival ?? ''}`.toLowerCase().includes(needle);
-    const reviewRows = (data?.items ?? []).filter(t => t.status === 'review' && match(t));
-    const reviewTotal = (data?.items ?? []).filter(t => t.status === 'review').length;
-    const rows = (data?.items ?? []).filter(t => t.status !== 'review' && match(t));
-    const mine = (data?.items ?? []).filter(match);
+    const T = data?.taxonomy, byId = new Map((data?.items ?? []).map(t => [t.id, t]));
+    const reviewIds = (data?.items ?? []).filter(t => t.status === 'review').map(t => t.id);
+    const actions = (t) => {
+        const edit = <><Link className="btn sm" to={`/editor/${t.id}?admin=1`}><Eye size={13}/> Visual edit</Link><button className="btn ghost sm" onClick={() => openLive(t.id)}><Pencil size={13}/> Details</button></>;
+        const copy = <button className="btn ghost sm" title="Copy as a new draft" aria-label="Copy as a new draft" onClick={() => copyAsDraft(t.id)}><Copy size={13}/></button>;
+        const del = <button className="btn ghost sm" title="Delete" aria-label="Delete" onClick={() => remove(t.id)}><Trash2 size={13}/></button>;
+        if (isCreator) return t.status === 'approved' ? <><Link className="btn ghost sm" to={`/editor/${t.id}`}>View</Link>{copy}</> : <>{edit}
+            {t.status === 'draft' ? <button className="btn sm" disabled={busy} onClick={() => submit([t.id])}><CheckCircle2 size={13}/> Send to review</button>
+                : <button className="btn ghost sm" disabled={busy} onClick={() => withdraw([t.id])}><Undo2 size={13}/> Withdraw</button>}{del}</>;
+        return <>
+            {t.status === 'review' && <><button className="btn sm" disabled={busy} onClick={() => approve([t.id])}><CheckCircle2 size={13}/> Approve</button><button className="btn ghost sm" disabled={busy} onClick={() => sendBack(t.id)}><Undo2 size={13}/> Send back</button></>}
+            {edit}
+            {t.status === 'approved' && <><Link className="btn ghost sm" to={`/editor/${t.id}`}>View</Link><button className="btn ghost sm" onClick={() => unpublish(t.id)}><Undo2 size={13}/> Unpublish</button></>}
+            <button className="btn ghost sm" title="Featured" aria-label="Featured" aria-pressed={!!t.featured} onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button>{copy}{del}
+        </>;
+    };
+    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(user?.role === 'admin' ? [['team', 'Team'], ['filters', 'Categories']] : [])];
     const idCount = drafts.reduce((m, d) => (d.check?.ok ? (m[d.check.id] = (m[d.check.id] ?? 0) + 1, m) : m), {});
     const okCount = drafts.filter(d => d.check?.ok).length;
 
     return (<div className="wrap sec">
-      <h2 style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>{user?.role === 'creator' ? 'My templates' : 'Template admin'}
-        {user && <small style={{ fontSize: 13, fontWeight: 400, color: 'var(--m)' }}>{user.displayName} · {user.role}</small>}
-        <button className="btn ghost sm" onClick={() => setShowPw(v => !v)}>Change password</button>
-        <button className="btn ghost sm" onClick={logout}>Log out</button></h2>
+      <header className="adm-head">
+        <h2>{isCreator ? 'Creator studio' : 'Template admin'} {user && <small className="adm-muted" style={{ fontSize: 14 }}>{user.displayName}</small>}</h2>
+        <div style={{ display: 'flex', gap: 8 }}><button className="btn ghost sm" onClick={() => setShowPw(v => !v)}>Change password</button><button className="btn ghost sm" onClick={logout}>Log out</button></div>
+      </header>
+      <div className="adm-tabs">{tabs.map(([id, text]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{text}</button>)}</div>
       {showPw && <ChangePassword onClose={() => setShowPw(false)}/>}
       {note && <p className={note.bad ? 'err' : ''} style={note.bad ? undefined : { color: OK }}>{note.text}</p>}
 
-      <h3>1 · Add templates</h3>
+      {tab === 'add' && <>
+      <h3>Add templates</h3>
       <p style={{ color: 'var(--m)', margin: '0 0 8px' }}>Choose .json files or paste the AI’s answer — code fences and extra chat text are fine. Nothing is saved yet: templates land in the list below where you can edit them, {isCreator ? 'then save them as drafts and send them to review. Only an admin can publish a template.' : 'then you send them to the review queue. Visitors only see a template after you approve it.'}</p>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start' }}>
         <label className="btn sm"><Upload size={14}/> Choose .json files<input type="file" accept=".json,application/json" multiple hidden onChange={onFiles}/></label>
@@ -295,7 +307,7 @@ export default function Admin() {
 
       {drafts.length > 0 && <div style={{ ...box, marginTop: 16 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
-          <h3 style={{ margin: 0 }}>2 · Check &amp; edit before upload ({drafts.length})</h3>
+          <h3 style={{ margin: 0 }}>Check and edit before upload ({drafts.length})</h3>
           <button className="btn sm" disabled={busy || !okCount} onClick={uploadAll}><Upload size={14}/> {isCreator ? `Save ${okCount} as draft${okCount === 1 ? '' : 's'}` : `Send ${okCount} to review queue`}</button>
           <button className="btn ghost sm" onClick={() => { if (confirm('Discard all unsaved templates in this list?')) { setDrafts([]); setCur(c => (c?.kind === 'draft' ? null : c)); } }}>Discard all</button>
           {drafts.length - okCount > 0 && <span style={{ fontSize: 13, color: BAD }}>{drafts.length - okCount} need fixing</span>}
@@ -316,7 +328,9 @@ export default function Admin() {
 
       {results && <div style={{ ...box, marginTop: 16 }}><b>Upload result</b>
         <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 13 }}>{results.map((r, i) => <li key={i} style={{ color: r.ok ? 'inherit' : BAD }}>
-          <b>{r.id}</b> — {r.ok ? (r.replaced ? 'replaced the old version' : isCreator ? 'saved as a draft — send it to review from My templates below' : 'added to the review queue — approve it below to publish') : r.errors.join(' ')}{r.warnings?.length ? <em style={{ color: WARN }}> ⚠ {r.warnings.join(' ')}</em> : null}</li>)}</ul></div>}
+          <b>{r.id}</b> — {r.ok ? (r.replaced ? 'replaced the old version' : isCreator ? 'saved as a draft — send it to review from the My templates tab' : 'added to the review queue — approve it in the Templates tab to publish') : r.errors.join(' ')}{r.warnings?.length ? <em style={{ color: WARN }}> ⚠ {r.warnings.join(' ')}</em> : null}</li>)}</ul></div>}
+
+      </>}
 
       {item && T && <div ref={edRef} style={{ ...box, marginTop: 16 }}>
         <h3 style={{ marginTop: 0 }}>{cur.kind === 'draft' ? 'Editing (not saved yet)' : item.status === 'draft' ? 'Editing draft (not visible to visitors)' : item.status === 'review' ? 'Editing template in review (not visible to visitors)' : 'Editing LIVE template'} · {tryParse(item.text)[0]?.id ?? curId}</h3>
@@ -327,56 +341,18 @@ export default function Admin() {
           <button className="btn ghost sm" onClick={() => preview(item, cur.kind === 'draft' ? cur.key : null)}><Eye size={13}/> {cur.kind === 'draft' ? 'Visual edit' : 'Preview unsaved JSON'}</button>
           <button className="btn ghost sm" onClick={() => setCur(null)}>{cur.kind === 'draft' ? 'Done' : 'Close'}</button>
         </>}/>
-        {cur.kind === 'draft' && <p style={{ color: 'var(--m)', fontSize: 13, marginBottom: 0 }}>Changes are kept in this list. Use “Send … to review queue” above.</p>}
+        {cur.kind === 'draft' && <p style={{ color: 'var(--m)', fontSize: 13, marginBottom: 0 }}>Changes are kept in this list. Save them from the “Add new” tab.</p>}
       </div>}
 
-{isCreator ? (<>
-      <h3 style={{ marginTop: 28 }}>My templates {data ? `(${mine.length})` : ''}</h3>
-      <p style={{ color: 'var(--m)', margin: '0 0 8px', fontSize: 13 }}><b>Draft</b> = only you can see it. <b>In review</b> = waiting for an admin. <b>Live</b> = published; only an admin can change it (you can copy it as a new draft).</p>
-      <input className="in" placeholder="Filter by name, id, category…" value={q} onChange={e => setQ(e.target.value)} style={{ marginBottom: 10, maxWidth: 360 }}/>
-      {data && mine.length === 0 ? <p style={{ color: 'var(--m)' }}>You haven’t made any templates yet. Upload a JSON file above, or start from scratch.</p> : <div style={{ overflowX: 'auto' }}><table className="rt" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-        <thead><tr style={{ textAlign: 'left', color: 'var(--m)' }}><th>Name</th><th>Status</th><th>Category / festival</th><th>Len</th><th>Photos</th><th/></tr></thead>
-        <tbody>{mine.map(t => (<tr key={t.id} style={{ borderTop: '1px solid rgba(128,128,128,.25)' }}>
-          <td style={{ padding: '8px 6px' }}>{t.name}<br/><small style={{ color: 'var(--m)' }}>{t.id}</small></td>
-          <td data-l="Status"><Badge s={t.status}/>{t.status === 'draft' && t.reviewNote && <><br/><small style={{ color: WARN }}>Admin: {t.reviewNote}</small></>}</td>
-          <td data-l="Category / festival">{t.category}{t.festival ? ` · ${t.festival}` : ''}</td><td data-l="Len">{t.duration}s</td><td data-l="Photos">{t.requiredImages}</td>
-          <td style={{ whiteSpace: 'nowrap' }}>
-            {t.status !== 'approved' && <><button className="btn ghost sm" onClick={() => openLive(t.id)} title="Edit details and JSON"><Pencil size={13}/> Details</button> <Link className="btn ghost sm" to={`/editor/${t.id}?admin=1`} title="Open in the real editor"><Eye size={13}/> Visual edit</Link> </>}
-            {t.status === 'draft' && <button className="btn sm" disabled={busy} onClick={() => submit([t.id])} title="Ask an admin to review and publish it"><CheckCircle2 size={13}/> Send to review</button>}
-            {t.status === 'review' && <button className="btn sm" disabled={busy} onClick={() => withdraw([t.id])} title="Take it back so you can keep editing"><Undo2 size={13}/> Withdraw</button>}
-            {t.status === 'approved' && <><Link className="btn ghost sm" to={`/editor/${t.id}`}>View</Link> <button className="btn ghost sm" onClick={() => copyAsDraft(t.id)} title="Make an editable copy as a new draft"><Copy size={13}/> Copy as draft</button></>}
-            {t.status !== 'approved' && <> <button className="btn ghost sm" onClick={() => remove(t.id)} title="Delete"><Trash2 size={13}/></button></>}
-          </td>
-        </tr>))}</tbody></table></div>}
-    </>) : (<>
-      <h3 style={{ marginTop: 28 }}>3 · Review queue {data ? `(${reviewTotal})` : ''}</h3>
-      <p style={{ color: 'var(--m)', margin: '0 0 8px', fontSize: 13 }}>Uploaded but <b>not visible to visitors</b>. Edit details/JSON, fix alignment in the visual editor, then approve to publish.</p>
-      {reviewTotal > 1 && <button className="btn sm" style={{ marginBottom: 8 }} disabled={busy} onClick={() => confirm(`Approve and publish all ${reviewTotal} templates in review?`) && approve((data?.items ?? []).filter(t => t.status === 'review').map(t => t.id))}><CheckCircle2 size={14}/> Approve all {reviewTotal}</button>}
-      {reviewTotal === 0 ? <p style={{ color: 'var(--m)' }}>Nothing waiting for review.</p> : <div style={{ overflowX: 'auto' }}><table className="rt" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-        <thead><tr style={{ textAlign: 'left', color: 'var(--m)' }}><th>Name</th><th>Category / festival</th><th>Lang</th><th>Len</th><th>Photos</th><th/></tr></thead>
-        <tbody>{reviewRows.map(t => (<tr key={t.id} style={{ borderTop: '1px solid rgba(128,128,128,.25)', background: 'rgba(245,158,11,.07)' }}>
-          <td style={{ padding: '8px 6px' }}>{t.name}<br/><small style={{ color: WARN }}>In review · {t.id} · by {t.createdByName ?? 'imported'}</small></td>
-          <td data-l="Category / festival">{t.category}{t.festival ? ` · ${t.festival}` : ''}</td><td data-l="Lang">{t.lang}</td><td data-l="Len">{t.duration}s</td><td data-l="Photos">{t.requiredImages}</td>
-          <td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" disabled={busy} onClick={() => approve([t.id])} title="Publish to visitors"><CheckCircle2 size={13}/> Approve</button> <button className="btn ghost sm" disabled={busy} onClick={() => sendBack(t.id)} title="Return to the creator with a note"><Undo2 size={13}/> Send back</button> <Link className="btn ghost sm" to={`/editor/${t.id}?admin=1`} title="Open in the real editor to adjust alignment, then Save to database"><Eye size={13}/> Visual edit</Link> <button className="btn ghost sm" onClick={() => openLive(t.id)} title="Edit details and JSON"><Pencil size={13}/> Details</button> <button className="btn ghost sm" onClick={() => remove(t.id)} title="Delete"><Trash2 size={13}/></button></td>
-        </tr>))}</tbody></table></div>}
+      {tab === 'library' && (data ? <TemplateLibrary items={data.items} categories={T?.categories ?? []} isAdmin={!isCreator} actions={actions}
+        bulk={!isCreator && <>
+          {reviewIds.length > 1 && <button className="btn sm" disabled={busy} onClick={() => confirm(`Approve and publish all ${reviewIds.length} templates in review?`) && approve(reviewIds)}>Approve all {reviewIds.length}</button>}
+          {data.items.some(t => t.status === 'approved') && <button className="btn ghost sm" disabled={busy} onClick={unpublishAll}>Unpublish all</button>}
+        </>}/> : <p className="adm-muted">Loading templates…</p>)}
 
-      <h3 style={{ marginTop: 28 }}>Live and draft templates {data ? `(${data.items.length - reviewTotal})` : ''}</h3>
-      <input className="in" placeholder="Filter by name, id, category, festival…" value={q} onChange={e => setQ(e.target.value)} style={{ marginBottom: 10, maxWidth: 360 }}/>
-      {data?.items.some(t => t.status === 'approved') && <button className="btn ghost sm" style={{ marginBottom: 10, marginLeft: 8 }} disabled={busy} onClick={unpublishAll}><Undo2 size={14}/> Send all live to review</button>}
-      <div style={{ overflowX: 'auto' }}><table className="rt" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-        <thead><tr style={{ textAlign: 'left', color: 'var(--m)' }}><th>Name</th><th>Category / festival</th><th>Lang</th><th>Len</th><th>Photos</th><th/><th/></tr></thead>
-        <tbody>{rows.map(t => (<tr key={t.id} style={{ borderTop: '1px solid rgba(128,128,128,.25)' }}>
-          <td style={{ padding: '8px 6px' }}>{t.name}<br/><small style={{ color: t.status === 'draft' ? WARN : 'var(--m)' }}>{t.status === 'draft' ? 'Draft (not live) · ' : ''}{t.id} · by {t.createdByName ?? 'imported'}</small></td>
-          <td data-l="Category / festival">{t.category}{t.festival ? ` · ${t.festival}` : ''}</td><td data-l="Lang">{t.lang}</td><td data-l="Len">{t.duration}s</td><td data-l="Photos">{t.requiredImages}</td>
-          <td><button className="btn ghost sm" title="Featured (shown first in Trending)" onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button></td>
-          <td style={{ whiteSpace: 'nowrap' }}><Link className="btn sm" to={`/editor/${t.id}?admin=1`} title="Open in the real editor and save changes to the database">Visual edit</Link> <Link className="btn ghost sm" to={`/editor/${t.id}`} title="Open as a visitor sees it">View</Link> <button className="btn ghost sm" onClick={() => openLive(t.id)} title="Edit details and JSON"><Pencil size={13}/> Details</button> <button className="btn ghost sm" onClick={() => unpublish(t.id)} title="Hide from visitors and move back to review"><Undo2 size={13}/> To review</button> <button className="btn ghost sm" onClick={() => copyAsDraft(t.id)} title="Copy into the review list as a new template"><Copy size={13}/></button> <button className="btn ghost sm" onClick={() => remove(t.id)} title="Delete"><Trash2 size={13}/></button></td>
-        </tr>))}</tbody></table></div>
+      {tab === 'team' && user?.role === 'admin' && <TeamPanel meId={user.id}/>}
 
-    </>)}
-
-      {user?.role === 'admin' && <TeamPanel meId={user.id}/>}
-
-      {!isCreator && <>
+      {tab === 'filters' && !isCreator && <>
       <h3 style={{ marginTop: 28 }}>Categories, festivals &amp; languages</h3>
       {tax == null ? <button className="btn ghost sm" disabled={!T} onClick={() => setTax(pretty(T))}>Edit filter chips (JSON)</button> : <>
         <textarea className="in" rows={14} spellCheck={false} style={{ fontFamily: 'monospace', fontSize: 12, width: '100%' }} value={tax} onChange={e => setTax(e.target.value)}/>

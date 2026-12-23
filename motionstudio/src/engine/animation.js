@@ -32,6 +32,8 @@ export function zOf(layer, kind) {
     return DEFAULT_Z[kind];
 }
 export function sample(track, t, fallback) {
+    if (typeof track === 'number') // a plain value, as older captions saved it
+        return track;
     if (!track || track.length === 0)
         return fallback;
     if (t <= track[0].t)

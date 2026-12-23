@@ -11,11 +11,12 @@ const Slider = ({ label, value, min, max, onChange }) => <label className="ts-r"
 const Chip = ({ on, onClick, children }) => <button className={'ts-chip' + (on ? ' on' : '')} aria-pressed={!!on} onClick={onClick}>{children}</button>;
 
 /** Phone: one small panel per music tool, so the timeline stays in view. part 'add' needs no selected clip. */
-export default function SoundTools({ part, clip, onSet, onSpeed, onBeats, onBeatCut, onFile, onSfx, onDone, onLoop, onFill, onReverse, time }) {
+export default function SoundTools({ part, clip, onSet, onSpeed, onBeats, onBeatCut, onFile, onSfx, onDone, onLoop, onFill, onReverse, time, preview }) {
     const title = part === 'add' ? 'Add music' : SOUND_TOOLS.find(t => t[0] === part)?.[1];
     return (<div className="ed-tsheet" role="dialog" aria-label={title}>
         <div className="ts-head"><b style={{ flex: 1 }}>{title}</b><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
         <div className="ts-body">
+            {part !== 'add' && preview}
             {part === 'add' && <>
                 <div className="ts-list">
                     <label className="ts-ic add"><Upload size={20}/><span>From phone</span><input type="file" hidden accept={MEDIA_ACCEPT} onChange={e => { if (e.target.files[0]) { onFile(e.target.files[0]); onDone(); } e.target.value = ''; }}/></label>

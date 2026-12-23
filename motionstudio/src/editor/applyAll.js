@@ -20,7 +20,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export const sourceOf = (d, sel) => (!sel || !(sel.kind === 'audio' || LIST[sel.kind]) ? null : sel.kind === 'audio' ? d.audio : d[LIST[sel.kind]]?.[sel.i]);
-const targetsOf = (d, sel) => {
+export const targetsOf = (d, sel) => {
     if (sel.kind === 'audio') return d.audioClips ?? [];
     const src = sourceOf(d, sel);
     return (d[LIST[sel.kind]] ?? []).filter((l, i) => i !== sel.i && (sel.kind !== 'effect' || l.type === src?.type));

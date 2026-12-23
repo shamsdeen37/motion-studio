@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { applyToAll, canApplyAll, changedKeys, groupsFor, sourceOf } from './applyAll';
+import { applyToAll, canApplyAll, changedKeys, groupsFor, sourceOf, targetsOf } from './applyAll';
 import './ApplyAllButton.css';
 
 /** Sits at the top of whichever sheet is open (floats when none is). Keep it mounted: it remembers how the item looked when selected. */
 export default function ApplyAllButton({ sel, project, commit }) {
     const base = useRef({ key: '', layer: null });
-    const [host] = useState(() => Object.assign(document.createElement('div'), { className: 'apply-host' })), [more, setMore] = useState(false), anchor = useRef(null);
+    const [host] = useState(() => Object.assign(document.createElement('div'), { className: 'apply-host' })), [more, setMore] = useState(false), [ask, setAsk] = useState(null), anchor = useRef(null);
     useEffect(() => {
         const sheet = document.querySelector('.ed-left.sheet, .ed-right.sheet, .ed-tsheet:not(.ed-right .ed-tsheet)');
         const head = sheet?.querySelector(':scope > .ts-head'), box = sheet ?? anchor.current;
@@ -23,8 +23,16 @@ export default function ApplyAllButton({ sel, project, commit }) {
     };
     const show = src && canApplyAll(project, sel);
     return (<div ref={anchor}>{createPortal(show ? <div className="apply-bar" role="toolbar" aria-label="Apply to all">
-        <button className="on" onClick={() => apply(changed.length ? changed : undefined)}>Apply {names.join(', ') || 'style'} to all</button>
+        <button className="on" onClick={() => setAsk({ key, keys: changed.length ? changed : undefined, what: names.join(', ') || 'style' })}>Apply {names.join(', ') || 'style'} to all</button>
         <button aria-expanded={more} onClick={() => setMore(m => !m)}>{more ? 'Less' : 'Choose'}</button>
-        {more && groups.map(([name, keys]) => <button key={name} onClick={() => apply(keys)}>{name}</button>)}
-    </div> : null, host)}</div>);
+        {more && groups.map(([name, keys]) => <button key={name} onClick={() => setAsk({ key, keys, what: name.toLowerCase() })}>{name}</button>)}
+    </div> : null, host)}
+    {show && ask?.key === key && createPortal(<div className="apply-ask" onClick={() => setAsk(null)}>
+        <div role="alertdialog" aria-modal="true" aria-label="Apply to all" onClick={e => e.stopPropagation()}>
+            <b>Apply {ask.what} to all?</b>
+            <p>This replaces the {ask.what} on {targetsOf(project, sel).length} other item(s). You can undo it.</p>
+            <button onClick={() => setAsk(null)}>Cancel</button>
+            <button className="on" onClick={() => { apply(ask.keys); setAsk(null); }}>Apply to all</button>
+        </div>
+    </div>, document.body)}</div>);
 }

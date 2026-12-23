@@ -9,3 +9,8 @@
 /* one look for every sheet header */
 .ed .ed-tsheet .ts-head{min-height:48px;padding:6px 10px}
 .ed .ed-tsheet .ts-head b{font-size:14px}
+.apply-ask{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:20px;background:#000a}
+.apply-ask>div{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(340px,100%);padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--bg2);color:var(--t)}
+.apply-ask b,.apply-ask p{grid-column:1/-1;margin:0}
+.apply-ask button{min-height:42px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--t);font:inherit;cursor:pointer}
+.apply-ask button.on{background:var(--p);border-color:var(--p);color:#fff}

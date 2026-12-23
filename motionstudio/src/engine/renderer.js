@@ -1,5 +1,5 @@
 import { maskClip } from './mask';
-import { chromaKey } from './chroma';
+import { chromaKey, eraseStrokes } from './chroma';
 import { cutFrame } from '../video/videoCutout';
 import { evaluate, noise, zOf, OVERLAY_Z } from './animation';
 import { drawPost, scratch, snap, blurInto, FILTER_NATIVE, parseFilter, applyColorMatrix } from './effects';
@@ -171,7 +171,9 @@ export function renderFrame(ctx, tpl, images, time) {
     const drawPhoto = (im) => {
         let src = im.layer.vid ? (im.layer.cutVideo ? cutFrame(images.video?.(im.layer, time), im.layer.id) : images.video?.(im.layer, time)) : images[im.layer.slot] ?? (im.layer.fallback != null ? images[im.layer.fallback] : null);
         if (!src) return;
+        const raw = src, lid = im.layer.id ?? `slot${im.layer.slot}`;
         if (im.layer.chroma) src = chromaKey(src, im.layer.chroma, im.layer.id ?? `slot${im.layer.slot}`, !!im.layer.vid);
+        if (im.layer.erase) src = eraseStrokes(src, raw, im.layer.erase, lid, !!im.layer.vid, JSON.stringify(im.layer.chroma ?? null));
         const clipMask = im.layer.mask?.feather > 0 ? null : im.layer.mask; // a feathered mask is applied afterwards
         const { w: fw, h: fh } = dims(src), cr = im.layer.crop, sx = cr ? fw * (cr.l ?? 0) : 0, sy = cr ? fh * (cr.t ?? 0) : 0; // crop = fractions cut from each side
         const w = cr ? Math.max(1, fw * (1 - (cr.l ?? 0) - (cr.r ?? 0))) : fw, h = cr ? Math.max(1, fh * (1 - (cr.t ?? 0) - (cr.b ?? 0))) : fh;

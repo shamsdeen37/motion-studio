@@ -1,4 +1,5 @@
 import MaskPanel from './MaskPanel';
+import GreenScreenPanel from './GreenScreenPanel';
 import { CURVES, freezeAt, setVideoSpeed } from '../video/videoClips';
 
 /** part: 'speed' | 'mask'. Speed and freeze are for video clips; mask works on photos and videos. */
@@ -37,14 +38,6 @@ export default function ClipSheet({ part, sel, layer, commit, time, setMsg, onCu
     }
     if (part === 'blend') return (<div className="ed-chips">{[['', 'Normal'], ['screen', 'Screen'], ['multiply', 'Multiply'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['lighten', 'Lighten'], ['darken', 'Darken'], ['lighter', 'Add'], ['difference', 'Difference']].map(([v, n]) =>
         <button key={n} className={(layer.blend ?? '') === v ? 'on' : ''} onClick={() => edit(l => { if (v) l.blend = v; else delete l.blend; })}>{n}</button>)}</div>);
-    if (part === 'chroma') {
-        const ck = layer.chroma, patch = (p) => edit(l => { l.chroma = { color: '#00ff00', tolerance: 0.3, soft: 0.1, ...l.chroma, ...p }; }, `chroma-${Object.keys(p)}`);
-        return (<div>
-            <div className="ed-chips"><button className={ck ? '' : 'on'} onClick={() => edit(l => { delete l.chroma; })}>Off</button>
-                {[['#00ff00', 'Green'], ['#0000ff', 'Blue']].map(([c, n]) => <button key={c} className={ck?.color === c ? 'on' : ''} onClick={() => patch({ color: c })}>{n}</button>)}
-                <label>Pick colour <input type="color" value={ck?.color ?? '#00ff00'} onChange={e => patch({ color: e.target.value })}/></label></div>
-            {ck && [['tolerance', 'Strength', 0.05, 0.8], ['soft', 'Soft edge', 0, 0.4]].map(([k, n, min, max]) => <label key={k} className="ts-r"><span>{n}<b>{ck[k]}</b></span><input type="range" min={min} max={max} step={0.01} value={ck[k]} onChange={e => patch({ [k]: +e.target.value })}/></label>)}
-        </div>);
-    }
+    if (part === 'chroma') return <GreenScreenPanel layer={layer} edit={edit}/>;
     return <MaskPanel mask={layer.mask} photo={photo} onChange={(m, key) => edit(l => { if (m) l.mask = m; else delete l.mask; }, key)}/>;
 }

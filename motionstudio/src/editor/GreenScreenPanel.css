@@ -1,0 +1,13 @@
+.gs{display:flex;flex-direction:column;gap:12px}
+.gs-tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gs button{border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--t);font:inherit;font-size:12px;min-height:40px;cursor:pointer}
+.gs button:disabled{opacity:.4;cursor:default}
+.gs-tools button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px}
+.gs-tools button[aria-pressed=true]{border-color:var(--p);background:var(--p);color:#fff}
+.gs-colors{display:flex;gap:10px;align-items:center}
+.gs .gs-colors button{width:40px;border-radius:50%}
+.gs .gs-colors button[aria-pressed=true]{outline:3px solid var(--p);outline-offset:2px}
+.gs-colors input{width:48px;height:40px;border:0;background:none}
+.gs-row{display:grid;grid-template-columns:76px 1fr 32px;align-items:center;gap:8px;font-size:12px}
+.gs-row input{width:100%;accent-color:var(--p)}
+.gs-foot{display:flex;gap:8px}.gs-foot button{flex:1}

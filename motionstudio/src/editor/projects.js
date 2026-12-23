@@ -22,8 +22,10 @@ export const putProject = (rec) => tx('readwrite', s => s.put(rec));
 export async function removeProject(rec) {
     await tx('readwrite', s => s.delete(rec.id));
     try { localStorage.removeItem(journalKey(rec.id)); if (rec.id === templateRecordId(rec.templateId)) localStorage.removeItem(`motionstudio:project:${rec.templateId}`); } catch { /* ignore */ }
-    const f = rec.files ?? {};
-    for (const key of [f.music, ...[...(f.images ?? []), ...(f.videos ?? []), ...(f.sounds ?? [])].map(x => x.key)]) if (key) deleteFile(key);
+    // projects made from one template share music and video keys, so keep any file another project still uses
+    const keys = (r) => { const f = r.files ?? {}; return [f.music, ...[...(f.images ?? []), ...(f.videos ?? []), ...(f.sounds ?? [])].map(x => x.key)].filter(Boolean); };
+    const used = new Set((await listProjects()).flatMap(keys));
+    for (const key of keys(rec)) if (!used.has(key)) deleteFile(key);
 }
 
 // The journal is a synchronous copy of the timeline JSON, so a refresh in the middle of an IndexedDB write loses nothing.

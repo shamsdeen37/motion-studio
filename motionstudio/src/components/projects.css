@@ -1,0 +1,12 @@
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.pcard{display:flex;flex-direction:column;gap:6px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.pthumb{position:relative;display:grid;place-items:center;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--bg);font-size:36px;font-weight:800;color:var(--m)}
+.pthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.pthumb canvas{max-width:100%;max-height:100%;min-width:0;min-height:0}
+.pname{font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.pcard small{color:var(--m);font-size:11px}
+.pacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}.pacts .btn{padding:6px 10px;font-size:12px}
+@media(max-width:480px){.pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pcard{padding:6px}}
+.name-dlg{width:min(400px,92vw);box-sizing:border-box;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--bg2);color:var(--t)}
+.name-dlg::backdrop{background:#000b}
+.name-dlg form,.name-dlg label{display:flex;flex-direction:column;gap:12px}.name-dlg label{gap:6px;font-size:13px;color:var(--m)}
+.name-dlg .row{display:flex;justify-content:flex-end;gap:8px}
+.phead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}

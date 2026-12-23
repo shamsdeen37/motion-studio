@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { deleteAudio, loadAudio, saveAudio } from '../audio/store';
+import { snapshot } from './snapshot';
 import { fileRefs, journalKey, putProject } from './projects';
 
 /**
@@ -8,7 +9,7 @@ import { fileRefs, journalKey, putProject } from './projects';
  */
 export function useAutosave({ meta, project, mediaId, slots, load, cutOf, autoMade, declined, edited }) {
     const [restored, setRestored] = useState(!meta), [saved, setSaved] = useState('Saved on this device');
-    const stored = useRef(new Map()), latest = useRef(null), running = useRef(false), exists = useRef(!!meta?.rec), started = useRef(false);
+    const stored = useRef(new Map()), latest = useRef(null), running = useRef(false), exists = useRef(!!meta?.rec), started = useRef(false), thumb = useRef(meta?.rec?.thumb), last = useRef(null);
 
     useEffect(() => {
         if (!meta || started.current) return;
@@ -53,7 +54,7 @@ export function useAutosave({ meta, project, mediaId, slots, load, cutOf, autoMa
                 if (await saveAudio(img.key, file)) stored.current.set(img.key, file); else ok = false;
             }
             try {
-                await putProject({ id: meta.id, name: meta.name, templateId: meta.templateId, updated, project: p, files, auto, off });
+                await putProject({ id: meta.id, name: meta.name, templateId: meta.templateId, updated, project: p, files, auto, off, thumb: thumb.current });
                 for (const key of [...stored.current.keys()]) if (!keys.has(key)) { stored.current.delete(key); deleteAudio(key); }
             } catch { ok = false; }
             setSaved(ok ? 'Saved on this device' : 'Not saved: browser storage is full or blocked');
@@ -69,8 +70,22 @@ export function useAutosave({ meta, project, mediaId, slots, load, cutOf, autoMa
         const updated = Date.now();
         try { localStorage.setItem(journalKey(meta.id), JSON.stringify({ updated, project })); } catch { /* IndexedDB still saves */ }
         latest.current = { project, slots, updated, auto: [...autoMade.current.keys()].filter(k => slots[cutOf(k)]?.file), off: [...declined.current].filter(([k, f]) => slots[k]?.file === f).map(([k]) => k) };
+        thumb.current = snapshot() ?? thumb.current; // picture for the project list
+        last.current = latest.current;
         setSaved('Saving…');
         flush();
+    }, [project, slots, restored]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // photos fade in and templates play, so take the list picture again once the preview has settled
+    useEffect(() => {
+        const t = setTimeout(() => {
+            const next = last.current && snapshot();
+            if (!next || next === thumb.current) return;
+            thumb.current = next;
+            latest.current = last.current;
+            flush();
+        }, 2500);
+        return () => clearTimeout(t);
     }, [project, slots, restored]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return { restored, saved };

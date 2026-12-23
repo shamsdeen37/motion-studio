@@ -44,7 +44,7 @@ import { uid } from '../editor/useProject';
 import { useVideos } from '../video/useVideos';
 import { addVideoLayer, freezeAt } from '../video/videoClips';
 import { Upload as ExportIcon, Wand2 as PresetIcon, Maximize as BigIcon, Minimize as SmallIcon } from 'lucide-react';
-import { loadSaved, templateRecordId } from '../editor/projects';
+import { loadSaved, putProject, templateRecordId } from '../editor/projects';
 import { useAutosave } from '../editor/useAutosave';
 import FxPanel, { FX_MIME, EFFECTS } from '../editor/FxPanel';
 import { cutsOf, removeTransition, setTransition } from '../editor/cuts';
@@ -838,7 +838,11 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             onPick={(i) => { target.current = i; pick.current?.click(); }}/>}
         <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
         <TemplatePage name={base.name} templateId={base.id} recordId={saved_.rid} recordName={saved_.name}
-            onOpen={(rid) => { const p = rid.split(':')[2]; setQuery(p ? { p } : {}); }} onNew={() => setQuery({ p: Date.now().toString(36) })} reel={base.reel} items={items} stage={{ tpl, sources: stageSources, time, fontTick: fontTick + videos.tick }}
+            onOpen={(rid) => { const p = rid.split(':')[2]; setQuery(p ? { p } : {}); }} onNew={async (name) => {
+                const p = Date.now().toString(36);
+                await putProject({ id: `${templateRecordId(base.id)}:${p}`, name, templateId: base.id, updated: Date.now(), project: base, files: { images: [] } }).catch(() => { });
+                setQuery({ p });
+            }} reel={base.reel} items={items} stage={{ tpl, sources: stageSources, time, fontTick: fontTick + videos.tick }}
             playing={playing} setPlaying={setPlaying} onPhoto={onPhoto} onPhotos={(files) => files.slice(0, base.requiredImages).forEach((f, n) => onPhoto(n, f))}
             onVideo={onVideo} onMusic={importAudio} music={(tpl.audioClips ?? []).find(c => String(c.id).startsWith('music'))?.name ?? tpl.audio?.name}
             ready={restored && items.every(x => x.filled)} busy={busyCount > 0} prog={prog} url={url} fileName={`${tpl.id}.mp4`}

@@ -1,30 +1,39 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { saveAudio as saveFile } from '../audio/store';
 import { listProjects, putProject, removeProject } from '../editor/projects';
 import { baseName } from '../audio/extract';
 import { FRESH } from './render';
+import NameDialog from '../components/NameDialog';
+import ProjectCard from '../components/ProjectCard';
 
 export default function PhotoHome() {
     const go = useNavigate();
     const [list, setList] = useState(null), [error, setError] = useState('');
+    const [picked, setPicked] = useState(null), [renaming, setRenaming] = useState(null);
     const refresh = () => listProjects().then(l => setList(l.filter(r => r.kind === 'photo'))).catch(() => { setList([]); setError('This browser is blocking local storage.'); });
     useEffect(() => { refresh(); }, []);
-    async function create(file) {
+    async function pick(file) {
         if (!file) return;
-        try { (await createImageBitmap(file)).close(); } catch { return setError('This picture cannot be opened. Try a JPG, PNG or WebP.'); }
-        const id = `photo_${Date.now().toString(36)}`, key = `${id}:img:0`;
-        if (!(await saveFile(key, file))) return setError('Could not save the picture. Browser storage is full or blocked.');
-        await putProject({ id, kind: 'photo', name: baseName(file.name), updated: Date.now(), project: FRESH, files: { images: [{ key }] } });
-        go(`/photo/${id}`);
+        try { (await createImageBitmap(file)).close(); setError(''); setPicked(file); } catch { setError('This picture cannot be opened. Try a JPG, PNG or WebP.'); }
     }
-    return (<div className="prose">
-        <h1>Photo editor</h1>
-        <p><label className="btn" style={{ cursor: 'pointer' }}>Open a photo<input type="file" hidden accept="image/*" onChange={e => { create(e.target.files[0]); e.target.value = ''; }}/></label></p>
+    async function create(name) {
+        const file = picked, id = `photo_${Date.now().toString(36)}`, key = `${id}:img:0`;
+        setPicked(null);
+        if (!(await saveFile(key, file))) return setError('Could not save the picture. Browser storage is full or blocked.');
+        try { await putProject({ id, kind: 'photo', name, updated: Date.now(), project: FRESH, files: { images: [{ key }] } }); go(`/photo/${id}`); } catch { setError('Could not create the project.'); }
+    }
+    async function rename(name) {
+        await putProject({ ...renaming, name }).catch(() => setError('Could not rename the project.'));
+        setRenaming(null); refresh();
+    }
+    return (<div className="wrap sec">
+        <div className="phead"><h1>Photo editor</h1><label className="btn" style={{ cursor: 'pointer' }}>New project<input type="file" hidden accept="image/*" onChange={e => { pick(e.target.files[0]); e.target.value = ''; }}/></label></div>
         {error && <p role="alert">{error}</p>}
-        <h2>My photos</h2>
-        {list === null ? <p>Loading…</p> : !list.length ? <p>No photos yet. Open one to start.</p> : list.map(r => (
-            <p key={r.id} className="proj"><Link to={`/photo/${r.id}`}><b>{r.name}</b></Link> <small>{new Date(r.updated).toLocaleString()}</small>{' '}
-                <button className="btn ghost sm" onClick={() => { if (window.confirm(`Delete “${r.name}”? This cannot be undone.`)) removeProject(r).then(refresh); }}>Delete</button></p>))}
+        {list === null ? <p>Loading…</p> : !list.length ? <p>No photos yet. Choose New project and pick a photo.</p> : <div className="pgrid">{list.map(r => (
+            <ProjectCard key={r.id} rec={r} to={`/photo/${r.id}`} onRename={() => setRenaming(r)}
+                onDelete={() => { if (window.confirm(`Delete “${r.name}”? This cannot be undone.`)) removeProject(r).then(refresh); }}/>))}</div>}
+        {picked && <NameDialog title="New photo project" initial={baseName(picked.name)} onSubmit={create} onCancel={() => setPicked(null)}/>}
+        {renaming && <NameDialog title="Rename project" initial={renaming.name} action="Rename" onSubmit={rename} onCancel={() => setRenaming(null)}/>}
     </div>);
 }

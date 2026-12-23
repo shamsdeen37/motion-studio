@@ -6,6 +6,7 @@ import Stage from '../editor/Stage';
 import MusicLibrary from '../editor/MusicLibrary';
 import { AUDIO_EXT, VIDEO_EXT } from '../audio/extract';
 import './template.css';
+import NameDialog from '../components/NameDialog';
 
 const PHOTO = 'image/jpeg,image/png,image/webp';
 const noop = () => { };
@@ -17,7 +18,7 @@ function Pick({ accept, multiple, onFiles, icon: Icon, children }) {
 
 export default function TemplatePage({ templateId, recordId, recordName, onOpen, onNew, name, reel, items, stage, playing, setPlaying, onPhoto, onPhotos, onVideo, onMusic, music, ready, busy, prog, url, fileName, onExport, onCancel, onEdit, status, saved }) {
     const reelUrl = String(reel?.url ?? reel ?? '');
-    const [projects, setProjects] = useState([]);
+    const [projects, setProjects] = useState([]), [naming, setNaming] = useState(false);
     useEffect(() => { listProjects().then(l => setProjects(l.filter(r => r.templateId === templateId))).catch(() => { }); }, [templateId, saved]);
     const done = items.filter(s => s.filled).length;
     return (<div className="tp">
@@ -27,8 +28,9 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
                     {!projects.some(r => r.id === recordId) && <option value={recordId}>{recordName}</option>}
                     {projects.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                 </select>
-                <button className="btn ghost sm" onClick={onNew}>New project</button>
+                <button className="btn ghost sm" onClick={() => setNaming(true)}>New project</button>
             </div>
+        {naming && <NameDialog title="New project" initial={`${name} ${projects.length + 1}`} onSubmit={n => { setNaming(false); onNew(n); }} onCancel={() => setNaming(false)}/>}
         <div className="tp-preview">
             <Stage {...stage} playing={playing} onPause={() => setPlaying(false)} sel={null} setSel={noop} commit={noop} begin={noop} end={noop} zoom={1} autoKey={false} onEditText={noop}/>
             <button className="btn sm" onClick={() => setPlaying(p => !p)}>{playing ? <><Pause size={15}/> Pause</> : <><Play size={15}/> Play</>}</button>

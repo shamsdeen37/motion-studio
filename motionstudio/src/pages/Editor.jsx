@@ -36,6 +36,7 @@ import { renderFrame } from '../engine/renderer';
 import CaptionPanel from '../editor/CaptionPanel';
 import VoiceTools from '../editor/VoiceTools';
 import SoundPreview from '../editor/SoundPreview';
+import '../editor/deskDock.css';
 import ImageFocus from '../editor/ImageFocus';
 import { denoise } from '../audio/denoise';
 import SizePanel from '../editor/SizePanel';
@@ -832,7 +833,10 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     // crop, green screen and cutout show the picture on its own
     const PHONE = { img: 'crop', chroma: 'chroma', cutout: 'cutout', filt: 'filter', bg: 'bg', mask: 'mask' };
     const TABS = { 'Crop and turn': 'crop', 'Green screen': 'chroma', 'Remove background': 'cutout', Background: 'bg', Mask: 'mask' };
-    const focusMode = sel?.kind === 'image' && selLayer && !playing && !fs && (mobile ? PHONE[sheet] ?? (sheet === 'right' ? TABS[dtab] ?? (dtab === 'Filter' ? 'filter' : null) : null) : layout.right ? TABS[dtab] : null);
+    const focusMode = sel?.kind === 'image' && selLayer && !playing && !fs && (PHONE[sheet] ?? (mobile ? (sheet === 'right' ? TABS[dtab] ?? (dtab === 'Filter' ? 'filter' : null) : null) : layout.right ? TABS[dtab] : null));
+    useEffect(() => { // on wide screens the library and inspector are panels, not sheets
+        if (!mobile && (sheet === 'left' || sheet === 'right')) L({ [sheet]: true });
+    }, [sheet, mobile]);
     const focusSrc = ['crop', 'chroma', 'cutout'].includes(focusMode) ? (selLayer.vid ? stageSources.video(selLayer, time) : stageSources[selLayer.slot]) : null;
     useEffect(() => { // keep the playhead on the clip being edited, so Done shows the result
         if (focusMode && (time < selLayer.start || time >= selLayer.end)) setTime(+((selLayer.start + selLayer.end) / 2).toFixed(3));
@@ -864,7 +868,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const found = usable.find(({ l }) => time >= l.start && time < l.end) ?? usable[0];
         return found ? { kind, i: found.i } : id === 'audio' && tpl.audio ? { kind: 'audio' } : null;
     };
-    const openTab = (id) => { setTab(id); setBig(false); if (mobile) setSheet('left'); else L({ left: true }); }; // tabs open their sheet; tapping a clip or track on the timeline selects it for editing
+    const openTab = (id) => { setTab(id); setBig(false); if (mobile) setSheet('left'); else { setSheet(null); L({ left: true }); } }; // tabs open their sheet; tapping a clip or track on the timeline selects it for editing
     const addMore = () => { setTab(sel.kind === 'text' ? 'text' : sel.kind === 'image' ? 'media' : 'audio'); setSheet('left'); };
     // phone toolbar (InShot style): main tools, or actions for whatever is selected
     const tool = (label, Icon, onClick, on) => <button key={label} className={on ? 'on' : ''} onClick={onClick}><Icon size={22}/><span>{label}</span></button>;
@@ -1095,29 +1099,29 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
       {!mobile && tall && !big && <Splitter axis="x" dir={-1} value={videoW} min={260} max={Math.round(screen.w * 0.55)} onChange={v => L({ vw: v })} onReset={() => L({ vw: null })} className="v" style={{ right: 'calc(var(--vw) - 3px)' }}/>}
       <Splitter axis="y" dir={-1} value={th} min={96} max={Math.max(200, screen.h - 260)} onChange={v => L({ th: v })} onReset={() => L({ th: DEFAULT_LAYOUT.th })} className="b" style={{ bottom: 'calc(var(--th) - 3px)' }}/>
 
-      {mobile && (sheet === 'filt' || sheet === 'fxs') && <FilterSheet key={sheet} initial={sheet === 'fxs' ? 'fx' : 'filters'} items={sel?.kind === 'image' ? items : []} layer={sel?.kind === 'image' ? selLayer : undefined} photo={previewPhoto} time={time} commit={commitM} onPreview={(w, d) => { const at = w === 'starts' && selLayer ? selLayer.start : w === 'ends' && selLayer ? selLayer.end - 0.4 : time; setTime(Math.max(0, at - 0.3)); setPlaying(true); if (d) loopStretch(Math.max(0, at - 0.3) + 0.3, Math.min(d, 4)); }} onDone={() => setSheet(null)}/>}
-      {mobile && sheet === 'img' && sel?.kind === 'image' && selLayer && (() => {
+      {(sheet === 'filt' || sheet === 'fxs') && <FilterSheet key={sheet} initial={sheet === 'fxs' ? 'fx' : 'filters'} items={sel?.kind === 'image' ? items : []} layer={sel?.kind === 'image' ? selLayer : undefined} photo={previewPhoto} time={time} commit={commitM} onPreview={(w, d) => { const at = w === 'starts' && selLayer ? selLayer.start : w === 'ends' && selLayer ? selLayer.end - 0.4 : time; setTime(Math.max(0, at - 0.3)); setPlaying(true); if (d) loopStretch(Math.max(0, at - 0.3) + 0.3, Math.min(d, 4)); }} onDone={() => setSheet(null)}/>}
+      {sheet === 'img' && sel?.kind === 'image' && selLayer && (() => {
         const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height);
         return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => setSheet(null)}/>;
       })()}
-      {mobile && sheet === 'bg' && sel?.kind === 'image' && selLayer && <BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
-      {mobile && sheet === 'tx' && sel?.kind === 'image' && (() => {
+      {sheet === 'bg' && sel?.kind === 'image' && selLayer && <BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
+      {sheet === 'tx' && sel?.kind === 'image' && (() => {
         const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null;
         return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => setSheet(null)}/>;
       })()}
-      {mobile && ['speed', 'mask', 'cutout', 'chroma', 'blend'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1, textTransform: 'capitalize' }}>{sheet}</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><ClipSheet photo={previewPhoto} part={sheet} onVideoCutout={setVideoCutout} onAdd={addCutout} onCutout={setCutout} sm={sm} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div></div>}
-      {mobile && sheet?.startsWith('snd-') && (sheet === 'snd-add' || selOk?.kind === 'sound') && <SoundTools part={sheet.slice(4)} clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null}
+      {['speed', 'mask', 'cutout', 'chroma', 'blend'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1, textTransform: 'capitalize' }}>{sheet}</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><ClipSheet photo={previewPhoto} part={sheet} onVideoCutout={setVideoCutout} onAdd={addCutout} onCutout={setCutout} sm={sm} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div></div>}
+      {sheet?.startsWith('snd-') && (sheet === 'snd-add' || selOk?.kind === 'sound') && <SoundTools part={sheet.slice(4)} clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null}
         onSet={(k, v) => commit(d => { d.audioClips[selOk.i][k] = v; }, `snd-${k}-${selOk.i}`)} onSpeed={(v) => commit(d => setClipSpeed(d, selOk.i, v), `snd-speed-${selOk.i}`)}
         onBeats={clipBeats} onBeatCut={beatCut} onFile={(f) => importSound(f, time)} onSfx={(id) => addSfx(id, time)} onDone={() => setSheet(null)} preview={selOk?.kind === 'sound' && <SoundPreview item={tpl.audioClips[selOk.i]} buffers={allBuffers} onPlay={() => setPlaying(false)}/>} time={time} onReverse={() => commit(d => reverseClip(d.audioClips[selOk.i]))}
         onLoop={(on) => commit(d => { const c = d.audioClips[selOk.i]; if (on) c.loop = true; else { delete c.loop; delete c.loopFrom; c.end = +Math.min(c.end, c.start + (c.fileDuration - (c.offset ?? 0)) / (c.speed ?? 1)).toFixed(3); } })}
         onFill={() => commit(d => { const c = d.audioClips[selOk.i]; c.loop = true; c.end = d.duration; })}/>}
-      {mobile && sheet === 'canvas' && <CanvasSheet project={tpl} commit={commit} onMore={() => setSheet('right')} onDone={() => setSheet(null)}/>}
-      {mobile && sheet === 'size' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Video size</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><SizePanel project={tpl} original={base} commit={commit}/></div></div>}
-      {mobile && sheet === 'opacity' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Opacity</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><OpacitySlider sel={selOk} layer={selLayer} commit={commit}/></div></div>}
-      {mobile && sheet === 'cap' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Captions</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><CaptionPanel clip={captionClip()} commit={commit}/></div></div>}
-      {mobile && sheet === 'ai' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>AI voice</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><VoiceTools onSpeech={addSpeech} onDenoise={cleanSound} {...voiceProps()}/></div></div>}
-      {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onAdd={addText} onDone={() => setSheet(null)} onPreview={previewAnim}/>}
-      {mobile && <nav className="ed-dock">{picking && sel?.kind === 'sound' ? <>
+      {sheet === 'canvas' && <CanvasSheet project={tpl} commit={commit} onMore={() => setSheet('right')} onDone={() => setSheet(null)}/>}
+      {sheet === 'size' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Video size</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><SizePanel project={tpl} original={base} commit={commit}/></div></div>}
+      {sheet === 'opacity' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Opacity</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><OpacitySlider sel={selOk} layer={selLayer} commit={commit}/></div></div>}
+      {sheet === 'cap' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Captions</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><CaptionPanel clip={captionClip()} commit={commit}/></div></div>}
+      {sheet === 'ai' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>AI voice</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><VoiceTools onSpeech={addSpeech} onDenoise={cleanSound} {...voiceProps()}/></div></div>}
+      {sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onAdd={addText} onDone={() => setSheet(null)} onPreview={previewAnim}/>}
+      {<nav className="ed-dock"><b className="ed-dock-title">{picking ? `Edit ${sel.kind === 'image' ? 'clip' : sel.kind}` : 'Add to your video, or click something to edit it'}</b>{picking && sel?.kind === 'sound' ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
           {SOUND_TOOLS.map(([id, label, Icon]) => tool(label, Icon, () => setSheet(v => (v === `snd-${id}` ? null : `snd-${id}`)), sheet === `snd-${id}`))}
           {tool('Split', Scissors, act.split)}

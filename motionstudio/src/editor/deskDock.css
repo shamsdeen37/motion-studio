@@ -1,0 +1,12 @@
+/* Tablet and desktop: the phone tools as a labelled side rail. Phones are not touched. */
+.ed-dock-title{display:none}
+@media (min-width:700px) and (min-height:501px){
+  .ed{padding-left:176px!important;box-sizing:border-box}
+  .ed .ed-dock{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:72px;align-content:start;gap:8px;position:fixed;left:0;top:0;bottom:0;width:176px;height:auto;box-sizing:border-box;padding:12px 10px;overflow-y:auto;background:var(--bg2);border-right:1px solid var(--line);border-top:0;z-index:46}
+  .ed .ed-dock .ed-dock-title{display:block;grid-column:1/-1;align-self:end;font-size:14px;line-height:1.35}
+  .ed .ed-dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:0;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--t);cursor:pointer}
+  .ed .ed-dock button span{font-size:12px;line-height:1.2;text-align:center}
+  .ed .ed-dock button:hover{border-color:var(--p)}
+  .ed .ed-dock button.on{background:var(--p);border-color:var(--p);color:#fff}
+  .ed>.ed-tsheet{left:176px;right:auto;top:0;bottom:0;width:340px;height:auto!important;max-height:none!important;border-top:0;border-right:1px solid var(--line);border-radius:0;z-index:45}
+}

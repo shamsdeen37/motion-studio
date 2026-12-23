@@ -31,6 +31,8 @@ import TextSheet from '../editor/TextSheet';
 import TransitionSheet from '../editor/TransitionSheet';
 import BackgroundSheet from '../editor/BackgroundSheet';
 import PhotoSheet from '../editor/PhotoSheet';
+import ExportOptions from '../editor/ExportOptions';
+import { renderFrame } from '../engine/renderer';
 import SizePanel from '../editor/SizePanel';
 import OpacitySlider from '../editor/OpacitySlider';
 import CanvasSheet from '../editor/CanvasSheet';
@@ -172,6 +174,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const mobile = useMobile(), screen = useViewport();
     const [layout, setLayout] = useState(loadLayout), [sheet, setSheet] = useState(null);
     const [tab, setTab] = useState('media');
+    const [out, setOut] = useState({});
     const [dtab, setDtab] = useState('Filter');
     const [sel, setSelRaw] = useState(null), [trackKey, setTrackKey] = useState('scale');
     const [time, setTime] = useState(0), [playing, setPlaying] = useState(false), [pps, setPps] = useState(80), [over, setOver] = useState(-1);
@@ -661,7 +664,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         try {
             const sounds = tracksFor(tpl, audioBuf, allBuffers), mix = sounds.length ? await mixTracks(sounds, tpl.duration) : null;
             if (tpl.audio && !audioBuf) setMsg('Exporting without music: the audio file isn’t loaded. Re-add it in the Audio tab.');
-            setUrl(URL.createObjectURL(await exportMp4(tpl, exportSources, setProg, abort.current.signal, mix, setMsg, Object.fromEntries(Object.entries(videos.files).map(([k, f]) => [k, f.blob])))));
+            setUrl(URL.createObjectURL(await exportMp4(tpl, exportSources, setProg, abort.current.signal, mix, setMsg, Object.fromEntries(Object.entries(videos.files).map(([k, f]) => [k, f.blob])), out)));
         }
         catch (e) { setErr(e.name === 'AbortError' ? 'Export cancelled.' : e.message); }
         setProg(null);
@@ -695,6 +698,28 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             setSavedSig(JSON.stringify(tpl));
         } catch (e) { setMsg(e.status === 401 ? 'Admin session expired. Log in again on the admin page (your edits here are still open).' : `Could not save: ${e.message}`); }
         setSaving(false);
+    }
+    function saveCover() {
+        const c = document.createElement('canvas'); c.width = tpl.width; c.height = tpl.height;
+        renderFrame(c.getContext('2d'), tpl, Object.assign([...exportSources], { video: videos.frame }), time);
+        c.toBlob(b => b && downloadBlob(b, `${tpl.id}-cover.png`), 'image/png');
+    }
+    async function replaceClip(file) {
+        const i = sel?.i, l = tpl.imageLayers[i];
+        if (!l) return;
+        try {
+            if (file.type.startsWith('video/')) {
+                if (admin) return setMsg('Videos can’t be saved into a template. Choose a picture.');
+                const info = await videos.add(file, uid('video'));
+                commit(d => { const c = d.imageLayers[i]; Object.assign(c, { vid: info.src, vidDur: +info.duration.toFixed(3), name: info.name, offset: 0, speed: 1, volume: 1 }); delete c.freeze; c.end = +Math.min(c.end, c.start + info.duration).toFixed(3); });
+            } else {
+                const [k] = l.vid ? await addExtras([file]) : [l.slot];
+                if (k == null) return setMsg('No room for another picture.');
+                if (!l.vid) await load(k, file);
+                else commit(d => { const c = d.imageLayers[i]; for (const key of ['vid', 'vidDur', 'name', 'offset', 'speed', 'volume', 'freeze', 'swap', 'cutVideo']) delete c[key]; c.slot = k; });
+            }
+            setMsg('Replaced.');
+        } catch (e) { setMsg(e.message || 'Could not replace that file.'); }
     }
     function saveProject() {
         const a = document.createElement('a');
@@ -857,6 +882,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
 
     return (<>
             <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
+    <input id="ed-replace" type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={e => { if (e.target.files[0]) replaceClip(e.target.files[0]); e.target.value = ''; }}/>
     <input ref={cutPick} type="file" hidden accept="image/png,image/webp" onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
     <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>
     <div className={'ed ' + (tall ? 'tall' : 'wide') + (layout.left ? '' : ' no-left') + (layout.right ? '' : ' no-right') + (big ? ' big' : '')} style={{ '--vw': videoW + 'px', '--lw': (layout.left ? lw : 0) + 'px', '--rw': (layout.right ? rw : 0) + 'px', '--th': (big ? 150 : th) + 'px' }}>
@@ -944,6 +970,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
 
         {tab === 'export' && <>
           <h4>Export · {tpl.width}×{tpl.height} · {tpl.fps}fps</h4>
+          {!prog && <ExportOptions project={tpl} value={out} onChange={setOut} onCover={saveCover}/>}
           {!prog && <button className="btn" style={{ width: '100%', justifyContent: 'center' }} disabled={!ready} onClick={doExport}><Download size={16}/> Export MP4</button>}
           {!ready && !prog && <p className="ed-hint">Replace all {base.requiredImages} demo photos with yours to export.</p>}
           {prog && <><div className="prog"><div style={{ width: `${(prog.frame / prog.total) * 100}%` }}/></div>
@@ -998,6 +1025,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         <button className="ed-sheet-x" onClick={() => closePanel('right')} title="Close this panel"><Check size={18}/> Done</button>
         {!mobile && sel?.kind === 'text' && selLayer && <details className="ed-sect" open><summary>Text style</summary><TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => { }} onPreview={previewAnim}/></details>}
         {!mobile && sel?.kind === 'image' && selLayer && <>
+          <button className="btn ghost sm" onClick={() => document.getElementById('ed-replace')?.click()}><RefreshCw size={14}/> Replace</button>
           <div className="ed-icons">{[['Filter', 'Filter', Blend], ['Crop and turn', 'Crop', Crop], ['Speed and freeze', 'Speed', Gauge], ['Remove background', 'Cutout', Eraser], ['Mask', 'Mask', Diamond], ['Background', 'Background', ImageIcon], ['Transition to next photo', 'Transition', Shuffle]].map(([id, label, Icon]) => <button key={id} className={dtab === id ? 'on' : ''} aria-pressed={dtab === id} onClick={() => setDtab(id)}><Icon size={20}/><span>{label}</span></button>)}</div>
           {dtab === 'Filter' && <div className="ed-panel"><LookPicker photo={previewPhoto} layer={selLayer} onPick={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/></div>}
           {dtab === 'Crop and turn' && <div className="ed-panel">{(() => { const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height); return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => { }}/>; })()}</div>}
@@ -1051,7 +1079,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {tool('Delete', Trash2, () => { act.del(); setSheet(null); })}
           {sel?.kind === 'image' && clipTools()}
           {['text', 'image', 'sound', 'audio'].includes(sel?.kind) && tool('Add', Plus, addMore)}
-          {sel?.kind === 'image' && selLayer?.slot != null && !selLayer.vid && tool('Replace', RefreshCw, () => { target.current = selLayer.slot; pick.current?.click(); })}
+          {sel?.kind === 'image' && selLayer && tool('Replace', RefreshCw, () => document.getElementById('ed-replace')?.click())}
           {sel?.kind === 'text' ? tool('Edit', TypeIcon, () => setSheet(v => (v === 'text' ? null : 'text')), sheet === 'text') : sel?.kind === 'sound' || sel?.kind === 'audio' ? tool('Edit', SlidersHorizontal, () => { setTab('audio'); setSheet(v => (v === 'left' ? null : 'left')); }, sheet === 'left') : editTool('Edit')}
           {sel.kind === 'image' && tool('Filter', Blend, () => setSheet(v => (v === 'filt' ? null : 'filt')), sheet === 'filt')}
           {sel.kind === 'image' && tool('Crop', Crop, () => setSheet(v => (v === 'img' ? null : 'img')), sheet === 'img')}

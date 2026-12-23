@@ -310,3 +310,6 @@ body:has(.ed){overflow:hidden;overscroll-behavior:none}
 .mt-tile canvas{display:block;width:100%;aspect-ratio:3/2;border-radius:8px;border:2px solid var(--line);background:#14141c}
 .mt-tile.on canvas,.mt-tile:active canvas{border-color:var(--a)}
 .mt-tile span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* narrow phones: keep every top toolbar button, Export included, on screen */
+@media(max-width:480px){.ed .ed-tools{gap:3px;padding-left:0;padding-right:0;min-width:0;flex-wrap:wrap}.ed .ed-tools .btn.sm{padding:7px 9px}}

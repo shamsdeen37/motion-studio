@@ -822,6 +822,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const isLayer = !!selOk && selOk.kind !== 'scene' && selOk.kind !== 'audio';
     const selLayer = isLayer ? getLayer(tpl, selOk) : null;
     const previewPhoto = (slots[selLayer?.slot] ?? slots.find(x => x?.bitmap))?.bitmap; // thumbnails for filters and effects use the selected photo, else the first one
+    const [fs, setFs] = useState(false); // full-screen preview (works everywhere; also asks the browser for real full screen)
     // crop, green screen and cutout show the picture on its own
     const focusMode = sel?.kind === 'image' && selLayer && !playing && !fs && ({ img: 'crop', chroma: 'chroma', cutout: 'cutout' }[mobile ? sheet : ''] ?? (!mobile && layout.right ? { 'Crop and turn': 'crop', 'Green screen': 'chroma', 'Remove background': 'cutout' }[dtab] : null));
     const focusSrc = focusMode ? (selLayer.vid ? stageSources.video(selLayer, time) : stageSources[selLayer.slot]) : null;
@@ -836,7 +837,6 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         },
     };
     const tabs = [['media', 'Media', ImageIcon], ['size', 'Size', Ratio], ['text', 'Text', TypeIcon], ['layers', 'Layers', Layers], ['presets', 'Presets', PresetIcon], ['fx', 'Transitions', Shuffle], ['effects', 'Effects', Sparkles], ['audio', 'Audio', Music], ['export', 'Export', ExportIcon]];
-    const [fs, setFs] = useState(false); // full-screen preview (works everywhere; also asks the browser for real full screen)
     const goFs = (on) => { setFs(on); if (on) { setSheet(null); setPlaying(false); document.documentElement.requestFullscreen?.().catch(() => { }); } else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => { }); };
     useEffect(() => { const h = () => { if (!document.fullscreenElement) setFs(false); }; document.addEventListener('fullscreenchange', h); return () => document.removeEventListener('fullscreenchange', h); }, []);
     const [big, setBig] = useState(false); // big preview: side panels away, short timeline

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { demoSlot } from '../demo/demoImages';
+import { isImageFile, toUsableImage } from '../media/formats';
 
-const IMAGE = /^image\/(jpeg|png|webp)$/;
 
 /**
  * Holds one image per slot and releases resources on replace/unmount.
@@ -28,8 +28,9 @@ export function useSlots(count, fillLimit = count, { demo = false, extra = null 
     const empty = (s) => !s || s.demo;
     useEffect(() => () => ref.current.forEach(free), []);
     async function load(i, f) {
-        if (!IMAGE.test(f.type))
+        if (!isImageFile(f))
             return false;
+        f = await toUsableImage(f);
         const bitmap = await createImageBitmap(f, { imageOrientation: 'from-image' });
         setSlots(p => {
             const n = [...p];
@@ -39,17 +40,17 @@ export function useSlots(count, fillLimit = count, { demo = false, extra = null 
         return true;
     }
     async function loadMany(files, from = 0) {
-        const list = files.filter(f => IMAGE.test(f.type));
+        const list = files.filter(isImageFile);
         let k = 0;
         for (let i = from; i < fillLimit && k < list.length; i++) {
             if (i === from || empty(ref.current[i]))
-                await load(i, list[k++]);
+                await load(i, list[k++]).catch(() => { });
         }
     }
     /** Extra photos beyond the template. Returns the slot numbers used, in the order of the files (skips non-images). */
     async function addExtras(files) {
         if (!extra) return [];
-        const list = files.filter(f => IMAGE.test(f.type)), used = [];
+        const list = files.filter(isImageFile), used = [];
         let j = 0;
         for (const f of list) {
             while (j < extra.max && !empty(ref.current[extra.base + j]) && !used.includes(extra.base + j)) j++;

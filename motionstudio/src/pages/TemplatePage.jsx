@@ -6,10 +6,10 @@ import Stage from '../editor/Stage';
 import MusicLibrary from '../editor/MusicLibrary';
 import { AUDIO_EXT, VIDEO_EXT } from '../audio/extract';
 import './template.css';
+import { IMAGE_ACCEPT, VIDEO_ACCEPT } from '../media/formats';
 import { trackView } from '../hooks/track';
 import NameDialog from '../components/NameDialog';
 
-const PHOTO = 'image/jpeg,image/png,image/webp';
 const noop = () => { };
 
 function Pick({ accept, multiple, onFiles, icon: Icon, children }) {
@@ -51,10 +51,10 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
                 <h2>Photos and videos ({done}/{items.length})</h2>
                 <div className="tp-slots">{items.map((s, i) => (<div key={i}>
                     <div className="tp-thumb">{s.thumb && <img src={s.thumb} alt=""/>}<b>{i + 1}</b></div>
-                    <Pick accept={PHOTO} icon={ImageIcon} onFiles={f => onPhoto(i, f[0])}>Photo</Pick>
-                    {s.canVideo && <Pick accept={['video/*', ...VIDEO_EXT.map(e => '.' + e)].join(',')} icon={Film} onFiles={f => onVideo(i, f[0])}>Video</Pick>}
+                    <Pick accept={IMAGE_ACCEPT} icon={ImageIcon} onFiles={f => onPhoto(i, f[0])}>Photo</Pick>
+                    {s.canVideo && <Pick accept={VIDEO_ACCEPT} icon={Film} onFiles={f => onVideo(i, f[0])}>Video</Pick>}
                 </div>))}</div>
-                {items.length > 1 && <Pick accept={PHOTO} multiple icon={ImageIcon} onFiles={onPhotos}>Choose all photos at once</Pick>}
+                {items.length > 1 && <Pick accept={IMAGE_ACCEPT} multiple icon={ImageIcon} onFiles={onPhotos}>Choose all photos at once</Pick>}
             </section>}
             <section>
                 <h2>Music</h2>

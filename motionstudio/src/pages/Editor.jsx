@@ -55,7 +55,8 @@ import SoundTools, { SOUND_TOOLS } from '../editor/SoundTools';
 import { reverseClip } from '../audio/mix';
 import { cutToBeats } from '../editor/beatCut';
 import { uid } from '../editor/useProject';
-import { useVideos } from '../video/useVideos';
+import { useVideos } from '../video/useVideos';
+import { IMAGE_ACCEPT, VIDEO_ACCEPT, isImageFile } from '../media/formats';
 import { addVideoLayer, freezeAt } from '../video/videoClips';
 import { Upload as ExportIcon, Wand2 as PresetIcon, Maximize as BigIcon, Minimize as SmallIcon } from 'lucide-react';
 import { loadSaved, putProject, templateRecordId } from '../editor/projects';
@@ -340,8 +341,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         for (const f of files) t = await addVideo(f, t);
     }
     async function addMoreImages(files) {
-        const n = files.filter(f => /^image\/(jpeg|png|webp)$/.test(f.type)).length;
-        if (!n) return setMsg('Choose JPG, PNG or WebP pictures.');
+        const n = files.filter(isImageFile).length;
+        if (!n) return setMsg('Choose pictures.');
         const used = await addExtras(files);
         setMsg(used.length < n ? `Added ${used.length} of ${n} pictures: the limit is ${EXTRA_MAX} extra images.` : `Added ${used.length} extra ${used.length === 1 ? 'image' : 'images'}. Drag one onto the timeline or press its + button.`);
     }
@@ -716,7 +717,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const i = sel?.i, l = tpl.imageLayers[i];
         if (!l) return;
         try {
-            if (file.type.startsWith('video/')) {
+            if (isVideoFile(file)) {
                 if (admin) return setMsg('Videos can’t be saved into a template. Choose a picture.');
                 const info = await videos.add(file, uid('video'));
                 commit(d => { const c = d.imageLayers[i]; Object.assign(c, { vid: info.src, vidDur: +info.duration.toFixed(3), name: info.name, offset: 0, speed: 1, volume: 1 }); delete c.freeze; c.end = +Math.min(c.end, c.start + info.duration).toFixed(3); });
@@ -909,7 +910,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             return { filled: !!v || !!(p && !p.demo), thumb: v ? videos.files[v.vid]?.thumb : p?.url, canVideo: !cutNeeded.includes(n) };
         });
         const dropVideo = (n) => commit(d => { for (const l of d.imageLayers) if (l.swap && l.slot === n) { delete l.vid; delete l.vidDur; delete l.swap; delete l.volume; delete l.offset; } });
-        const onPhoto = async (n, file) => { if (swapped(n)) dropVideo(n); if (!(await load(n, file).catch(() => false))) setMsg('Choose a JPG, PNG or WebP picture.'); };
+        const onPhoto = async (n, file) => { if (swapped(n)) dropVideo(n); if (!(await load(n, file).catch(() => false))) setMsg('Could not open that picture.'); };
         const onVideo = async (n, file) => {
             try {
                 setMsg(`Loading “${file.name}”…`);
@@ -924,7 +925,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             cutLabel={busyCount ? cutLabel(Object.values(cutJobs).find(j => j.phase !== 'queued') ?? Object.values(cutJobs)[0]) : ''}
             reel={base.reel} music={tpl.audio || tpl.audioClips?.length} status={err ?? msg} onImport={importAudio} onClose={closeGate}
             onPick={(i) => { target.current = i; pick.current?.click(); }}/>}
-        <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
+        <input ref={pick} type="file" hidden multiple accept={IMAGE_ACCEPT} onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
         <TemplatePage name={base.name} templateId={base.id} recordId={saved_.rid} recordName={saved_.name}
             onOpen={(rid) => { const p = rid.split(':')[2]; setQuery(p ? { p } : {}); }} onNew={async (name) => {
                 const p = Date.now().toString(36);
@@ -939,9 +940,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     }
 
     return (<>
-            <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
-    <input id="ed-replace" type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onChange={e => { if (e.target.files[0]) replaceClip(e.target.files[0]); e.target.value = ''; }}/>
-    <input ref={cutPick} type="file" hidden accept="image/png,image/webp" onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
+            <input ref={pick} type="file" hidden multiple accept={IMAGE_ACCEPT} onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
+    <input id="ed-replace" type="file" hidden accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { if (e.target.files[0]) replaceClip(e.target.files[0]); e.target.value = ''; }}/>
+    <input ref={cutPick} type="file" hidden accept={IMAGE_ACCEPT} onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
     <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>
     <div className={'ed ' + (tall ? 'tall' : 'wide') + (layout.left ? '' : ' no-left') + (layout.right ? '' : ' no-right') + (big ? ' big' : '')} style={{ '--vw': videoW + 'px', '--lw': (layout.left ? lw : 0) + 'px', '--rw': (layout.right ? rw : 0) + 'px', '--th': (big ? 150 : th) + 'px' }}>
       <aside className={'ed-left' + (layout.left ? '' : ' off') + (sheet === 'left' ? ' sheet' : '') + (!mobile && tab === 'export' && layout.left ? ' pop' : '')}>
@@ -950,7 +951,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         <div className="ed-tabs">{tabs.map(([id, n, Icon]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => (tab === id && !mobile ? L({ left: false }) : setTab(id))}><Icon size={17} aria-hidden="true"/>{n}</button>)}</div>
 
         {tab === 'media' && <>
-          <div className="ed-addtiles">{[['Add photos', ImageIcon, 'image/jpeg,image/png,image/webp', addMoreImages], ['Add videos', Play, 'video/mp4,video/webm,video/quicktime', (f) => addVideos(f, time)]].map(([n, Icon, accept, run]) => <label key={n}><Icon size={22}/>{n}<input type="file" hidden multiple accept={accept} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) run(f); e.target.value = ''; }}/></label>)}</div>
+          <div className="ed-addtiles">{[['Add photos', ImageIcon, IMAGE_ACCEPT, addMoreImages], ['Add videos', Play, VIDEO_ACCEPT, (f) => addVideos(f, time)]].map(([n, Icon, accept, run]) => <label key={n}><Icon size={22}/>{n}<input type="file" hidden multiple accept={accept} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) run(f); e.target.value = ''; }}/></label>)}</div>
           {studio && <>
             <p className="ed-hint"><Link to="/studio">← My projects</Link> · {saved}</p>
             <label className="ed-field">Video length (seconds)<input key={tpl.duration} className="in" type="number" min={Math.ceil(minLength)} max={600} step={1} defaultValue={tpl.duration}
@@ -964,7 +965,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             </div>))}</div>
           <p className="ed-hint">{studio ? 'Click a box to add photos, then drag a photo onto the timeline or press its + button.' : 'Drag a photo onto the timeline, or press its + button. Demo photos show how the template looks. Click a slot to replace one with yours, or drop several photos on the grid to fill in order.'}</p>
           <h4>Extra images · {extraSlots.length}</h4>
-          <label className="btn ghost sm" style={{ cursor: 'pointer' }}><Plus size={14}/> Add more images<input type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { addMoreImages([...(e.target.files ?? [])]); e.target.value = ''; }}/></label>
+          <label className="btn ghost sm" style={{ cursor: 'pointer' }}><Plus size={14}/> Add more images<input type="file" hidden multiple accept={IMAGE_ACCEPT} onChange={e => { addMoreImages([...(e.target.files ?? [])]); e.target.value = ''; }}/></label>
           {extraSlots.length > 0 && <div className="ed-slots" style={{ marginTop: 8 }}>{extraSlots.map(i => (<div key={i} className="slot" title={sm.label(i)} draggable onDragStart={dragItem('photo', i)}>
               <button className="ed-add" title="Add to the timeline at the playhead" aria-label={`Add ${sm.label(i)} to the timeline`} onClick={() => addPhoto(i, time)}><Plus size={13}/></button>
               <img src={slots[i].url} alt={sm.label(i)}/>{cutJobs[i] && <div className="cut-busy" role="status" aria-live="polite"><span className="cut-spin"/><b>{cutLabel(cutJobs[i])}</b></div>}
@@ -985,7 +986,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
               {extraSlots.map(i => <button key={i} className="cat" onClick={() => addCutout(i)}>{sm.label(i)}</button>)}</div>
           </>}
           <h4>Video clips · {videoList.length}</h4>
-          <label className="btn ghost sm" style={{ cursor: 'pointer' }}><Plus size={14}/> Add videos<input type="file" hidden multiple accept="video/mp4,video/webm,video/quicktime" onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) addVideos(f, time); e.target.value = ''; }}/></label>
+          <label className="btn ghost sm" style={{ cursor: 'pointer' }}><Plus size={14}/> Add videos<input type="file" hidden multiple accept={VIDEO_ACCEPT} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) addVideos(f, time); e.target.value = ''; }}/></label>
           <p className="ed-hint">Pick one or several. They go on the photo track from the playhead, one after another. You can also drag a video file onto the timeline.</p>
           {videoList.length > 0 && <ul className="ed-vlist" style={{ listStyle: 'none', margin: '8px 0', padding: 0, display: 'grid', gap: 6 }}>{videoList.map(({ l, i }) => (<li key={l.id ?? i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 6, borderRadius: 8, border: selOk?.kind === 'image' && selOk.i === i ? '1px solid var(--p)' : '1px solid transparent' }}>
               <button className="cat" style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, textAlign: 'left' }} onClick={() => { setPlaying(false); setSel({ kind: 'image', i }); }} title="Select this clip">

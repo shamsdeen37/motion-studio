@@ -4,6 +4,7 @@ import { saveAudio as saveFile } from '../audio/store';
 import { listProjects, putProject, removeProject } from '../editor/projects';
 import { baseName } from '../audio/extract';
 import { FRESH } from './render';
+import { IMAGE_ACCEPT, toUsableImage } from '../media/formats';
 import NameDialog from '../components/NameDialog';
 import ProjectCard from '../components/ProjectCard';
 
@@ -15,7 +16,7 @@ export default function PhotoHome() {
     useEffect(() => { refresh(); }, []);
     async function pick(file) {
         if (!file) return;
-        try { (await createImageBitmap(file)).close(); setError(''); setPicked(file); } catch { setError('This picture cannot be opened. Try a JPG, PNG or WebP.'); }
+        try { const img = await toUsableImage(file); (await createImageBitmap(img)).close(); setError(''); setPicked(img); } catch { setError('This picture cannot be opened.'); }
     }
     async function create(name) {
         const file = picked, id = `photo_${Date.now().toString(36)}`, key = `${id}:img:0`;
@@ -28,7 +29,7 @@ export default function PhotoHome() {
         setRenaming(null); refresh();
     }
     return (<div className="wrap sec">
-        <div className="phead"><h1>Photo editor</h1><label className="btn" style={{ cursor: 'pointer' }}>New project<input type="file" hidden accept="image/*" onChange={e => { pick(e.target.files[0]); e.target.value = ''; }}/></label></div>
+        <div className="phead"><h1>Photo editor</h1><label className="btn" style={{ cursor: 'pointer' }}>New project<input type="file" hidden accept={IMAGE_ACCEPT} onChange={e => { pick(e.target.files[0]); e.target.value = ''; }}/></label></div>
         {error && <p role="alert">{error}</p>}
         {list === null ? <p>Loading…</p> : !list.length ? <p>No photos yet. Choose New project and pick a photo.</p> : <div className="pgrid">{list.map(r => (
             <ProjectCard key={r.id} rec={r} to={`/photo/${r.id}`} onRename={() => setRenaming(r)}

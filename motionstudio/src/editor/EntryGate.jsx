@@ -37,7 +37,7 @@ export default function EntryGate({ step, name, slots, cutTotal, cutDone, cutLab
         onClose={() => (step === 'photos' ? open() : onClose())}>
       {step === 'photos' ? <>
         <h2>Add {slots.length} photo{slots.length > 1 ? 's' : ''}</h2>
-        <p>{name} needs {slots.length === 1 ? 'your photo' : 'your photos'} to play. Use JPG, PNG or WEBP.</p>
+        <p>{name} needs {slots.length === 1 ? 'your photo' : 'your photos'} to play.</p>
         <div className="gate-slots">{slots.map((s, i) => (
           <button key={i} onClick={() => onPick(i)} disabled={cutting} aria-label={`Photo ${i + 1}`}>
             {s && !s.demo ? <img src={s.url} alt=""/> : i + 1}

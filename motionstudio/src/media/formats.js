@@ -1,0 +1,48 @@
+// One place for "what can the user pick": anything comes in, a browser-safe file comes out.
+// HEIC needs:  npm i heic-to
+import { VIDEO_EXT } from '../audio/extract';
+
+const IMAGE_EXT = ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif', 'tif', 'tiff', 'svg', 'ico', 'dng'];
+export const IMAGE_ACCEPT = ['image/*', ...IMAGE_EXT.map(e => '.' + e)].join(',');
+export const VIDEO_ACCEPT = ['video/*', ...VIDEO_EXT.map(e => '.' + e)].join(',');
+
+const ext = (f) => (String(f?.name ?? '').split('.').pop() || '').toLowerCase();
+/** iOS / Android often give HEIC an empty MIME type, so the extension counts too. */
+export const isImageFile = (f) => !!f && (String(f.type).startsWith('image/') || IMAGE_EXT.includes(ext(f)));
+
+const SAFE = /^image\/(jpeg|png|webp)$/;
+const MAX_SIDE = 4096; // iOS canvas limit is about 16.7 megapixels
+const MIME = { svg: 'image/svg+xml' };
+
+async function viaImgTag(file) {
+    const typed = !file.type && MIME[ext(file)] ? new Blob([file], { type: MIME[ext(file)] }) : file;
+    const url = URL.createObjectURL(typed);
+    try { const img = new Image(); img.src = url; await img.decode(); return img; }
+    finally { URL.revokeObjectURL(url); }
+}
+
+async function decode(file) {
+    try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { /* next */ }
+    try { return await viaImgTag(file); } catch { /* next */ }
+    if (/hei[cf]/i.test(`${file.type} ${ext(file)}`)) { // Chrome, Firefox, older Safari
+        const { heicTo } = await import('heic-to');
+        return createImageBitmap(await heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 }));
+    }
+    throw new Error('This browser cannot open that picture.');
+}
+
+/** JPG/PNG/WebP pass through untouched. Everything else becomes JPEG (photos) or PNG (may be transparent). */
+export async function toUsableImage(file) {
+    if (SAFE.test(file.type)) return file;
+    const src = await decode(file);
+    const w = src.naturalWidth || src.width || 1024, h = src.naturalHeight || src.height || 1024;
+    const k = Math.min(1, MAX_SIDE / Math.max(w, h));
+    const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    src.close?.();
+    const opaque = /hei[cf]|tiff?|bmp|dng/i.test(`${file.type} ${ext(file)}`);
+    const type = opaque ? 'image/jpeg' : 'image/png';
+    const blob = await new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Could not convert that picture.'))), type, 0.92));
+    return new File([blob], `${String(file.name ?? 'photo').replace(/\.[^.]+$/, '')}.${opaque ? 'jpg' : 'png'}`, { type });
+}
+

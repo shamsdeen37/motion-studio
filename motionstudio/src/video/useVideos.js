@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { extractAudio } from '../audio/extract';
+import { extractAudio, transcodeToMp4 } from '../audio/extract';
 import { loadAudio as loadFile, saveAudio as saveFile } from '../audio/store'; // a plain on-device file store
 import { sourceTime, speedAt } from './videoClips';
 
@@ -13,7 +13,7 @@ export function useVideos(projectId, project, time, playing) {
     const load = useCallback(async (src, blob) => {
         const url = URL.createObjectURL(blob), v = document.createElement('video');
         v.muted = true; v.playsInline = true; v.preload = 'auto';
-        await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('This browser cannot play that video. Try an MP4 (H.264) file.')); v.src = url; });
+        await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('This browser cannot play that video. Try an MP4 (H.264) file.')); v.src = url; v.load(); v.play()?.then(() => v.pause()).catch(() => { }); }); // iOS loads no frames until play()
         if (!Number.isFinite(v.duration)) throw new Error('This video has no length information. Convert it to MP4 (H.264) and try again.');
         const c = document.createElement('canvas'); c.width = 90; c.height = Math.round((90 * v.videoHeight) / v.videoWidth) || 160;
         c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
@@ -24,8 +24,10 @@ export function useVideos(projectId, project, time, playing) {
     }, []);
 
     const add = useCallback(async (file, src) => {
-        const info = await load(src, file);
-        saveFile(`${projectId}:${src}`, file);
+        let ready = file, info;
+        try { info = await load(src, ready); }
+        catch { ready = await transcodeToMp4(file); info = await load(src, ready); }
+        saveFile(`${projectId}:${src}`, ready);
         return { src, duration: info.duration, name: file.name };
     }, [load, projectId]);
 

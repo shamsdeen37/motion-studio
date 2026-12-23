@@ -73,6 +73,25 @@ export function extractWithFfmpeg(file, { format = 'wav', start, end, onProgress
     });
 }
 
+/** For videos the browser cannot play (MKV, AVI, WMV, FLV...): re-encode to H.264 MP4, long side max 1280. */
+export function transcodeToMp4(file, { onProgress } = {}) {
+    if (file.size > MAX_BYTES) return Promise.reject(new Error('That video is over 1.5 GB. Trim it first, then try again.'));
+    return serial(async () => {
+        const ff = await getFfmpeg(onProgress);
+        const inName = `v_${Date.now()}.${ext(file) || 'bin'}`, outName = `v_${Date.now()}_out.mp4`;
+        const { fetchFile } = await import('@ffmpeg/util');
+        try {
+            await ff.writeFile(inName, await fetchFile(file));
+            const code = await ff.exec(['-i', inName, '-map', '0:v:0', '-map', '0:a:0?',
+                '-vf', "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+                '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', outName]);
+            if (code !== 0) throw new Error('Could not convert this video.');
+            const data = await ff.readFile(outName);
+            return new File([data], `${baseName(file.name)}.mp4`, { type: 'video/mp4' });
+        } finally { await ff.deleteFile(inName).catch(() => { }); await ff.deleteFile(outName).catch(() => { }); }
+    });
+}
+
 // ---------------------------------------------------------------- public API
 /**
  * Any audio or video file -> { buffer: AudioBuffer, blob: Blob }.

@@ -76,7 +76,7 @@ export function lint(b) {
                 if (!(l.w > 0) || !(l.h > 0)) errors.push(`${w}: "w" and "h" (pixels) must be > 0.`);
                 if (typeof l.x !== 'number' || typeof l.y !== 'number') errors.push(`${w}: "x" and "y" (pixels) are required.`);
             }
-            if (list === 'lineLayers' && !(Array.isArray(l.path) && l.path.length === 3 && l.path.every(p => Array.isArray(p) && p.length === 2))) errors.push(`${w}: "path" must be 3 points [[x,y],[x,y],[x,y]].`);
+            if (list === 'lineLayers' && !(Array.isArray(l.path) && l.path.length >= 2 && l.path.every(p => Array.isArray(p) && p.length === 2))) errors.push(`${w}: "path" needs at least 2 points, each [x,y].`);
         });
     }
     (b.stickerLayers ?? []).forEach((l, i) => { // image stickers (e.g. cupid) live inside the template: no photo slot, no upload for the visitor

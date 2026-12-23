@@ -1,21 +1,18 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import LayerStack from './LayerStack';
 import { KINDS } from './schema';
-import { addLayer, buildRows, getLayer } from './ops';
+import { addLayer, getLayer } from './ops';
 import { EFFECT_PRESETS, MINIS, applyMotion, insertBundle, insertUserPreset, motionsFor } from './presets';
 import { MotionTile } from './MotionThumb';
 import { lookOf } from './motionPreview';
 
-export function LayerList({ project, sel, setSel, time, commit }) {
-    const rows = buildRows(project);
+export function LayerList({ project, sel, setSel, time, commit, thumbs }) {
     return (<div>
         <div className="ed-chips">
             {['text', 'shape', 'image', 'line', 'sticker', 'effect'].map(k => <button key={k} className="cat" onClick={() => commit(d => { const i = addLayer(d, k, +time.toFixed(2)); setSel({ kind: k, i }); })}><Plus size={11} /> {KINDS[k].label}</button>)}
         </div>
-        <div className="ed-layers">{rows.map(r => (
-            <button key={r.kind + r.i} className={'ed-lrow' + (sel && sel.kind === r.kind && sel.i === r.i ? ' on' : '')} onClick={() => setSel({ kind: r.kind, i: r.i })}>
-                <i style={{ background: r.kind === 'scene' ? '#64748b' : KINDS[r.kind].color }} /><span>{r.label}</span><small>{r.start.toFixed(1)}–{r.end.toFixed(1)}s</small>
-            </button>))}</div>
+        <LayerStack project={project} sel={sel} setSel={setSel} commit={commit} thumbs={thumbs}/>
     </div>);
 }
 

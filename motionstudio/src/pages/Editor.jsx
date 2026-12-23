@@ -31,6 +31,7 @@ import TextSheet from '../editor/TextSheet';
 import TransitionSheet from '../editor/TransitionSheet';
 import BackgroundSheet from '../editor/BackgroundSheet';
 import PhotoSheet from '../editor/PhotoSheet';
+import CanvasSheet from '../editor/CanvasSheet';
 import FilterSheet from '../editor/FilterSheet';
 import LookPicker from '../editor/LookPicker';
 import { applyLook } from '../editor/filters';
@@ -862,6 +863,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         <div className="ed-tabs">{tabs.map(([id, n, Icon]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => (tab === id && !mobile ? L({ left: false }) : setTab(id))}><Icon size={17} aria-hidden="true"/>{n}</button>)}</div>
 
         {tab === 'media' && <>
+          <div className="ed-addtiles">{[['Add photos', ImageIcon, 'image/jpeg,image/png,image/webp', addMoreImages], ['Add videos', Play, 'video/mp4,video/webm,video/quicktime', (f) => addVideos(f, time)]].map(([n, Icon, accept, run]) => <label key={n}><Icon size={22}/>{n}<input type="file" hidden multiple accept={accept} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) run(f); e.target.value = ''; }}/></label>)}</div>
           {studio && <>
             <p className="ed-hint"><Link to="/studio">← My projects</Link> · {saved}</p>
             <label className="ed-field">Video length (seconds)<input key={tpl.duration} className="in" type="number" min={Math.ceil(minLength)} max={600} step={1} defaultValue={tpl.duration}
@@ -928,7 +930,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           <p className="ed-hint">Tip: double-click any text on the preview to type straight onto it. Select a text layer for fonts, outline, 3D, shadow and animation.</p>
         </>}
 
-        {tab === 'layers' && <LayerList project={tpl} sel={selOk} setSel={setSel} time={time} commit={commitM}/>}
+        {tab === 'layers' && <LayerList thumbs={timelineThumbs} project={tpl} sel={selOk} setSel={setSel} time={time} commit={commitM}/>}
         {tab === 'presets' && <PresetPanel project={tpl} sel={visualSel} setSel={setSel} time={time} commit={commit} userPresets={userPresets} setUserPresets={setUserPresets} photo={previewPhoto} onPreview={previewAnim}/>}
 
         {tab === 'effects' && <FxPanel mode="effects" hasClip={sel?.kind === 'image' && !!selLayer} photo={previewPhoto} onEffect={(id, stack, where) => addEffect(id, time, stack, where)}/>}
@@ -1026,6 +1028,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         onBeats={clipBeats} onBeatCut={beatCut} onFile={(f) => importSound(f, time)} onSfx={(id) => addSfx(id, time)} onDone={() => setSheet(null)} time={time} onReverse={() => commit(d => reverseClip(d.audioClips[selOk.i]))}
         onLoop={(on) => commit(d => { const c = d.audioClips[selOk.i]; if (on) c.loop = true; else { delete c.loop; delete c.loopFrom; c.end = +Math.min(c.end, c.start + (c.fileDuration - (c.offset ?? 0)) / (c.speed ?? 1)).toFixed(3); } })}
         onFill={() => commit(d => { const c = d.audioClips[selOk.i]; c.loop = true; c.end = d.duration; })}/>}
+      {mobile && sheet === 'canvas' && <CanvasSheet project={tpl} commit={commit} onMore={() => setSheet('right')} onDone={() => setSheet(null)}/>}
       {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onAdd={addText} onDone={() => setSheet(null)} onPreview={previewAnim}/>}
       {mobile && <nav className="ed-dock">{picking && sel?.kind === 'sound' ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
@@ -1048,7 +1051,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {sel.kind === 'image' && tool('Background', ImageIcon, () => setSheet(v => (v === 'bg' ? null : 'bg')), sheet === 'bg')}
           {sel.kind === 'image' && tool('Transition', Shuffle, () => setSheet(v => (v === 'tx' ? null : 'tx')), sheet === 'tx')}
         </> : <>
-          {tool('Edit', Scissors, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tabTool('media', 'Media', ImageIcon)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}{editTool('Canvas')}
+          {tool('Edit', Scissors, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tabTool('media', 'Media', ImageIcon)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}
         </>}</nav>}
     </div></>);
 }

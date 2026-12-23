@@ -211,7 +211,7 @@ export async function getOne(id) {
 export async function listForAdmin(userId = null) {
     const { rows } = await pool.query(`select t.id, t.name, t.category, t.festival, t.lang, t.tags, t.hook, t.thumb, t.duration, t.width, t.height,
         t.required_images as "requiredImages", t.featured, t.status, to_char(t.added, 'YYYY-MM-DD') as added,
-        floor(extract(epoch from t.updated_at) * 1000)::float8 as v, t.created_by as "createdBy", u.display_name as "createdByName", t.review_note as "reviewNote"
+        floor(extract(epoch from t.updated_at) * 1000)::float8 as v, t.created_by as "createdBy", u.display_name as "createdByName", t.review_note as "reviewNote", t.body->'reel' as reel
       from templates t left join users u on u.id = t.created_by
       where ($1::int is null or t.created_by = $1) order by t.updated_at desc`, [userId]);
     return rows;

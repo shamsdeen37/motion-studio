@@ -185,6 +185,7 @@ app.post('/api/admin/status', auth, h(async (req, res) => {
         if (!canSee(req.user, ex)) { results.push({ id, ok: false, errors: ['Not found.'] }); continue; }
         if (!canEdit(req.user, ex)) { results.push({ id, ok: false, errors: ['Published templates can only be changed by an admin.'] }); continue; }
         if (status === 'approved' || (status === 'review' && !isAdmin(req.user))) { const r = S.build({}, ex), errs = r.errors ?? await M.missing(r.body); if (errs.length) { results.push({ id, ok: false, errors: errs }); continue; } }
+        if (status === 'review' && !isAdmin(req.user) && !ex.body.reel && !ex.body.noReel) { results.push({ id, ok: false, errors: ['Add a reference reel link, or choose None.'] }); continue; }
         ok.push(id); results.push({ id, ok: true });
     }
     const note = isAdmin(req.user) && status === 'draft' ? String(req.body.note ?? '').trim().slice(0, 500) || null : null; // only an admin can leave a note

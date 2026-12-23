@@ -6,6 +6,8 @@ import { resetCatalog, setDraftBody } from '../templates/catalog';
 import { API, DKEY, KEY, UKEY, call, clearSession, getUser, setSession } from './adminApi';
 import TeamPanel from './TeamPanel';
 import TemplateLibrary from './TemplateLibrary';
+import CreatorBoard from './CreatorBoard';
+import ReelDialog from './ReelDialog';
 import { idOf, metaFrom, parseLoose, payloadOf, pretty, sigOf, toDrafts, tryParse, uid } from './adminParse';
 
 const OK = '#22c55e', BAD = '#ef4444', WARN = '#f59e0b';
@@ -32,7 +34,7 @@ const loadDrafts = () => { try { return JSON.parse(sessionStorage.getItem(DKEY) 
 
 // every newly imported template gets its own id, so an upload never overwrites an older one
 const autoId = (name) => `${String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'template'}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-const withAutoId = (item) => { const [o] = tryParse(item.text); if (!o || typeof o !== 'object') return item; o.id = autoId(o.name); return { ...item, text: pretty(o) }; };
+const withAutoId = (item) => { const [o] = tryParse(item.text); if (!o || typeof o !== 'object') return item; const { id: _old, ...rest } = o; return { ...item, text: pretty({ id: autoId(o.name), ...rest }) }; };
 
 // ---------------------------------------------------------------- the editor used for BOTH new drafts and live templates
 function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
@@ -40,13 +42,16 @@ function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
     const setMeta = (k, v) => onPatch({ meta: { ...item.meta, [k]: v } });
     const edit = (fn) => { const [o] = tryParse(item.text); if (o && typeof o === 'object') { fn(o); onPatch({ text: pretty(o) }); } };
     const c = item.check;
+    // the id is generated, so it is kept out of sight: hidden from the JSON box and put back on every edit
+    const kept = useRef('');
+    const idLine = item.text.match(/\n  "id": "[^"\n]*",/)?.[0];
+    if (idLine) kept.current = idLine;
     const catMissing = T && item.meta.category && !T.categories.some(x => x.id === idOf(item.meta.category));
     const texts = Array.isArray(obj?.textLayers) ? obj.textLayers : [];
 
     return (<div style={{ display: 'grid', gap: 12 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12 }}>
         <label style={field}>Name<input className="in" value={obj?.name ?? ''} disabled={!obj} onChange={e => edit(o => { o.name = e.target.value; })}/></label>
-        <label style={field}>ID (made automatically)<input className="in" value={obj?.id ?? ''} disabled readOnly/></label>
         <label style={field}>Reel link (optional, leave empty for none)<input className="in" type="url" placeholder="https://www.instagram.com/reel/…" value={obj?.reel?.url ?? (typeof obj?.reel === 'string' ? obj.reel : '')} disabled={!obj}
             onChange={e => edit(o => { const url = e.target.value.trim(); if (url) o.reel = { ...(typeof o.reel === 'object' ? o.reel : {}), url }; else delete o.reel; })}/>
           {obj?.reel && !String(obj.reel.url ?? obj.reel).startsWith('https://') && <span style={{ color: WARN }}>The link must start with https://</span>}</label>
@@ -67,7 +72,7 @@ function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
         </div></details>}
 
       <label style={field}>Template JSON (everything else — timing, layers, keyframes, effects)
-        <textarea className="in" rows={18} spellCheck={false} style={{ fontFamily: 'monospace', fontSize: 12 }} value={item.text} onChange={e => onPatch({ text: e.target.value })}/></label>
+        <textarea className="in" rows={18} spellCheck={false} style={{ fontFamily: 'monospace', fontSize: 12 }} value={item.text.replace(idLine ?? '', '')} onChange={e => onPatch({ text: e.target.value.replace(/^\s*\{/, () => `{${kept.current}`) })}/></label>
 
       <div aria-live="polite" style={{ fontSize: 13 }}>
         {parseErr ? <span style={{ color: BAD }}>✗ Not valid JSON: {parseErr}</span>
@@ -111,6 +116,7 @@ export default function Admin() {
     const [drafts, setDrafts] = useState(loadDrafts), [live, setLive] = useState(null), [cur, setCur] = useState(null);
     const [results, setResults] = useState(null), [importErrs, setImportErrs] = useState([]);
     const edRef = useRef(null);
+    const [reelAsk, setReelAsk] = useState(null), [creator, setCreator] = useState('');
     const [tab, setTab] = useState(() => (loadDrafts().length ? 'add' : 'library'));
     const [scratch, setScratch] = useState({ name: '', format: 'vertical', duration: 8, photos: 3 });
     const isCreator = user?.role === 'creator';
@@ -203,7 +209,15 @@ export default function Admin() {
         else setNote(status === 'approved' ? `Approved — ${ids.length > 1 ? `${ids.length} templates are` : 'the template is'} now available to visitors (within a few minutes).` : status === 'draft' ? 'Moved back to drafts — you can keep editing.' : isCreator ? 'Sent to review. An admin will look at it.' : 'Sent back to review — hidden from visitors.');
     });
     const approve = (ids) => setStatus(ids, 'approved');
-    const submit = (ids) => setStatus(ids, 'review');     // creator: ask an admin to review
+    const submit = ([id]) => guard(async () => { const t = await call(`/admin/templates/${id}`); setReelAsk({ id, body: t.body }); });
+    const sendWithReel = (url) => {
+        const { id, body: { reel, noReel, ...body } } = reelAsk;
+        setReelAsk(null);
+        guard(async () => {
+            await call(`/admin/templates/${id}`, { method: 'PUT', body: { body: { ...body, ...(url ? { reel: { ...(typeof reel === 'object' ? reel : {}), url } } : { noReel: true }) } } });
+            setCur(null); await setStatus([id], 'review');
+        });
+    };
     const withdraw = (ids) => setStatus(ids, 'draft');    // creator: take it back to keep editing
     const newFromScratch = () => guard(async () => {
         const p = new URLSearchParams({ name: scratch.name.trim() || 'New template', format: scratch.format, duration: String(scratch.duration), photos: String(scratch.photos) });
@@ -221,7 +235,7 @@ export default function Admin() {
     // ---- 3. edit templates that are already live
     const openLive = (id) => guard(async () => {
         const t = await call(`/admin/templates/${id}`);
-        setLive({ id, status: t.status, meta: metaFrom(t.meta, t.body), text: pretty(t.body), check: null }); setCur({ kind: 'live', id }); focusEditor();
+        setLive({ id, status: t.status, meta: metaFrom(t.meta, t.body), text: pretty({ id, ...t.body, id }), check: null }); setCur({ kind: 'live', id }); focusEditor();
     });
     const saveLive = () => guard(async () => {
         const [body, err] = tryParse(live.text); if (err) throw new Error('Template JSON is not valid JSON.');
@@ -232,11 +246,11 @@ export default function Admin() {
     const copyAsDraft = (id) => guard(async () => {
         const t = await call(`/admin/templates/${id}`);
         const body = { ...t.body, id: `${id}_copy`.slice(0, 80), name: `${t.body.name ?? id} (copy)` };
-        const [d] = await checkMany([withAutoId({ key: uid(), source: `copy of ${id}`, meta: { ...metaFrom(t.meta, body), featured: false }, text: pretty(body), check: null })]);
+        const [d] = await checkMany([withAutoId({ key: uid(), source: `copy of ${t.body.name ?? 'template'}`, meta: { ...metaFrom(t.meta, body), featured: false }, text: pretty(body), check: null })]);
         setDrafts(p => [...p, d]); setTab('add'); setCur({ kind: 'draft', key: d.key }); focusEditor();
     });
     const toggleFeatured = (t) => guard(async () => { await call(`/admin/templates/${t.id}`, { method: 'PUT', body: { meta: { featured: !t.featured } } }); await wrote(); });
-    const remove = (id) => { if (!confirm(`Delete "${id}" permanently?`)) return; guard(async () => { await call(`/admin/templates/${id}`, { method: 'DELETE' }); if (cur?.id === id) setCur(null); await wrote(); }); };
+    const remove = (id) => { if (!confirm('Delete this template permanently?')) return; guard(async () => { await call(`/admin/templates/${id}`, { method: 'DELETE' }); if (cur?.id === id) setCur(null); await wrote(); }); };
     const dropDraft = (key) => { setDrafts(ds => ds.filter(d => d.key !== key)); if (cur?.key === key) setCur(null); };
 
     // ---- preview any (even unsaved) template in the real editor; the browser Back button returns here with drafts intact
@@ -275,7 +289,7 @@ export default function Admin() {
             <button className="btn ghost sm" title="Featured" aria-label="Featured" aria-pressed={!!t.featured} onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button>{copy}{del}
         </>;
     };
-    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(user?.role === 'admin' ? [['team', 'Team'], ['filters', 'Categories']] : [])];
+    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(user?.role === 'admin' ? [['creators', 'Creators'], ['team', 'Team'], ['filters', 'Categories']] : [])];
     const idCount = drafts.reduce((m, d) => (d.check?.ok ? (m[d.check.id] = (m[d.check.id] ?? 0) + 1, m) : m), {});
     const okCount = drafts.filter(d => d.check?.ok).length;
 
@@ -284,6 +298,9 @@ export default function Admin() {
         <h2>{isCreator ? 'Creator studio' : 'Template admin'} {user && <small className="adm-muted" style={{ fontSize: 14 }}>{user.displayName}</small>}</h2>
         <div style={{ display: 'flex', gap: 8 }}><button className="btn ghost sm" onClick={() => setShowPw(v => !v)}>Change password</button><button className="btn ghost sm" onClick={logout}>Log out</button></div>
       </header>
+      {!isCreator && data && <div className="stats-row">{[['approved', 'Live'], ['review', 'Waiting for you'], ['draft', 'Drafts']].map(([s, l]) => <div key={s}><strong>{data.items.filter(t => t.status === s).length}</strong>{l}</div>)}
+        <div><strong>{new Set(data.items.map(t => t.createdByName ?? 'Imported')).size}</strong>Creators</div></div>}
+      {reelAsk && <ReelDialog name={reelAsk.body.name ?? 'template'} initial={reelAsk.body.reel?.url ?? (typeof reelAsk.body.reel === 'string' ? reelAsk.body.reel : '')} onSubmit={sendWithReel} onCancel={() => setReelAsk(null)}/>}
       <div className="adm-tabs">{tabs.map(([id, text]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{text}</button>)}</div>
       {showPw && <ChangePassword onClose={() => setShowPw(false)}/>}
       {note && <p className={note.bad ? 'err' : ''} style={note.bad ? undefined : { color: OK }}>{note.text}</p>}
@@ -316,7 +333,7 @@ export default function Admin() {
           <div key={d.key} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 4px', borderTop: '1px solid rgba(128,128,128,.25)', background: sel ? 'rgba(139,92,246,.10)' : undefined }}>
             <span title={c ? (c.ok ? 'Ready' : c.errors.join('\n')) : 'Checking…'} style={{ width: 10, height: 10, borderRadius: 9, flex: 'none', background: !c ? 'gray' : c.ok ? OK : BAD }}/>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <b>{name || '(unnamed)'}</b> <small style={{ color: 'var(--m)' }}>{id} · {d.source}</small><br/>
+              <b>{name || '(unnamed)'}</b> <small style={{ color: 'var(--m)' }}>{d.source}</small><br/>
               <small style={{ color: !c ? 'var(--m)' : c.ok ? (idCount[id] > 1 ? WARN : 'var(--m)') : BAD }}>
                 {!c ? 'checking…' : !c.ok ? `${c.errors.length} problem${c.errors.length > 1 ? 's' : ''}: ${c.errors[0]}` : idCount[id] > 1 ? 'Same id appears twice in this list — the later one wins' : byId.get(id)?.status === 'approved' ? isCreator ? 'This id is already live — you cannot replace it. Rename it.' : 'Will REPLACE the live template with this id (it stays live)' : byId.has(id) ? isCreator ? 'Will replace your saved copy of this template' : 'Will replace the copy in the review queue' : isCreator ? 'New template → saved as a draft' : 'New template → goes to the review queue'}
                 {c?.ok && c.warnings?.length ? ` · ⚠ ${c.warnings.length} warning${c.warnings.length > 1 ? 's' : ''}` : ''}</small></div>
@@ -333,7 +350,7 @@ export default function Admin() {
       </>}
 
       {item && T && <div ref={edRef} style={{ ...box, marginTop: 16 }}>
-        <h3 style={{ marginTop: 0 }}>{cur.kind === 'draft' ? 'Editing (not saved yet)' : item.status === 'draft' ? 'Editing draft (not visible to visitors)' : item.status === 'review' ? 'Editing template in review (not visible to visitors)' : 'Editing LIVE template'} · {tryParse(item.text)[0]?.id ?? curId}</h3>
+        <h3 style={{ marginTop: 0 }}>{cur.kind === 'draft' ? 'Editing (not saved yet)' : item.status === 'draft' ? 'Editing draft (not visible to visitors)' : item.status === 'review' ? 'Editing template in review (not visible to visitors)' : 'Editing LIVE template'} · {tryParse(item.text)[0]?.name}</h3>
         <TemplateForm item={item} T={T} canFeature={!isCreator} onPatch={(p) => patchItem(cur.kind, curId, p)} actions={<>
           {cur.kind === 'live' && <button className="btn sm" disabled={busy || !item.check?.ok} onClick={saveLive}>{item.status !== 'approved' ? 'Save changes' : 'Save & update live'}</button>}
           {cur.kind === 'live' && isCreator && item.status === 'draft' && <button className="btn sm" disabled={busy} onClick={() => submit([item.id])} title="Save your edits first, then send"><CheckCircle2 size={14}/> Send to review</button>}
@@ -344,12 +361,13 @@ export default function Admin() {
         {cur.kind === 'draft' && <p style={{ color: 'var(--m)', fontSize: 13, marginBottom: 0 }}>Changes are kept in this list. Save them from the “Add new” tab.</p>}
       </div>}
 
-      {tab === 'library' && (data ? <TemplateLibrary items={data.items} categories={T?.categories ?? []} isAdmin={!isCreator} actions={actions}
+      {tab === 'library' && (data ? <TemplateLibrary items={data.items} categories={T?.categories ?? []} isAdmin={!isCreator} actions={actions} creator={creator} key={creator}
         bulk={!isCreator && <>
           {reviewIds.length > 1 && <button className="btn sm" disabled={busy} onClick={() => confirm(`Approve and publish all ${reviewIds.length} templates in review?`) && approve(reviewIds)}>Approve all {reviewIds.length}</button>}
           {data.items.some(t => t.status === 'approved') && <button className="btn ghost sm" disabled={busy} onClick={unpublishAll}>Unpublish all</button>}
         </>}/> : <p className="adm-muted">Loading templates…</p>)}
 
+      {tab === 'creators' && !isCreator && data && <CreatorBoard items={data.items} busy={busy} onApprove={approve} onUnpublish={(ids) => setStatus(ids, 'review')} onOpen={(n) => { setCreator(n); setTab('library'); }}/>}
       {tab === 'team' && user?.role === 'admin' && <TeamPanel meId={user.id}/>}
 
       {tab === 'filters' && !isCreator && <>

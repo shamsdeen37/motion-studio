@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { labelOf } from '../templates/meta';
 import './admin.css';
+import { Avatar } from './CreatorBoard';
 
 const STATUS = { review: 'In review', draft: 'Draft', approved: 'Live' };
 const nameOf = (c) => (typeof c?.label === 'string' ? c.label : c ? labelOf(c) : '');
@@ -9,8 +10,8 @@ const day = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, 
 const src = (u) => (/^(https?:|data:|\/)/.test(u) ? u : `${import.meta.env.BASE_URL}templates/${u}`);
 
 /** Templates grouped by category, with who made each one and when. */
-export default function TemplateLibrary({ items, categories, isAdmin, actions, bulk }) {
-    const [cat, setCat] = useState(''), [status, setStatus] = useState(''), [who, setWho] = useState('');
+export default function TemplateLibrary({ items, categories, isAdmin, actions, bulk, creator = '' }) {
+    const [cat, setCat] = useState(''), [status, setStatus] = useState(''), [who, setWho] = useState(creator);
     const [q, setQ] = useState(''), [sort, setSort] = useState('new');
     const needle = q.trim().toLowerCase();
     // category counts follow the other filters, so the numbers always match what a click shows
@@ -45,7 +46,8 @@ export default function TemplateLibrary({ items, categories, isAdmin, actions, b
                     <div className="lib-thumb">{t.thumb ? <img src={src(t.thumb)} alt="" loading="lazy"/> : <span>{t.name.slice(0, 1)}</span>}<b className={`st ${t.status}`}>{STATUS[t.status]}</b></div>
                     <div className="lib-info">
                         <strong title={t.id}>{t.name}</strong>
-                        {isAdmin && <span>By {author(t)}</span>}
+                        {isAdmin && <span><Avatar name={author(t)}/> {author(t)}</span>}
+                        {t.reel?.url || typeof t.reel === 'string' ? <a href={t.reel.url ?? t.reel} target="_blank" rel="noreferrer">Reference reel</a> : <span className="adm-muted">Reference: none</span>}
                         <span className="adm-muted">Created {day(t.added)}</span>
                         <span className="adm-muted">{t.duration}s, {t.requiredImages} photos, {t.lang}</span>
                         {t.status === 'draft' && t.reviewNote && <span className="lib-note">Fix: {t.reviewNote}</span>}

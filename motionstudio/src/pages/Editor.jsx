@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions } from 'lucide-react';
+import { ChevronLeft, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
 import { DKEY, call, getUser, hasToken } from './adminApi';
@@ -34,6 +34,8 @@ import PhotoSheet from '../editor/PhotoSheet';
 import ExportOptions from '../editor/ExportOptions';
 import { renderFrame } from '../engine/renderer';
 import CaptionPanel from '../editor/CaptionPanel';
+import VoiceTools from '../editor/VoiceTools';
+import { denoise } from '../audio/denoise';
 import SizePanel from '../editor/SizePanel';
 import OpacitySlider from '../editor/OpacitySlider';
 import CanvasSheet from '../editor/CanvasSheet';
@@ -727,7 +729,28 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const picked_ = selOk?.kind === 'image' ? vids.find(l => l === tpl.imageLayers[selOk.i]) : selOk?.kind === 'sound' ? sounds.find(c => c === tpl.audioClips[selOk.i]) : null;
         const c = picked_ ?? vids.find(l => allBuffers[l.vid]) ?? sounds.find(x => String(x.src).startsWith('file') && allBuffers[x.src]);
         const buffer = c && allBuffers[c.vid ?? c.src];
-        return buffer ? { buffer, start: c.start, end: c.end, offset: c.offset, speed: c.speed } : null;
+        return buffer ? { buffer, start: c.start, end: c.end, offset: c.offset, speed: c.speed, id: c.id, video: !!c.vid } : null;
+    }
+    function addSpeech(samples, rate, text) {
+        const buf = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate: rate });
+        buf.copyToChannel(samples, 0);
+        const src = uid('file'); keep(src, buf); saveAudio(`${base.id}:${src}`, bufferToWav(buf));
+        placeSound(src, `Voice: ${text.slice(0, 24)}`, buf.duration, time);
+    }
+    function cleanSound() {
+        const c = captionClip(); if (!c) return setMsg('Select a video or sound with audio first.');
+        setMsg('Reducing noise…');
+        setTimeout(() => { // let the message paint first
+            try {
+                const out = denoise(c.buffer), src = uid('file'); keep(src, out); saveAudio(`${base.id}:${src}`, bufferToWav(out));
+                commit(d => {
+                    if (!c.video) { const s = d.audioClips.find(x => x.id === c.id); s.src = src; return; }
+                    d.imageLayers.find(x => x.id === c.id).volume = 0;
+                    (d.audioClips ??= []).push({ id: uid('sound'), src, name: 'Cleaned voice', start: c.start, end: c.end, offset: c.offset ?? 0, speed: c.speed ?? 1, fileDuration: +out.duration.toFixed(3), volume: 1, fadeIn: 0, fadeOut: 0 });
+                });
+                setMsg('Noise reduced. Undo if you prefer the original.');
+            } catch (e) { setMsg(`Could not reduce noise: ${e.message}`); }
+        }, 50);
     }
     function saveProject() {
         const a = document.createElement('a');
@@ -974,6 +997,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         {tab === 'effects' && <FxPanel mode="effects" hasClip={sel?.kind === 'image' && !!selLayer} photo={previewPhoto} onEffect={(id, stack, where) => addEffect(id, time, stack, where)}/>}
         {tab === 'fx' && <FxPanel cut={activeCut} dur={txDur} setDur={setTxDur} onTransition={(id, all) => transition(id, pairsToUse(all))} onAll={removeTx} onRemove={() => removeTx(activeCut)} onGrade={(n) => grade(n, items)} photo={previewPhoto} layer={sel?.kind === 'image' ? selLayer : undefined} onLook={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/>}
 
+        {tab === 'audio' && <VoiceTools onSpeech={addSpeech} onDenoise={cleanSound}/>}
         {tab === 'audio' && <AudioPanel project={tpl} buffer={audioBuf} commit={commit} time={time} onImport={importAudio} onRemove={removeAudio} onUnlock={musicToClip} setMsg={setMsg}/>}
         {tab === 'audio' && <SoundPanel clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null} onFile={(f) => importSound(f, time)} onBeats={clipBeats} onSfx={(id) => addSfx(id, time)} dragSfx={(id) => dragItem('sfx', id)} onSet={(k, v) => commit(d => { d.audioClips[selOk.i][k] = v; }, `snd-${k}-${selOk.i}`)} onBeatCut={beatCut} time={time} onReverse={() => commit(d => reverseClip(d.audioClips[selOk.i]))} onSplit={act.split} onDup={act.dup} onDel={act.del} onLoop={(on) => commit(d => { const c = d.audioClips[selOk.i]; if (on) c.loop = true; else { delete c.loop; delete c.loopFrom; c.end = +Math.min(c.end, c.start + (c.fileDuration - (c.offset ?? 0)) / (c.speed ?? 1)).toFixed(3); } })} onSpeed={(v) => commit(d => setClipSpeed(d, selOk.i, v), `snd-speed-${selOk.i}`)} onFill={() => commit(d => { const c = d.audioClips[selOk.i]; c.loop = true; c.end = d.duration; })}/>}
 
@@ -1074,6 +1098,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
       {mobile && sheet === 'size' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Video size</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><SizePanel project={tpl} original={base} commit={commit}/></div></div>}
       {mobile && sheet === 'opacity' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Opacity</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><OpacitySlider sel={selOk} layer={selLayer} commit={commit}/></div></div>}
       {mobile && sheet === 'cap' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Captions</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><CaptionPanel clip={captionClip()} commit={commit}/></div></div>}
+      {mobile && sheet === 'ai' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>AI voice</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><VoiceTools onSpeech={addSpeech} onDenoise={cleanSound}/></div></div>}
       {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onAdd={addText} onDone={() => setSheet(null)} onPreview={previewAnim}/>}
       {mobile && <nav className="ed-dock">{picking && sel?.kind === 'sound' ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
@@ -1082,6 +1107,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {tool('Copy', Copy, act.dup)}
           {tool('Delete', Trash2, () => { act.del(); setSheet(null); })}
           {tool('Add', Plus, () => setSheet('snd-add'))}
+          {tool('Clean', AudioWaveform, cleanSound)}
         </> : picking ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
           {sel.kind !== 'effect' && tool('Split', Scissors, act.split)}
@@ -1097,7 +1123,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {sel.kind === 'image' && tool('Background', ImageIcon, () => setSheet(v => (v === 'bg' ? null : 'bg')), sheet === 'bg')}
           {sel.kind === 'image' && tool('Transition', Shuffle, () => setSheet(v => (v === 'tx' ? null : 'tx')), sheet === 'tx')}
         </> : <>
-          {tool('Edit', Scissors, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tabTool('media', 'Media', ImageIcon)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}
+          {tool('Edit', Scissors, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tabTool('media', 'Media', ImageIcon)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}
         </>}</nav>}
     </div></>);
 }

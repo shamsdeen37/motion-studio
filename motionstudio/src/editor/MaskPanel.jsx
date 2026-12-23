@@ -25,7 +25,7 @@ function Thumb({ photo, mask }) {
     return <canvas ref={ref} width={96} height={128}/>;
 }
 
-const SLIDERS = [['size', 'Size', 0.1, 2, 0.8], ['w', 'Width', 0.2, 3, 1], ['h', 'Height', 0.2, 3, 1], ['x', 'Left / right', -0.5, 0.5, 0], ['y', 'Up / down', -0.5, 0.5, 0], ['rot', 'Rotate', -180, 180, 0], ['round', 'Corners', 0, 1, 0.3]];
+const SLIDERS = [['size', 'Size', 0.1, 2, 0.8], ['w', 'Width', 0.2, 3, 1], ['h', 'Height', 0.2, 3, 1], ['x', 'Left / right', -0.5, 0.5, 0], ['y', 'Up / down', -0.5, 0.5, 0], ['rot', 'Rotate', -180, 180, 0], ['round', 'Corners', 0, 1, 0.3], ['feather', 'Feather', 0, 1, 0]];
 
 export default function MaskPanel({ mask: m, photo, onChange }) {
     const patch = (p) => onChange({ size: 0.8, ...m, ...p }, `mask-${Object.keys(p)}`);

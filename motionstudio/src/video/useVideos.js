@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { extractAudio } from '../audio/extract';
 import { loadAudio as loadFile, saveAudio as saveFile } from '../audio/store'; // a plain on-device file store
-import { sourceTime } from './videoClips';
+import { sourceTime, speedAt } from './videoClips';
 
 /** Loads the project's video files and keeps one <video> per clip in step with the playhead. */
 export function useVideos(projectId, project, time, playing) {
@@ -46,7 +46,8 @@ export function useVideos(projectId, project, time, playing) {
         }
         const at = sourceTime(l, t), play = now.current.playing;
         if (Math.abs(v.currentTime - at) > (play ? 0.25 : 0.02) && !v.seeking) v.currentTime = at;
-        v.playbackRate = l.speed || 1;
+        const rate = Math.min(16, Math.max(0.0625, speedAt(l, t) || 1));
+        if (Math.abs(v.playbackRate - rate) > 0.02) v.playbackRate = rate;
         const moving = play && l.speed !== 0;
         if (moving && v.paused) v.play()?.catch(() => { });
         if (!moving && !v.paused) v.pause();

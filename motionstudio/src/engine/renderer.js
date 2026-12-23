@@ -1,4 +1,5 @@
 import { maskClip } from './mask';
+import { chromaKey } from './chroma';
 import { cutFrame } from '../video/videoCutout';
 import { evaluate, noise, zOf, OVERLAY_Z } from './animation';
 import { drawPost, scratch, snap, blurInto, FILTER_NATIVE, parseFilter, applyColorMatrix } from './effects';
@@ -168,8 +169,10 @@ export function renderFrame(ctx, tpl, images, time) {
     const rgb = st.effects.find(e => e.effect.type === 'rgb-split');
     const grade = tpl.grade ?? '';
     const drawPhoto = (im) => {
-        const src = im.layer.vid ? (im.layer.cutVideo ? cutFrame(images.video?.(im.layer, time), im.layer.id) : images.video?.(im.layer, time)) : images[im.layer.slot] ?? (im.layer.fallback != null ? images[im.layer.fallback] : null);
+        let src = im.layer.vid ? (im.layer.cutVideo ? cutFrame(images.video?.(im.layer, time), im.layer.id) : images.video?.(im.layer, time)) : images[im.layer.slot] ?? (im.layer.fallback != null ? images[im.layer.fallback] : null);
         if (!src) return;
+        if (im.layer.chroma) src = chromaKey(src, im.layer.chroma, im.layer.id ?? `slot${im.layer.slot}`, !!im.layer.vid);
+        const clipMask = im.layer.mask?.feather > 0 ? null : im.layer.mask; // a feathered mask is applied afterwards
         const { w: fw, h: fh } = dims(src), cr = im.layer.crop, sx = cr ? fw * (cr.l ?? 0) : 0, sy = cr ? fh * (cr.t ?? 0) : 0; // crop = fractions cut from each side
         const w = cr ? Math.max(1, fw * (1 - (cr.l ?? 0) - (cr.r ?? 0))) : fw, h = cr ? Math.max(1, fh * (1 - (cr.t ?? 0) - (cr.b ?? 0))) : fh;
         const odd = Math.abs((im.layer.turn ?? 0) / 90) % 2 === 1, vw = odd ? h : w, vh = odd ? w : h; // size as seen after turning 90°
@@ -195,7 +198,7 @@ export function renderFrame(ctx, tpl, images, time) {
             if (!wash.length && !tint) return;
             g.save();
             if (!im.layer.noclip) { g.beginPath(); g.rect(bx, by, bw, bh); g.clip(); }
-            maskClip(g, im.layer.mask, bx, by, bw, bh);
+            maskClip(g, clipMask, bx, by, bw, bh);
             const fill = place(g, ox, oy, k), rw = w * fill, rh = h * fill;
             g.filter = 'none'; g.shadowColor = 'transparent';
             if (tint) { g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(-rw / 2, -rh / 2, rw, rh); }
@@ -210,14 +213,14 @@ export function renderFrame(ctx, tpl, images, time) {
                     lc.g.setTransform(g.getTransform()); draw(ox, k, alpha, 0, comp, tint, oy, lc.g, true);
                     lc.g.setTransform(1, 0, 0, 1, 0, 0); if (pf.m) applyColorMatrix(lc.g, W, H, pf.m);
                     let out = lc.c; if (pf.blur > 0.4) { const b2 = scratch('emu2', W, H); if (b2) { blurInto(b2.g, lc.c, pf.blur, W, H); out = b2.c; } }
-                    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(out, 0, 0); g.restore(); over(g); return;
+                    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = comp || im.layer.blend || 'source-over'; g.drawImage(out, 0, 0); g.restore(); over(g); return;
                 }
             }
             g.save();
             if (!im.layer.noclip) { g.beginPath(); g.rect(bx, by, bw, bh); g.clip(); }
-            maskClip(g, im.layer.mask, bx, by, bw, bh);
+            maskClip(g, clipMask, bx, by, bw, bh);
             g.globalAlpha = alpha;
-            if (comp) g.globalCompositeOperation = comp;
+            if (comp || im.layer.blend) g.globalCompositeOperation = comp || im.layer.blend;
             const back = im.layer.back; // what shows behind a photo that does not fill its box
             if (back && k === 1 && !comp) {
                 if (back.type === 'blur') { const cf = Math.max(bw / w, bh / h) * 1.2; g.save(); if (FILTER_NATIVE) g.filter = `blur(${back.amount ?? 40}px) brightness(${back.dim ?? 0.8})`; blit(g, bx + bw / 2 - (w * cf) / 2, by + bh / 2 - (h * cf) / 2, w * cf, h * cf); if (!FILTER_NATIVE) { g.globalAlpha = 1 - (back.dim ?? 0.8); g.fillStyle = '#000'; g.fillRect(bx, by, bw, bh); } g.restore(); }
@@ -285,7 +288,23 @@ export function renderFrame(ctx, tpl, images, time) {
     // Ties: photos, lines, stickers, shapes, then text; after that, the order inside the layer list.
     const items = [];
     const add = (kind, rank, list, run) => list.forEach((x, i) => items.push({ z: zOf(x.layer, kind), rank, i, run: () => run(x) }));
-    add('image', 0, st.images, drawPhoto);
+    // feathered mask: draw the layer alone, fade its edges with a blurred copy of the shape, then paste it
+    const drawImageLayer = (im) => {
+        const m = im.layer.mask;
+        if (!(m?.feather > 0)) return drawPhoto(im);
+        const a = scratch('feather-a', W, H), shape = scratch('feather-m', W, H), soft = scratch('feather-s', W, H);
+        if (!a || !shape || !soft) return drawPhoto(im);
+        const main = ctx, cam = main.getTransform();
+        for (const x of [a, shape, soft]) { x.g.setTransform(1, 0, 0, 1, 0, 0); x.g.globalCompositeOperation = 'source-over'; x.g.clearRect(0, 0, W, H); }
+        a.g.setTransform(cam);
+        ctx = a.g; drawPhoto(im); ctx = main;
+        const bx = im.bx * W, by = im.by * H, bw = im.bw * W, bh = im.bh * H;
+        shape.g.save(); shape.g.setTransform(cam); maskClip(shape.g, m, bx, by, bw, bh); shape.g.fillStyle = '#fff'; shape.g.fillRect(bx, by, bw, bh); shape.g.restore();
+        blurInto(soft.g, shape.c, m.feather * Math.min(bw, bh) * 0.15, W, H);
+        a.g.setTransform(1, 0, 0, 1, 0, 0); a.g.globalCompositeOperation = 'destination-in'; a.g.drawImage(soft.c, 0, 0);
+        main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalCompositeOperation = im.layer.blend ?? 'source-over'; main.drawImage(a.c, 0, 0); main.restore();
+    };
+    add('image', 0, st.images, drawImageLayer);
     add('line', 1, st.lines, drawLine);
     add('sticker', 2, st.stickers, drawSticker);
     add('shape', 3, st.shapes, (s) => drawShapes(ctx, [s], W, H));

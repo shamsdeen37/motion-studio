@@ -353,3 +353,5 @@ label.ts-ic{background:var(--card)}
 .sz button.on{border-color:var(--p);background:color-mix(in srgb,var(--p) 14%,transparent)}
 .sz-box{display:grid;place-items:center;width:40px;height:40px}.sz-box i{display:block;border:2px solid currentColor;border-radius:3px}
 .sz small{color:var(--m);font-size:10px;white-space:nowrap}
+
+.ed-maskh{position:absolute;z-index:6;width:36px;height:36px;margin:-18px 0 0 -18px;display:grid;place-items:center;border-radius:50%;background:#000a;border:2px solid #fff;color:#fff;cursor:move;touch-action:none}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast } from 'lucide-react';
+import { ChevronLeft, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
 import { DKEY, call, getUser, hasToken } from './adminApi';
@@ -33,6 +33,7 @@ import BackgroundSheet from '../editor/BackgroundSheet';
 import PhotoSheet from '../editor/PhotoSheet';
 import ExportOptions from '../editor/ExportOptions';
 import { renderFrame } from '../engine/renderer';
+import CaptionPanel from '../editor/CaptionPanel';
 import SizePanel from '../editor/SizePanel';
 import OpacitySlider from '../editor/OpacitySlider';
 import CanvasSheet from '../editor/CanvasSheet';
@@ -721,6 +722,13 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             setMsg('Replaced.');
         } catch (e) { setMsg(e.message || 'Could not replace that file.'); }
     }
+    function captionClip() {
+        const vids = tpl.imageLayers.filter(l => l.vid && !l.curve && !l.freeze), sounds = (tpl.audioClips ?? []).filter(c => !c.reverse);
+        const picked_ = selOk?.kind === 'image' ? vids.find(l => l === tpl.imageLayers[selOk.i]) : selOk?.kind === 'sound' ? sounds.find(c => c === tpl.audioClips[selOk.i]) : null;
+        const c = picked_ ?? vids.find(l => allBuffers[l.vid]) ?? sounds.find(x => String(x.src).startsWith('file') && allBuffers[x.src]);
+        const buffer = c && allBuffers[c.vid ?? c.src];
+        return buffer ? { buffer, start: c.start, end: c.end, offset: c.offset, speed: c.speed } : null;
+    }
     function saveProject() {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([JSON.stringify(tpl, null, 1)], { type: 'application/json' }));
@@ -833,7 +841,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         commitM(d => { freezeAt(d, item.i, +time.toFixed(3)); });
         setMsg('Added a 2 second freeze frame.');
     };
-    const clipTools = () => [['speed', 'Speed', Gauge], ['freeze', 'Freeze', Snowflake], ['mask', 'Mask', Diamond], ['cutout', 'Cutout', Eraser]].map(([part, label, Icon]) => tool(label, Icon, () => clipTool(part), sheet === part));
+    const clipTools = () => [['speed', 'Speed', Gauge], ['freeze', 'Freeze', Snowflake], ['mask', 'Mask', Diamond], ['cutout', 'Cutout', Eraser], ['chroma', 'Green screen', Pipette], ['blend', 'Blend', Layers]].map(([part, label, Icon]) => tool(label, Icon, () => clipTool(part), sheet === part));
     const picking = (!!selLayer && sel?.kind !== 'scene') || sel?.kind === 'audio';
 
     // vertical video sits in its own full-height column on the right; horizontal video sits in the middle
@@ -947,6 +955,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           <button className="btn sm" style={{ width: '100%', justifyContent: 'center', marginBottom: 12 }} onClick={addText}><Plus size={14}/> Add text at playhead</button>
           <p className="ed-hint">Drag a style onto the timeline, or click to add it at the playhead.</p>
           <div className="ed-fxgrid">{TEXT_STYLES.map(([name], n) => <button key={name} className="ed-fx" draggable onDragStart={dragItem('text', n)} onClick={() => addStyledText(n, time)}><i>T</i><span>{name}</span></button>)}</div>
+          <CaptionPanel clip={captionClip()} commit={commit}/>
           <h4>Quick text edit</h4>
           {tpl.textLayers.map((t, i) => !shown[i] ? null : (<div className="ed-field" key={t.id ?? i} style={{ display: 'block' }}>
             <label style={{ display: 'block', marginBottom: 4 }}>Text {i + 1}{t.id ? ` · ${t.id}` : ''}</label>
@@ -1026,7 +1035,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         {!mobile && sel?.kind === 'text' && selLayer && <details className="ed-sect" open><summary>Text style</summary><TextSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => { }} onPreview={previewAnim}/></details>}
         {!mobile && sel?.kind === 'image' && selLayer && <>
           <button className="btn ghost sm" onClick={() => document.getElementById('ed-replace')?.click()}><RefreshCw size={14}/> Replace</button>
-          <div className="ed-icons">{[['Filter', 'Filter', Blend], ['Crop and turn', 'Crop', Crop], ['Speed and freeze', 'Speed', Gauge], ['Remove background', 'Cutout', Eraser], ['Mask', 'Mask', Diamond], ['Background', 'Background', ImageIcon], ['Transition to next photo', 'Transition', Shuffle]].map(([id, label, Icon]) => <button key={id} className={dtab === id ? 'on' : ''} aria-pressed={dtab === id} onClick={() => setDtab(id)}><Icon size={20}/><span>{label}</span></button>)}</div>
+          <div className="ed-icons">{[['Filter', 'Filter', Blend], ['Crop and turn', 'Crop', Crop], ['Speed and freeze', 'Speed', Gauge], ['Remove background', 'Cutout', Eraser], ['Mask', 'Mask', Diamond], ['Background', 'Background', ImageIcon], ['Transition to next photo', 'Transition', Shuffle], ['Green screen', 'Green screen', Pipette], ['Blend', 'Blend', Layers]].map(([id, label, Icon]) => <button key={id} className={dtab === id ? 'on' : ''} aria-pressed={dtab === id} onClick={() => setDtab(id)}><Icon size={20}/><span>{label}</span></button>)}</div>
+          {['Green screen', 'Blend'].includes(dtab) && <div className="ed-panel"><ClipSheet part={dtab === 'Blend' ? 'blend' : 'chroma'} sel={sel} layer={selLayer} commit={commitM}/></div>}
           {dtab === 'Filter' && <div className="ed-panel"><LookPicker photo={previewPhoto} layer={selLayer} onPick={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/></div>}
           {dtab === 'Crop and turn' && <div className="ed-panel">{(() => { const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height); return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => { }}/>; })()}</div>}
           {dtab === 'Speed and freeze' && <div className="ed-panel"><ClipSheet part="speed" sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div>}
@@ -1054,7 +1064,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null;
         return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => setSheet(null)}/>;
       })()}
-      {mobile && ['speed', 'mask', 'cutout'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1, textTransform: 'capitalize' }}>{sheet}</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><ClipSheet photo={previewPhoto} part={sheet} onVideoCutout={setVideoCutout} onAdd={addCutout} onCutout={setCutout} sm={sm} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div></div>}
+      {mobile && ['speed', 'mask', 'cutout', 'chroma', 'blend'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1, textTransform: 'capitalize' }}>{sheet}</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><ClipSheet photo={previewPhoto} part={sheet} onVideoCutout={setVideoCutout} onAdd={addCutout} onCutout={setCutout} sm={sm} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div></div>}
       {mobile && sheet?.startsWith('snd-') && (sheet === 'snd-add' || selOk?.kind === 'sound') && <SoundTools part={sheet.slice(4)} clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null}
         onSet={(k, v) => commit(d => { d.audioClips[selOk.i][k] = v; }, `snd-${k}-${selOk.i}`)} onSpeed={(v) => commit(d => setClipSpeed(d, selOk.i, v), `snd-speed-${selOk.i}`)}
         onBeats={clipBeats} onBeatCut={beatCut} onFile={(f) => importSound(f, time)} onSfx={(id) => addSfx(id, time)} onDone={() => setSheet(null)} time={time} onReverse={() => commit(d => reverseClip(d.audioClips[selOk.i]))}
@@ -1063,6 +1073,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
       {mobile && sheet === 'canvas' && <CanvasSheet project={tpl} commit={commit} onMore={() => setSheet('right')} onDone={() => setSheet(null)}/>}
       {mobile && sheet === 'size' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Video size</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><SizePanel project={tpl} original={base} commit={commit}/></div></div>}
       {mobile && sheet === 'opacity' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Opacity</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><OpacitySlider sel={selOk} layer={selLayer} commit={commit}/></div></div>}
+      {mobile && sheet === 'cap' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Captions</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><CaptionPanel clip={captionClip()} commit={commit}/></div></div>}
       {mobile && sheet === 'text' && sel?.kind === 'text' && selLayer && <TextSheet sel={sel} layer={selLayer} commit={commitM} onAdd={addText} onDone={() => setSheet(null)} onPreview={previewAnim}/>}
       {mobile && <nav className="ed-dock">{picking && sel?.kind === 'sound' ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
@@ -1086,7 +1097,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {sel.kind === 'image' && tool('Background', ImageIcon, () => setSheet(v => (v === 'bg' ? null : 'bg')), sheet === 'bg')}
           {sel.kind === 'image' && tool('Transition', Shuffle, () => setSheet(v => (v === 'tx' ? null : 'tx')), sheet === 'tx')}
         </> : <>
-          {tool('Edit', Scissors, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tabTool('media', 'Media', ImageIcon)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}
+          {tool('Edit', Scissors, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tabTool('media', 'Media', ImageIcon)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}
         </>}</nav>}
     </div></>);
 }

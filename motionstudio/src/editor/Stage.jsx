@@ -16,6 +16,8 @@ const isSel = (f, sel) => !!sel && f.kind === sel.kind && f.i === sel.i;
  *  - snaps to the canvas centre and edges (hold Alt to turn snapping off); Shift = 15° rotation steps
  *  - a whole drag is ONE undo step (begin/end), no matter how long it takes
  */
+import MaskHandle from './MaskHandle';
+
 export default function Stage({ tpl, sources, time, playing, onPause, fontTick, sel, setSel, commit, begin, end, zoom = 1, autoKey = true, onEditText }) {
     const box = useRef(null), cv = useRef(null), vp = useRef(null);
     const [avail, setAvail] = useState({ w: 0, h: 0 });
@@ -173,6 +175,7 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
         <div ref={vp} className="ed-viewport" style={{ width: dw, height: dh, cursor: dragging ? 'grabbing' : hover || camSel ? 'move' : 'default' }}
             onPointerDown={onDown} onPointerUp={onUp} onPointerMove={onMove} onPointerLeave={() => setHover(null)} onDoubleClick={onDbl}>
             <canvas ref={cv} width={pw} height={ph} />
+            {!playing && sel?.kind === 'image' && tpl.imageLayers[sel.i]?.mask && <MaskHandle layer={tpl.imageLayers[sel.i]} index={sel.i} width={dw} height={dh} commit={commit}/>}
             {!playing && <svg className="ed-ov" viewBox={`0 0 ${W} ${H}`} width={dw} height={dh}>
                 {cam && <g>
                     <rect x={0} y={0} width={W} height={H} className="ed-cam view" vectorEffect="non-scaling-stroke" />

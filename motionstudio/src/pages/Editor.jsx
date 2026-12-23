@@ -51,6 +51,7 @@ import { cutsOf, removeTransition, setTransition } from '../editor/cuts';
 import { applyGrade, pairsFor, placeEffect, tryEffect } from '../editor/transitions';
 import { GRADES } from '../editor/schema';
 import TemplatePage from './TemplatePage';
+import EntryGate from '../editor/EntryGate';
 import '../editor/editor.css';
 
 const TEXT_STYLES = [['Title', 'YOUR TITLE', 0.12], ['Subtitle', 'Your subtitle', 0.06], ['Caption', 'Your caption', 0.038]];
@@ -615,6 +616,10 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [slots, restored, busyCount, cutNeeded.join()]);
     const cutTotal = cutNeeded.length;
+    // popups on opening a template: 1. photos + background removal (cannot be closed), 2. reel + music (can be closed)
+    const [gate, setGate] = useState(() => (!admin && !studio && (saved_?.rec?.files?.images ?? []).filter(i => i.slot < base.requiredImages).length < base.requiredImages ? 'photos' : null));
+    const cutDone = cutNeeded.filter((k) => { const p = slots[k]; return p?.file && !cutJobs[k] && (declined.current.get(k) === p.file || (autoMade.current.get(k) === p.file && slots[sm.cutOf(k)] && !slots[sm.cutOf(k)].demo)); }).length;
+    useEffect(() => { if (gate === 'photos' && base.requiredImages > 0 && filled === base.requiredImages && cutDone === cutTotal) setGate('reel'); }, [gate, filled, cutDone, cutTotal, base.requiredImages]);
     const drop = (i) => (e) => { e.preventDefault(); setOver(-1); loadMany([...e.dataTransfer.files], i); };
 
     // ---- export / project files
@@ -808,12 +813,20 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
                 setMsg(null);
             } catch (e) { setMsg(e.message); }
         };
-        return <TemplatePage name={base.name} templateId={base.id} recordId={saved_.rid} recordName={saved_.name}
+        const closeGate = () => { setGate(null); setTime(0); setPlaying(true); }; // show the finished video
+        return <>
+        {gate && base.requiredImages > 0 && <EntryGate step={gate} name={base.name} slots={slots.slice(0, base.requiredImages)} cutTotal={cutTotal} cutDone={cutDone}
+            cutLabel={busyCount ? cutLabel(Object.values(cutJobs).find(j => j.phase !== 'queued') ?? Object.values(cutJobs)[0]) : ''}
+            reel={base.reel} music={tpl.audio || tpl.audioClips?.length} status={err ?? msg} onImport={importAudio} onClose={closeGate}
+            onPick={(i) => { target.current = i; pick.current?.click(); }}/>}
+        <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
+        <TemplatePage name={base.name} templateId={base.id} recordId={saved_.rid} recordName={saved_.name}
             onOpen={(rid) => { const p = rid.split(':')[2]; setQuery(p ? { p } : {}); }} onNew={() => setQuery({ p: Date.now().toString(36) })} reel={base.reel} items={items} stage={{ tpl, sources: stageSources, time, fontTick: fontTick + videos.tick }}
             playing={playing} setPlaying={setPlaying} onPhoto={onPhoto} onPhotos={(files) => files.slice(0, base.requiredImages).forEach((f, n) => onPhoto(n, f))}
             onVideo={onVideo} onMusic={importAudio} music={(tpl.audioClips ?? []).find(c => String(c.id).startsWith('music'))?.name ?? tpl.audio?.name}
             ready={restored && items.every(x => x.filled)} busy={busyCount > 0} prog={prog} url={url} fileName={`${tpl.id}.mp4`}
-            onExport={doExport} onCancel={() => abort.current?.abort()} onEdit={() => { setPlaying(false); setQuery(q => { q.set('edit', '1'); return q; }); }} status={err ?? msg} saved={saved}/>;
+            onExport={doExport} onCancel={() => abort.current?.abort()} onEdit={() => { setPlaying(false); setQuery(q => { q.set('edit', '1'); return q; }); }} status={err ?? msg} saved={saved}/>
+        </>;
     }
 
     return (<>

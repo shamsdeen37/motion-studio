@@ -22,11 +22,6 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
     const done = items.filter(s => s.filled).length;
     return (<div className="tp">
         <header><Link to="/explore" className="btn ghost sm"><ChevronLeft size={15}/> Templates</Link><h1>{name}</h1><small>{saved}</small></header>
-        <div className="tp-preview">
-            <Stage {...stage} playing={playing} onPause={() => setPlaying(false)} sel={null} setSel={noop} commit={noop} begin={noop} end={noop} zoom={1} autoKey={false} onEditText={noop}/>
-            <button className="btn sm" onClick={() => setPlaying(p => !p)}>{playing ? <><Pause size={15}/> Pause</> : <><Play size={15}/> Play</>}</button>
-        </div>
-        <div className="tp-panel">
             <div className="tp-projects">
                 <select aria-label="Project" value={recordId} onChange={e => onOpen(e.target.value)}>
                     {!projects.some(r => r.id === recordId) && <option value={recordId}>{recordName}</option>}
@@ -34,6 +29,19 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
                 </select>
                 <button className="btn ghost sm" onClick={onNew}>New project</button>
             </div>
+        <div className="tp-preview">
+            <Stage {...stage} playing={playing} onPause={() => setPlaying(false)} sel={null} setSel={noop} commit={noop} begin={noop} end={noop} zoom={1} autoKey={false} onEditText={noop}/>
+            <button className="btn sm" onClick={() => setPlaying(p => !p)}>{playing ? <><Pause size={15}/> Pause</> : <><Play size={15}/> Play</>}</button>
+        </div>
+            {status && <p role="status">{status}</p>}
+            {busy && <p role="status">Removing backgrounds…</p>}
+            {!ready && <p>Fill all {items.length} slots to export or edit.</p>}
+            {!prog && <div className="tp-actions">
+                <button className="btn ghost" disabled={busy || !ready} onClick={onEdit}><Pencil size={16}/> Edit</button>
+                <button className="btn" disabled={busy || !ready} onClick={onExport}><Download size={16}/> Export</button>
+            </div>}
+            {prog && <><progress max={prog.total} value={prog.frame}/><button className="btn ghost sm" onClick={onCancel}>Cancel export</button></>}
+            {url && <><video src={url} controls playsInline/><a className="btn" href={url} download={fileName}>Download MP4</a></>}
             {items.length > 0 && <section>
                 <h2>Photos and videos ({done}/{items.length})</h2>
                 <div className="tp-slots">{items.map((s, i) => (<div key={i}>
@@ -50,15 +58,5 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
                 <MusicLibrary onPick={onMusic}/>
                 {reelUrl.startsWith('https://') && <p><a href={reelUrl} target="_blank" rel="noreferrer">Open recommended reel</a></p>}
             </section>
-            {status && <p role="status">{status}</p>}
-            {busy && <p role="status">Removing backgrounds…</p>}
-            {!ready && <p>Fill all {items.length} slots to export or edit.</p>}
-            {ready && !prog && <div className="tp-actions">
-                <button className="btn" disabled={busy} onClick={onExport}><Download size={16}/> Export</button>
-                <button className="btn ghost" disabled={busy} onClick={onEdit}><Pencil size={16}/> Edit</button>
-            </div>}
-            {prog && <><progress max={prog.total} value={prog.frame}/><button className="btn ghost sm" onClick={onCancel}>Cancel export</button></>}
-            {url && <><video src={url} controls playsInline/><a className="btn" href={url} download={fileName}>Download MP4</a></>}
-        </div>
     </div>);
 }

@@ -6,7 +6,7 @@ import { MEDIA_ACCEPT } from '../audio/extract';
 
 const SLIDERS = [['volume', 'Volume', 0, 2], ['fadeIn', 'Fade in (s)', 0, 5], ['fadeOut', 'Fade out (s)', 0, 5]];
 
-function Recorder({ onFile }) {
+export function Recorder({ onFile }) {
     const rec = useRef(null), [on, setOn] = useState(false), [err, setErr] = useState('');
     useEffect(() => () => { if (rec.current?.state === 'recording') rec.current.stop(); }, []);
     async function toggle() {
@@ -26,7 +26,7 @@ function Recorder({ onFile }) {
     return (<><button className="btn ghost sm" onClick={toggle}>{on ? '■ Stop recording' : '● Record voice-over'}</button>{err && <p className="ed-hint">{err}</p>}</>);
 }
 
-function VolumePoints({ clip, time, onSet }) {
+export function VolumePoints({ clip, time, onSet }) {
     const sp = clip.speed ?? 1, off = clip.offset ?? 0, kf = clip.vkf ?? [];
     const inside = time >= clip.start && time <= clip.end;
     const add = () => { const t = +(off + (time - clip.start) * sp).toFixed(3); onSet('vkf', [...kf.filter(k => Math.abs(k.t - t) > 0.05), { t, v: +kfAt(kf, t).toFixed(2) }].sort((a, b) => a.t - b.t)); };

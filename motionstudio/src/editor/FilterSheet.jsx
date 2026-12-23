@@ -13,8 +13,8 @@ const ALL_EFFECTS = [...EFFECT_PRESETS.map(p => ({ key: p.name, name: p.name, fx
     ...EFFECTS.filter(e => !EFFECT_PRESETS.some(p => p.fx.type === e.fx.type)).map(e => ({ key: e.id, name: e.name, fx: e.fx, icon: e.icon }))];
 
 /** Phone sheet: filters (live thumbnails + strength) and effects (live thumbnails). Filters go on the selected clips, or on every clip if none is selected. */
-export default function FilterSheet({ items, layer, photo, time, commit, onPreview, onDone }) {
-    const [tab, setTab] = useState('filters'), [where, setWhere] = useState(items.length ? 'starts' : 'playhead');
+export default function FilterSheet({ items, layer, photo, time, commit, onPreview, onDone, initial = 'filters' }) {
+    const [tab, setTab] = useState(initial), [where, setWhere] = useState(items.length ? 'starts' : 'playhead');
     const chip = (key, label, on, onClick) => <button key={key} className={'ts-chip' + (on ? ' on' : '')} onClick={onClick}>{label}</button>;
     const [stack, setStack] = useState(false), tried = useRef([]); // tapping effects to audition them REPLACES the last one; turn on "Stack" to layer several on purpose
     const setWhereX = (v) => { tried.current = []; setWhere(v); };

@@ -242,6 +242,10 @@
 .ts-r{display:block;margin:6px 0}.ts-r span{display:flex;justify-content:space-between;font-size:13px;margin-bottom:2px}.ts-r input{width:100%;height:32px}
 .ed-tsheet textarea{width:100%;font-size:16px}
 
+/* icon-over-label buttons in the text editor */
+.ts-ic{flex:none;min-width:58px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:10px;background:none;color:var(--m);font-size:11px;cursor:pointer}
+.ts-ic.on{color:#fff;background:var(--card)}.ts-ic.add{color:var(--p)}
+
 /* ======================================================= "+" between clips (add a transition) */
 .ed-cut{transform:none;border-radius:50%;width:24px;height:24px;margin:-12px 0 0 -12px;display:grid;place-items:center;color:#fff;font:700 18px/1 system-ui,sans-serif;border-width:2px}
 .ed-cut::before{content:'+'}.ed-cut.has::before{content:'\21C4';font-size:13px}
@@ -313,3 +317,14 @@ body:has(.ed){overflow:hidden;overscroll-behavior:none}
 
 /* narrow phones: keep every top toolbar button, Export included, on screen */
 @media(max-width:480px){.ed .ed-tools{gap:3px;padding-left:0;padding-right:0;min-width:0;flex-wrap:wrap}.ed .ed-tools .btn.sm{padding:7px 9px}}
+
+/* + rows under the timeline tracks */
+.ed-addrow{display:flex;height:38px;align-items:center}
+.ed-addrow button{position:sticky;left:8px;z-index:11;min-height:32px;padding:0 16px;border-radius:8px;border:1px dashed var(--line);background:var(--card);color:#fff;font-size:12px;cursor:pointer}
+label.ts-ic{background:var(--card)}
+
+/* tablet + web: icon toolbar for the selected clip */
+.ed-icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin-bottom:10px}
+.ed-icons button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:54px;justify-content:center;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--m);font-size:11px;cursor:pointer}
+.ed-icons button.on{color:#fff;border-color:var(--p)}
+.ed-panel{margin-bottom:12px}

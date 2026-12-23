@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Type, CaseSensitive, Palette, Square, SlidersHorizontal, Layers2, Sparkles, Plus, Wand2 } from 'lucide-react';
 import { FONTS } from './schema';
 import { MOTIONS, applyMotion, clearMotion } from './presets';
 import { getLayer } from './ops';
@@ -8,11 +9,13 @@ import { lookOf } from './motionPreview';
 const SOLID = ['#ffffff', '#000000', '#ef4444', '#f97316', '#facc15', '#22c55e', '#10b981', '#06b6d4', '#3b82f6', '#6366f1', '#a855f7', '#ec4899', '#f43f5e', '#fde68a', '#a7f3d0', '#bfdbfe', '#fbcfe8', '#9ca3af', '#6b7280', '#92400e'];
 const GRAD = [['#f97316', '#ec4899'], ['#facc15', '#ef4444'], ['#22d3ee', '#6366f1'], ['#a3e635', '#10b981'], ['#f472b6', '#8b5cf6'], ['#fde047', '#f97316'], ['#ffffff', '#9ca3af'], ['#38bdf8', '#e0f2fe']];
 const GROUPS = [['In', ['pop', 'slide-up', 'slide-left', 'slide-right', 'drop', 'fade-in', 'punch', 'spin-in']], ['Loop', ['zoom-slow', 'wobble', 'float', 'heartbeat']], ['Out', ['fade-out']]];
-const TABS = [['text', 'Text'], ['font', 'Font'], ['color', 'Color'], ['border', 'Border'], ['style', 'Style'], ['fx', 'Shadow'], ['anim', 'Animation']];
+const TABS = [['text', 'Text', Type], ['looks', 'Styles', Wand2], ['font', 'Font', CaseSensitive], ['color', 'Color', Palette], ['border', 'Border', Square], ['style', 'Style', SlidersHorizontal], ['fx', 'Shadow', Layers2], ['anim', 'Animate', Sparkles]];
+// one-tap looks: each replaces colour, outline, shadow and box together
+const LOOKS = [['Clean', '#ffffff'], ['Outline', '#ffffff', { stroke: '#000000', strokeW: 8 }], ['Neon', '#ffffff', { shadow: { color: '#22d3ee', blur: 28, dx: 0, dy: 0 } }], ['Pop', '#facc15', { stroke: '#000000', strokeW: 6, shadow: { color: '#000000', blur: 0, dx: 6, dy: 6 } }], ['Label', '#000000', { box: { color: '#ffffff', pad: 20, radius: 16, alpha: 1 } }], ['Sunset', ['#f97316', '#ec4899']], ['Ice', ['#22d3ee', '#6366f1']], ['Shadow', '#ffffff', { shadow: { color: '#000000', blur: 12, dx: 0, dy: 6 } }]];
 const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#ffffff');
 
 /** Phone text editor: one tab per job, big tap targets. Everything it changes is a normal text-layer field. */
-export default function TextSheet({ sel, layer, commit, onDone, onPreview }) {
+export default function TextSheet({ sel, layer, commit, onDone, onPreview, onAdd }) {
     const [tab, setTab] = useState('text');
     const set = (fn) => commit(d => { const l = getLayer(d, sel); if (l) fn(l, d); });
     const sh = layer.shadow ?? {}, fill = layer.fill ?? '#ffffff', grad = Array.isArray(fill), isOn = (a, b) => grad && fill[0] === a && fill[1] === b;
@@ -25,9 +28,10 @@ export default function TextSheet({ sel, layer, commit, onDone, onPreview }) {
     const chip = (key, label, on, onClick, style) => <button key={key} className={'ts-chip' + (on ? ' on' : '')} style={style} onClick={onClick}>{label}</button>;
 
     return (<div className="ed-tsheet" role="dialog" aria-label="Edit text">
-        <div className="ts-head"><div className="ts-tabs">{TABS.map(([id, n]) => chip(id, n, tab === id, () => setTab(id)))}</div><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
+        <div className="ts-head"><div className="ts-tabs">{onAdd && <button className="ts-ic add" onClick={onAdd}><Plus size={20}/><span>Add text</span></button>}{TABS.map(([id, n, Icon]) => <button key={id} className={'ts-ic' + (tab === id ? ' on' : '')} aria-pressed={tab === id} onClick={() => setTab(id)}><Icon size={20}/><span>{n}</span></button>)}</div><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
         <div className="ts-body">
             {tab === 'text' && <input className="in" type="text" value={layer.text ?? ''} placeholder="Type your text" onChange={e => set(l => { l.text = e.target.value; })}/>}
+            {tab === 'looks' && <div className="ts-list">{LOOKS.map(([n, fill, extra = {}]) => <button key={n} className="ts-chip" style={{ fontWeight: 900, fontSize: 18, color: Array.isArray(fill) ? fill[0] : fill, background: extra.box ? extra.box.color : '#3a3a44', textShadow: extra.shadow ? `${extra.shadow.dx}px ${extra.shadow.dy}px ${extra.shadow.blur / 3}px ${extra.shadow.color}` : undefined, WebkitTextStroke: extra.stroke ? `1px ${extra.stroke}` : undefined }} onClick={() => set(l => { delete l.shadow; delete l.box; l.strokeW = 0; Object.assign(l, JSON.parse(JSON.stringify({ fill, ...extra }))); })}>{n}</button>)}</div>}
             {tab === 'font' && <div className="ts-list">{FONTS.map(f => chip(f, f ? f.replace(/"/g, '') : 'Default', (layer.font ?? '') === f, () => set(l => { l.font = f; }), { fontFamily: f || 'Impact' }))}</div>}
             {tab === 'color' && <>
                 <p className="ts-h">Solid</p>{swatches(grad ? '' : fill, c => set(l => { l.fill = c; }))}

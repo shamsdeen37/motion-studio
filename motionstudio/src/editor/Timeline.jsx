@@ -28,7 +28,7 @@ function Tool({ icon: Icon, label, title, onClick, disabled, on }) {
  *  - click/drag the ruler or any empty space to move the playhead; Ctrl+wheel (or the slider) zooms
  *  - one drag = one undo step
  */
-export default function Timeline({ project, time, setTime, sel, setSel, trackKey, setTrackKey, selKey, setSelKey, commit, begin, end, pps, setPps, thumbs = [], tools, audioBuffer, peaks, picked = [], selectItems, onAlign, onRipple, activeCut, onCut, onDropFx, magnetOn, onMagnet, buffers = {}, onDropFiles }) {
+export default function Timeline({ onAddMusic, onAddText, project, time, setTime, sel, setSel, trackKey, setTrackKey, selKey, setSelKey, commit, begin, end, pps, setPps, thumbs = [], tools, audioBuffer, peaks, picked = [], selectItems, onAlign, onRipple, activeCut, onCut, onDropFx, magnetOn, onMagnet, buffers = {}, onDropFiles }) {
     const scroller = useRef(null), ruler = useRef(null), frozen = useRef(null), pending = useRef(null), ppsRef = useRef(pps), timeRef = useRef(time);
     const [snapAt, setSnapAt] = useState(null), [, force] = useState(0);
     const content = useRef(null), [box, setBox] = useState(null), [multiMode, setMultiMode] = useState(false); // multiMode = touch screens have no Ctrl key
@@ -307,6 +307,7 @@ export default function Timeline({ project, time, setTime, sel, setSel, trackKey
                         </div>
                     </div>);
                 })}
+                {[['Add music', onAddMusic], ['Add text', onAddText]].map(([n, f]) => f && <div key={n} className="ed-addrow"><button onClick={f}>+ {n}</button></div>)}
                 <div className="ed-tl-end" style={{ left: LABEL + width }} />
                 {snapAt != null && <div className="ed-snap" style={{ left: LABEL + snapAt * pps }} />}
                 {box && <div className="ed-marquee" style={box} />}

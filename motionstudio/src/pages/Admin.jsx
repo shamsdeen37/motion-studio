@@ -334,12 +334,12 @@ export default function Admin() {
       <h3 style={{ marginTop: 28 }}>My templates {data ? `(${mine.length})` : ''}</h3>
       <p style={{ color: 'var(--m)', margin: '0 0 8px', fontSize: 13 }}><b>Draft</b> = only you can see it. <b>In review</b> = waiting for an admin. <b>Live</b> = published; only an admin can change it (you can copy it as a new draft).</p>
       <input className="in" placeholder="Filter by name, id, category…" value={q} onChange={e => setQ(e.target.value)} style={{ marginBottom: 10, maxWidth: 360 }}/>
-      {data && mine.length === 0 ? <p style={{ color: 'var(--m)' }}>You haven’t made any templates yet. Upload a JSON file above, or start from scratch.</p> : <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+      {data && mine.length === 0 ? <p style={{ color: 'var(--m)' }}>You haven’t made any templates yet. Upload a JSON file above, or start from scratch.</p> : <div style={{ overflowX: 'auto' }}><table className="rt" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
         <thead><tr style={{ textAlign: 'left', color: 'var(--m)' }}><th>Name</th><th>Status</th><th>Category / festival</th><th>Len</th><th>Photos</th><th/></tr></thead>
         <tbody>{mine.map(t => (<tr key={t.id} style={{ borderTop: '1px solid rgba(128,128,128,.25)' }}>
           <td style={{ padding: '8px 6px' }}>{t.name}<br/><small style={{ color: 'var(--m)' }}>{t.id}</small></td>
-          <td><Badge s={t.status}/>{t.status === 'draft' && t.reviewNote && <><br/><small style={{ color: WARN }}>Admin: {t.reviewNote}</small></>}</td>
-          <td>{t.category}{t.festival ? ` · ${t.festival}` : ''}</td><td>{t.duration}s</td><td>{t.requiredImages}</td>
+          <td data-l="Status"><Badge s={t.status}/>{t.status === 'draft' && t.reviewNote && <><br/><small style={{ color: WARN }}>Admin: {t.reviewNote}</small></>}</td>
+          <td data-l="Category / festival">{t.category}{t.festival ? ` · ${t.festival}` : ''}</td><td data-l="Len">{t.duration}s</td><td data-l="Photos">{t.requiredImages}</td>
           <td style={{ whiteSpace: 'nowrap' }}>
             {t.status !== 'approved' && <><button className="btn ghost sm" onClick={() => openLive(t.id)} title="Edit details and JSON"><Pencil size={13}/> Details</button> <Link className="btn ghost sm" to={`/editor/${t.id}?admin=1`} title="Open in the real editor"><Eye size={13}/> Visual edit</Link> </>}
             {t.status === 'draft' && <button className="btn sm" disabled={busy} onClick={() => submit([t.id])} title="Ask an admin to review and publish it"><CheckCircle2 size={13}/> Send to review</button>}
@@ -352,22 +352,22 @@ export default function Admin() {
       <h3 style={{ marginTop: 28 }}>3 · Review queue {data ? `(${reviewTotal})` : ''}</h3>
       <p style={{ color: 'var(--m)', margin: '0 0 8px', fontSize: 13 }}>Uploaded but <b>not visible to visitors</b>. Edit details/JSON, fix alignment in the visual editor, then approve to publish.</p>
       {reviewTotal > 1 && <button className="btn sm" style={{ marginBottom: 8 }} disabled={busy} onClick={() => confirm(`Approve and publish all ${reviewTotal} templates in review?`) && approve((data?.items ?? []).filter(t => t.status === 'review').map(t => t.id))}><CheckCircle2 size={14}/> Approve all {reviewTotal}</button>}
-      {reviewTotal === 0 ? <p style={{ color: 'var(--m)' }}>Nothing waiting for review.</p> : <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+      {reviewTotal === 0 ? <p style={{ color: 'var(--m)' }}>Nothing waiting for review.</p> : <div style={{ overflowX: 'auto' }}><table className="rt" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
         <thead><tr style={{ textAlign: 'left', color: 'var(--m)' }}><th>Name</th><th>Category / festival</th><th>Lang</th><th>Len</th><th>Photos</th><th/></tr></thead>
         <tbody>{reviewRows.map(t => (<tr key={t.id} style={{ borderTop: '1px solid rgba(128,128,128,.25)', background: 'rgba(245,158,11,.07)' }}>
           <td style={{ padding: '8px 6px' }}>{t.name}<br/><small style={{ color: WARN }}>In review · {t.id} · by {t.createdByName ?? 'imported'}</small></td>
-          <td>{t.category}{t.festival ? ` · ${t.festival}` : ''}</td><td>{t.lang}</td><td>{t.duration}s</td><td>{t.requiredImages}</td>
+          <td data-l="Category / festival">{t.category}{t.festival ? ` · ${t.festival}` : ''}</td><td data-l="Lang">{t.lang}</td><td data-l="Len">{t.duration}s</td><td data-l="Photos">{t.requiredImages}</td>
           <td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" disabled={busy} onClick={() => approve([t.id])} title="Publish to visitors"><CheckCircle2 size={13}/> Approve</button> <button className="btn ghost sm" disabled={busy} onClick={() => sendBack(t.id)} title="Return to the creator with a note"><Undo2 size={13}/> Send back</button> <Link className="btn ghost sm" to={`/editor/${t.id}?admin=1`} title="Open in the real editor to adjust alignment, then Save to database"><Eye size={13}/> Visual edit</Link> <button className="btn ghost sm" onClick={() => openLive(t.id)} title="Edit details and JSON"><Pencil size={13}/> Details</button> <button className="btn ghost sm" onClick={() => remove(t.id)} title="Delete"><Trash2 size={13}/></button></td>
         </tr>))}</tbody></table></div>}
 
       <h3 style={{ marginTop: 28 }}>Live and draft templates {data ? `(${data.items.length - reviewTotal})` : ''}</h3>
       <input className="in" placeholder="Filter by name, id, category, festival…" value={q} onChange={e => setQ(e.target.value)} style={{ marginBottom: 10, maxWidth: 360 }}/>
       {data?.items.some(t => t.status === 'approved') && <button className="btn ghost sm" style={{ marginBottom: 10, marginLeft: 8 }} disabled={busy} onClick={unpublishAll}><Undo2 size={14}/> Send all live to review</button>}
-      <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+      <div style={{ overflowX: 'auto' }}><table className="rt" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
         <thead><tr style={{ textAlign: 'left', color: 'var(--m)' }}><th>Name</th><th>Category / festival</th><th>Lang</th><th>Len</th><th>Photos</th><th/><th/></tr></thead>
         <tbody>{rows.map(t => (<tr key={t.id} style={{ borderTop: '1px solid rgba(128,128,128,.25)' }}>
           <td style={{ padding: '8px 6px' }}>{t.name}<br/><small style={{ color: t.status === 'draft' ? WARN : 'var(--m)' }}>{t.status === 'draft' ? 'Draft (not live) · ' : ''}{t.id} · by {t.createdByName ?? 'imported'}</small></td>
-          <td>{t.category}{t.festival ? ` · ${t.festival}` : ''}</td><td>{t.lang}</td><td>{t.duration}s</td><td>{t.requiredImages}</td>
+          <td data-l="Category / festival">{t.category}{t.festival ? ` · ${t.festival}` : ''}</td><td data-l="Lang">{t.lang}</td><td data-l="Len">{t.duration}s</td><td data-l="Photos">{t.requiredImages}</td>
           <td><button className="btn ghost sm" title="Featured (shown first in Trending)" onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button></td>
           <td style={{ whiteSpace: 'nowrap' }}><Link className="btn sm" to={`/editor/${t.id}?admin=1`} title="Open in the real editor and save changes to the database">Visual edit</Link> <Link className="btn ghost sm" to={`/editor/${t.id}`} title="Open as a visitor sees it">View</Link> <button className="btn ghost sm" onClick={() => openLive(t.id)} title="Edit details and JSON"><Pencil size={13}/> Details</button> <button className="btn ghost sm" onClick={() => unpublish(t.id)} title="Hide from visitors and move back to review"><Undo2 size={13}/> To review</button> <button className="btn ghost sm" onClick={() => copyAsDraft(t.id)} title="Copy into the review list as a new template"><Copy size={13}/></button> <button className="btn ghost sm" onClick={() => remove(t.id)} title="Delete"><Trash2 size={13}/></button></td>
         </tr>))}</tbody></table></div>

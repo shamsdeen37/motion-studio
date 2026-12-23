@@ -29,7 +29,7 @@ export default function TeamPanel({ meId }) {
             <button className="btn sm" disabled={busy || !f.username.trim() || f.password.length < 8}>Create account</button>
         </form>
         {msg && <p className={msg.ok ? '' : 'err'} role="status">{msg.text}</p>}
-        {users === null ? <p>Loading…</p> : <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}><tbody>
+        {users === null ? <p>Loading…</p> : <div style={{ overflowX: 'auto' }}><table className="rt" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}><tbody>
             {users.map(u => (<tr key={u.id} style={{ borderTop: '1px solid rgba(128,128,128,.25)', opacity: u.active ? 1 : 0.55 }}>
                 <td style={{ padding: '8px 6px' }}>{u.displayName}<br/><small style={{ color: 'var(--m)' }}>{u.username} · {u.role}{u.active ? '' : ' · disabled'}</small></td>
                 <td><small>{u.lastLogin ? `Last login ${new Date(u.lastLogin).toLocaleDateString()}` : 'Never logged in'}</small></td>

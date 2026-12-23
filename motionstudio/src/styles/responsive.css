@@ -1,0 +1,80 @@
+/* Responsive layer for phone, tablet and desktop. Loaded last. */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+img,video,iframe{max-width:100%}
+.sec{padding-top:40px;padding-bottom:40px;padding-left:0;padding-right:0}
+.wrap.sec,.wrap{padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+.hero2-in>*{min-width:0}
+.prose,.proj,td{overflow-wrap:anywhere}
+.ed-slots{grid-template-columns:repeat(auto-fill,minmax(80px,1fr))}
+.gate{box-sizing:border-box}
+
+@media(max-width:600px){
+  .wrap.sec,.wrap{padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px))}
+  .filters{gap:8px}.filters>select{flex:1 1 130px}
+}
+@media(max-width:380px){
+  .hero-search{flex-wrap:wrap}.hero-search .btn{width:100%;justify-content:center}
+  .nav nav{gap:16px}
+  .gate-row,.tp-actions{grid-template-columns:1fr}
+}
+
+/* touch screens: finger-sized controls; 16px fields stop iOS zooming on focus */
+@media(pointer:coarse){
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea{font-size:16px!important}
+  .btn,.cat,.seg button,.pg,.pe button{min-height:40px}
+  .pg{min-width:40px}
+  .nav nav a{padding:8px 0}
+  .foot a{padding:6px 0}
+}
+
+/* template page: preview beside the controls when there is room */
+.tp-side{display:flex;flex-direction:column;gap:14px;min-width:0}
+@media(min-width:900px),(orientation:landscape) and (min-width:600px){
+  .tp{display:grid;max-width:1100px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-content:start;column-gap:24px}
+  .tp>header,.tp>.tp-projects{grid-column:1/-1}
+  .tp>.tp-preview{position:sticky;top:12px;align-self:start;height:calc(100dvh - 130px);min-height:260px}
+}
+
+/* admin and team tables become stacked cards on phones */
+@media(max-width:700px){
+  table.rt,table.rt tbody,table.rt tr,table.rt td{display:block;width:100%}
+  table.rt thead{display:none}
+  table.rt tr{padding:10px 0}
+  table.rt td{padding:3px 0!important;white-space:normal!important}
+  table.rt td[data-l]::before{content:attr(data-l) ": ";color:var(--m)}
+  table.rt td .btn{margin:0 4px 6px 0}
+}
+
+/* small phones: Export shows as an icon so the toolbar stays on one line */
+@media(max-width:420px){.ed .ed-export{font-size:0;gap:0}}
+
+/* photo editor */
+.pe header{flex-wrap:wrap;padding-top:max(8px,env(safe-area-inset-top,0px))}
+.pe header small{min-width:0}
+.pe footer{padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(max-width:480px){.pe header small{order:9;flex-basis:100%}.pe header [href]{margin-right:auto}.pe nav{gap:4px}.pe nav button{padding:8px 6px;font-size:13px}}
+@media(orientation:landscape) and (max-height:500px){
+  .pe{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,36%);grid-template-rows:auto minmax(0,1fr)}
+  .pe header{grid-column:1/-1}
+  .pe footer{border-top:0;border-left:1px solid var(--line);overflow:auto;min-height:0}
+  .pe-tools,.pe nav{flex-wrap:wrap}
+}
+
+/* video editor: every toolbar button, Export included, stays visible */
+.ed .ed-tools{flex-wrap:wrap;overflow:visible;row-gap:4px}
+.ed .ed-tools .grow{min-width:0}
+
+/* phone held sideways: video on the left, timeline on the right, tools along the bottom */
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+  .nav{position:static}
+  .ed{display:grid!important;grid-template-columns:minmax(0,45%) minmax(0,55%)!important;grid-template-rows:minmax(0,1fr) auto}
+  .ed .ed-stage{grid-column:1!important;grid-row:1!important}
+  .ed .ed-tl{grid-column:2!important;grid-row:1!important;height:auto!important;min-height:0;border-left:1px solid var(--line)}
+  .ed .ed-split{display:none}
+  .ed .ed-dock{grid-column:1/-1;grid-row:2;height:54px;min-width:0}
+  .ed .ed-dock button{min-height:46px}
+  .ed .ed-quick{min-height:0}.ed .ed-quick:empty{display:none}
+  .ed .ed-left.sheet,.ed .ed-right.sheet,.ed .ed-tsheet{left:45%;right:0;top:0;bottom:54px;max-height:none;border-radius:0;border-left:1px solid var(--line)}
+}
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){.ed .ed-export{font-size:0;gap:0}}
+@media(max-width:360px){.pe header{gap:4px}.pe header .btn{padding-left:9px;padding-right:9px}}

@@ -99,7 +99,7 @@
 .ed-playhead b{position:absolute;top:0;left:-6px;width:14px;height:17px;background:#fff;clip-path:polygon(0 0,100% 0,100% 58%,50% 100%,0 58%);pointer-events:all;cursor:col-resize}
 
 /* ======================================================= phones (InShot style: bottom dock + sheets) */
-@media(max-width:900px){
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){
   .ed{display:flex;flex-direction:column}
   .ed-desk{display:none!important}
   .ed-stage{flex:1 1 0;min-height:170px;padding:6px 8px 4px}
@@ -134,7 +134,7 @@
 .ed-quick{display:flex;gap:6px;align-items:center;flex:none;min-height:34px;overflow-x:auto;scrollbar-width:none}.ed-quick::-webkit-scrollbar{display:none}
 .ed-quick .cat{padding:5px 11px;font-size:12px;white-space:nowrap;flex:none}.ed-quick .ed-hint{white-space:nowrap;margin:0}
 .ed-sep{width:1px;height:20px;background:var(--line);margin:0 4px;flex:0 0 1px}
-@media(max-width:900px){.ed-quick .ed-hint{display:none}.ed-quick{min-height:30px}.ed-dock button span{font-size:9px}.ed-krow{grid-template-columns:22px 52px 1fr 70px 22px}}
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){.ed-quick .ed-hint{display:none}.ed-quick{min-height:30px}.ed-dock button span{font-size:9px}.ed-krow{grid-template-columns:22px 52px 1fr 70px 22px}}
 
 /* ======================================================= multi-select */
 .ed-selbar{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid var(--line);overflow-x:auto;flex:none;font-size:12px}
@@ -183,7 +183,7 @@
 .ed.big .ed-left,.ed.big .ed-right,.ed.big .ed-split{display:none}
 .ed.big{--lw:0px!important;--rw:0px!important;grid-template-columns:0 minmax(0,1fr) 0}
 .ed.big .ed-quick{display:none}
-@media(max-width:900px){
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){
   .ed.big{display:flex}
   .ed-tl{flex-basis:min(var(--th,230px),28dvh);height:min(var(--th,230px),28dvh)}
   .ed.big .ed-tl{flex-basis:120px;height:120px}
@@ -192,7 +192,7 @@
 }
 
 /* ======================================================= desktop layout: vertical video on the right, horizontal video in the middle */
-@media(min-width:901px){
+@media(min-width:901px) and (min-height:501px),(min-width:901px) and (pointer:fine){
   /* horizontal: panels | video | details, timeline across the bottom */
   .ed.wide .ed-left,.ed.wide .ed-right{grid-row:1}
   .ed.wide .ed-tl{grid-column:1 / -1;grid-row:2}
@@ -213,7 +213,7 @@
 }
 
 /* ======================================================= phones: larger touch targets */
-@media(max-width:900px){
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){
   .ed-dock{height:66px;overflow-x:auto;scrollbar-width:none;padding-bottom:env(safe-area-inset-bottom,0px)}
   .ed-dock button{flex:1 0 68px;min-height:56px}
   .ed-dock button span{font-size:11px}
@@ -246,7 +246,7 @@
 .ed-cut{transform:none;border-radius:50%;width:24px;height:24px;margin:-12px 0 0 -12px;display:grid;place-items:center;color:#fff;font:700 18px/1 system-ui,sans-serif;border-width:2px}
 .ed-cut::before{content:'+'}.ed-cut.has::before{content:'\21C4';font-size:13px}
 .ed-cut::after{content:'';position:absolute;inset:-10px}
-@media(max-width:900px){.ed-cut{width:28px;height:28px;margin:-14px 0 0 -14px}}
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){.ed-cut{width:28px;height:28px;margin:-14px 0 0 -14px}}
 
 /* ======================================================= full-screen preview + sheets that scroll on their own */
 .ed-stage.fs{position:fixed;inset:0;z-index:200;background:#000;padding:0;display:flex;flex-direction:column}

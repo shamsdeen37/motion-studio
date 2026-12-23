@@ -60,10 +60,25 @@ const DEFAULT_LAYOUT = { lw: 300, rw: 280, th: 230, left: true, right: true, zoo
 const loadLayout = () => { try { return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') }; } catch { return DEFAULT_LAYOUT; } };
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-function useMobile() {
-    const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches);
+// keep in step with the compact media query in editor.css and responsive.css
+const COMPACT = '(max-width: 900px), (max-height: 500px) and (pointer: coarse)';
+
+/** Window size, updated on resize and rotate, so desktop panels can shrink to fit. */
+function useViewport() {
+    const read = () => (typeof window !== 'undefined' ? { w: window.innerWidth, h: window.innerHeight } : { w: 1280, h: 800 });
+    const [v, set] = useState(read);
     useEffect(() => {
-        const q = window.matchMedia('(max-width: 900px)'), f = () => setM(q.matches);
+        const f = () => set(read());
+        window.addEventListener('resize', f);
+        return () => window.removeEventListener('resize', f);
+    }, []);
+    return v;
+}
+
+function useMobile() {
+    const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia(COMPACT).matches);
+    useEffect(() => {
+        const q = window.matchMedia(COMPACT), f = () => setM(q.matches);
         q.addEventListener('change', f);
         return () => q.removeEventListener('change', f);
     }, []);
@@ -150,7 +165,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const { project: tpl, commit, begin, end, undo, redo, reset, replaceAll, canUndo, canRedo, edited } = useProject(base, { saved: saved_?.project });
     const sm = useMemo(() => slotMap(base.requiredImages), [base.requiredImages]); // where every picture lives: photos, cutouts, extras
     const { slots, load, loadMany, addExtras, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio, extra: { base: sm.extraBase, max: EXTRA_MAX } }); // empty slots start with built-in demo images (preview only); extras never do
-    const mobile = useMobile();
+    const mobile = useMobile(), screen = useViewport();
     const [layout, setLayout] = useState(loadLayout), [sheet, setSheet] = useState(null);
     const [tab, setTab] = useState('media');
     const [sel, setSelRaw] = useState(null), [trackKey, setTrackKey] = useState('scale');
@@ -793,8 +808,10 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
 
     // vertical video sits in its own full-height column on the right; horizontal video sits in the middle
     const tall = tpl.height > tpl.width;
-    const screen = typeof window !== 'undefined' ? { w: window.innerWidth, h: window.innerHeight } : { w: 1280, h: 800 };
-    const videoW = layout.vw ?? Math.round(clamp((screen.h - 174) * (tpl.width / tpl.height), 300, Math.max(300, screen.w * 0.4)));
+    // saved panel sizes are capped to the current screen, so a layout from a big monitor still fits a tablet
+    const fit = (size, min, share) => Math.min(size, Math.max(min, Math.round(share)));
+    const lw = fit(layout.lw, 200, screen.w * 0.23), rw = fit(layout.rw, 240, screen.w * 0.27), th = fit(layout.th, 96, screen.h * 0.42);
+    const videoW = fit(layout.vw ?? Math.round(clamp((screen.h - 174) * (tpl.width / tpl.height), 300, Math.max(300, screen.w * 0.4))), 260, screen.w * 0.34);
 
     if (onTemplatePage) {
         // a "swapped" layer is a template photo layer that now shows the user's video
@@ -833,7 +850,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             <input ref={pick} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
     <input ref={cutPick} type="file" hidden accept="image/png,image/webp" onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
     <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>
-    <div className={'ed ' + (tall ? 'tall' : 'wide') + (layout.left ? '' : ' no-left') + (layout.right ? '' : ' no-right') + (big ? ' big' : '')} style={{ '--vw': videoW + 'px', '--lw': (layout.left ? layout.lw : 0) + 'px', '--rw': (layout.right ? layout.rw : 0) + 'px', '--th': (big ? 150 : layout.th) + 'px' }}>
+    <div className={'ed ' + (tall ? 'tall' : 'wide') + (layout.left ? '' : ' no-left') + (layout.right ? '' : ' no-right') + (big ? ' big' : '')} style={{ '--vw': videoW + 'px', '--lw': (layout.left ? lw : 0) + 'px', '--rw': (layout.right ? rw : 0) + 'px', '--th': (big ? 150 : th) + 'px' }}>
       <aside className={'ed-left' + (layout.left ? '' : ' off') + (sheet === 'left' ? ' sheet' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('left')} title="Close this panel"><Check size={18}/> Done</button>
         <div className="ed-tabs">{tabs.map(([id, n, Icon]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => (tab === id && !mobile ? L({ left: false }) : setTab(id))}><Icon size={17} aria-hidden="true"/>{n}</button>)}</div>
@@ -946,7 +963,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {edited && <button className="btn sm ghost ed-desk" onClick={() => { if (window.confirm('Discard all your edits and restore the original template?')) { reset(); setSelRaw(null); } }}>Reset</button>}
           {admin && admin.mode !== 'preview' && <button className={'btn sm' + (dirty ? '' : ' ghost')} disabled={saving || !dirty} onClick={adminSave} title={admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save your alignment/layout changes (stays unpublished)' : 'Update the live template JSON') : 'Write these changes back to the admin review list'}><Upload size={14}/> {saving ? 'Saving…' : dirty ? (admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save changes' : 'Save & update live') : 'Save to draft') : 'Saved ✓'}</button>}
           {admin?.mode === 'live' && admin.state === 'review' && getUser()?.role !== 'creator' && <button className="btn sm" disabled={saving || dirty} title={dirty ? 'Save your changes first' : 'Publish this template to visitors'} onClick={async () => { try { const { results } = await call('/admin/status', { method: 'POST', body: { ids: [admin.id], status: 'approved' } }); if (!results[0]?.ok) throw new Error(results[0].errors.join(' ')); resetCatalog(); setMsg('Approved — this template is now available to visitors. Reopen it from Admin to keep editing the live copy.'); } catch (e) { setMsg(`Could not approve: ${e.message}`); } }}>Approve &amp; publish</button>}
-          <button className="btn sm" onClick={() => openTab('export')}><Download size={14}/> Export</button>
+          <button className="btn sm ed-export" aria-label="Export" onClick={() => openTab('export')}><Download size={14}/> Export</button>
           <button className={'btn sm ghost ed-desk' + (layout.right ? ' lit' : '')} onClick={() => L({ right: !layout.right })} title="Show / hide the inspector"><PanelRight size={14}/></button>
         </div>
         {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? (admin.state === 'draft' ? `editing the DRAFT “${admin.id}” (not visible to visitors)` : admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
@@ -981,10 +998,10 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         <Inspector project={tpl} sel={visualSel} setSel={setSel} time={time} setTime={setTime} commit={commitM} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} slotCount={base.requiredImages + (tpl.cutouts ?? 0)} onSavePreset={savePreset}/>
       </aside>
 
-      {!mobile && layout.left && (!tall || layout.right) && <Splitter axis="x" dir={1} value={layout.lw} min={200} max={480} onChange={v => L({ lw: v })} onReset={() => L({ lw: DEFAULT_LAYOUT.lw })} className="l" style={{ left: 'calc(var(--lw) - 3px)' }}/>}
-      {!mobile && !tall && layout.right && <Splitter axis="x" dir={-1} value={layout.rw} min={240} max={560} onChange={v => L({ rw: v })} onReset={() => L({ rw: DEFAULT_LAYOUT.rw })} className="r" style={{ right: 'calc(var(--rw) - 3px)' }}/>}
+      {!mobile && layout.left && (!tall || layout.right) && <Splitter axis="x" dir={1} value={lw} min={200} max={480} onChange={v => L({ lw: v })} onReset={() => L({ lw: DEFAULT_LAYOUT.lw })} className="l" style={{ left: 'calc(var(--lw) - 3px)' }}/>}
+      {!mobile && !tall && layout.right && <Splitter axis="x" dir={-1} value={rw} min={240} max={560} onChange={v => L({ rw: v })} onReset={() => L({ rw: DEFAULT_LAYOUT.rw })} className="r" style={{ right: 'calc(var(--rw) - 3px)' }}/>}
       {!mobile && tall && !big && <Splitter axis="x" dir={-1} value={videoW} min={260} max={Math.round(screen.w * 0.55)} onChange={v => L({ vw: v })} onReset={() => L({ vw: null })} className="v" style={{ right: 'calc(var(--vw) - 3px)' }}/>}
-      <Splitter axis="y" dir={-1} value={layout.th} min={96} max={Math.max(200, (typeof window !== 'undefined' ? window.innerHeight : 800) - 260)} onChange={v => L({ th: v })} onReset={() => L({ th: DEFAULT_LAYOUT.th })} className="b" style={{ bottom: 'calc(var(--th) - 3px)' }}/>
+      <Splitter axis="y" dir={-1} value={th} min={96} max={Math.max(200, screen.h - 260)} onChange={v => L({ th: v })} onReset={() => L({ th: DEFAULT_LAYOUT.th })} className="b" style={{ bottom: 'calc(var(--th) - 3px)' }}/>
 
       {mobile && sheet === 'filt' && <FilterSheet items={sel?.kind === 'image' ? items : []} layer={sel?.kind === 'image' ? selLayer : undefined} photo={previewPhoto} time={time} commit={commitM} onPreview={(w, d) => { const at = w === 'starts' && selLayer ? selLayer.start : w === 'ends' && selLayer ? selLayer.end - 0.4 : time; setTime(Math.max(0, at - 0.3)); setPlaying(true); if (d) loopStretch(Math.max(0, at - 0.3) + 0.3, Math.min(d, 4)); }} onDone={() => setSheet(null)}/>}
       {mobile && sheet === 'img' && sel?.kind === 'image' && selLayer && (() => {

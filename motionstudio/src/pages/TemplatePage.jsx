@@ -33,6 +33,7 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
             <Stage {...stage} playing={playing} onPause={() => setPlaying(false)} sel={null} setSel={noop} commit={noop} begin={noop} end={noop} zoom={1} autoKey={false} onEditText={noop}/>
             <button className="btn sm" onClick={() => setPlaying(p => !p)}>{playing ? <><Pause size={15}/> Pause</> : <><Play size={15}/> Play</>}</button>
         </div>
+        <div className="tp-side">
             {status && <p role="status">{status}</p>}
             {busy && <p role="status">Removing backgrounds…</p>}
             {!ready && <p>Fill all {items.length} slots to export or edit.</p>}
@@ -58,5 +59,6 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
                 <MusicLibrary onPick={onMusic}/>
                 {reelUrl.startsWith('https://') && <p><a href={reelUrl} target="_blank" rel="noreferrer">Open recommended reel</a></p>}
             </section>
+        </div>
     </div>);
 }

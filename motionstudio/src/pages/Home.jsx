@@ -100,7 +100,8 @@ export default function Home() {
       <div className="hm-modes">
         {MODES.map(({ to, icon: Icon, title, text }) => <Link key={title} to={to} className="hm-mode"><Icon size={26}/><span><b>{title}</b><small>{text}</small></span><ArrowRight size={18}/></Link>)}
       </div>
-      {Object.keys(counts?.category ?? {}).map(id => <CategoryRow key={id} id={id} title={labelOf(tax.categories.find(c => c.id === id)) || id} count={counts.category[id]} tax={tax}/>)}
+      <TrendingRow tax={tax}/>
+      {cats.map(c => <CategoryRow key={c.id} id={c.id} title={labelOf(c)} count={counts.category[c.id]} tax={tax}/>)}
 
       {fests.length > 0 && <Row title="Festivals" to="/explore" linkText="All templates">
         <div className="tiles">{fests.map(f => { const [a, b] = f.colors ?? DEFAULT_COLORS; return (
@@ -108,8 +109,6 @@ export default function Home() {
             <b>{labelOf(f)}</b><em>{labelOf(f, 'ta')}</em><small>{counts.festival[f.id]} templates</small>
           </Link>); })}</div>
       </Row>}
-
-      <TrendingRow tax={tax}/>
 
       <AdSlot label="Homepage banner"/>
 

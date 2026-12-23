@@ -60,8 +60,10 @@ export const SORT_OPTIONS = [['trending', 'Trending'], ['new', 'Newest'], ['phot
 export function queryItems(items, { cat, fest, lang, q, dur, sort = 'trending', page = 1, size = 24 } = {}, tax) {
     const needle = (q ?? '').trim().toLowerCase();
     const festLabel = (id) => { const f = tax?.festivals.find(x => x.id === id); return f ? `${f.label.en} ${f.label.ta}`.toLowerCase() : ''; };
+    const catLabel = (id) => { const c = tax?.categories?.find(x => x.id === id); return c ? `${c.label?.en ?? ''} ${c.label?.ta ?? ''}` : ''; };
+    const words = needle.split(/\s+/).filter(Boolean);
     const hit = (t) => (!cat || t.category === cat) && (!fest || t.festival === fest) && (!lang || t.lang === lang) && (!dur || t.duration === +dur)
-        && (!needle || `${t.name} ${t.tags.join(' ')} ${festLabel(t.festival)}`.toLowerCase().includes(needle));
+        && (!words.length || words.every(w => `${t.name} ${t.tags.join(' ')} ${t.category} ${catLabel(t.category)} ${festLabel(t.festival)}`.toLowerCase().includes(w)));
     const all = items.filter(hit).sort(SORTS[sort] ?? SORTS.trending);
     const pages = Math.max(1, Math.ceil(all.length / size)), p = Math.min(Math.max(1, +page || 1), pages);
     return { items: all.slice((p - 1) * size, p * size), total: all.length, page: p, pages, size };

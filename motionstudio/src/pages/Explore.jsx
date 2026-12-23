@@ -9,6 +9,7 @@ import { AdSlot } from '../components/Layout';
 import '../styles/explore.css';
 
 const SIZE = 24;
+const PER_GROUP = 6;
 const KEYS = ['cat', 'fest', 'lang', 'q', 'dur', 'sort', 'page'];
 
 /** 1 … 4 5 [6] 7 8 … 20 */
@@ -47,23 +48,38 @@ export default function Explore() {
 
     const { data, loading, error } = usePage({ cat: p.cat, fest: p.fest, lang: p.lang, q: p.q, dur: p.dur, sort: p.sort || 'trending', page: +p.page || 1, size: SIZE });
     const tax = meta?.taxonomy, counts = meta?.counts;
-    const cats = tax ? tax.categories.filter(c => counts.category[c.id]).map(c => [c.id, labelOf(c), counts.category[c.id]]) : [];
+    // nothing searched or filtered: show the library grouped by category
+    const browsing = !KEYS.slice(0, 5).some(k => p[k]) && !p.page;
+    const all = usePage({ sort: p.sort || 'trending', page: 1, size: 10000 }); // cached listing, no extra server request
+    const groups = [];
+    if (browsing && tax && all.data) {
+        const known = tax.categories.filter(c => c.id !== 'trending'), ids = new Set(known.map(c => c.id));
+        for (const c of known) groups.push({ id: c.id, title: labelOf(c), items: all.data.items.filter(t => t.category === c.id) });
+        groups.push({ id: '', title: 'More templates', items: all.data.items.filter(t => !ids.has(t.category)) });
+    }
+    const cats = tax ? tax.categories.filter(c => c.id !== 'trending' && counts.category[c.id]).map(c => [c.id, labelOf(c), counts.category[c.id]]) : [];
     const fests = tax ? tax.festivals.filter(f => counts.festival[f.id]).map(f => [f.id, labelOf(f), counts.festival[f.id]]) : [];
     const go = (n) => { set({ page: n }); top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     const active = KEYS.slice(0, 5).some(k => p[k]);
     const from = data && data.total ? (data.page - 1) * SIZE + 1 : 0;
 
     return (<div className="wrap sec" ref={top}>
-    <h2>Explore Templates</h2>
+    <h2>Templates</h2>
+    <label className="bigsearch"><Search size={18}/><input className="in" type="search" aria-label="Search templates" placeholder="Search by name, occasion or festival" value={q} onChange={e => setQ(e.target.value)}/></label>
+    <Chips title="Category" items={cats} value={p.cat} onPick={v => set({ cat: v })}/>
+    {fests.length > 0 && <Chips title="Festival" items={fests} value={p.fest} onPick={v => set({ fest: v })} allLabel="Any"/>}
     <div className="filters">
-      <label className="search"><Search size={15}/><input className="in" placeholder="Search — Pongal, birthday, பொங்கல்…" value={q} onChange={e => setQ(e.target.value)}/></label>
       <div className="seg">{[['', 'All'], ...(tax?.languages ?? []).map(l => [l.id, l.label])].map(([id, n]) => <button key={id} className={p.lang === id ? 'on' : ''} onClick={() => set({ lang: id })}>{n}{id && counts ? <small>{counts.lang[id] ?? 0}</small> : null}</button>)}</div>
       <select className="in" value={p.dur} onChange={e => set({ dur: e.target.value })}><option value="">Any duration</option>{[15, 20, 30, 45, 60].map(d => <option key={d} value={d}>{d}s</option>)}</select>
       <select className="in" value={p.sort || 'trending'} onChange={e => set({ sort: e.target.value })}>{SORT_OPTIONS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
     </div>
-    <Chips title="Category" items={cats} value={p.cat} onPick={v => set({ cat: v })}/>
-    {fests.length > 0 && <Chips title="Festival" items={fests} value={p.fest} onPick={v => set({ fest: v })} allLabel="Any"/>}
 
+    {error && browsing && <p className="err">Could not load templates. <button className="btn ghost sm" onClick={() => location.reload()}>Retry</button></p>}
+    {browsing && !data && !error && <p role="status">Loading…</p>}
+    {browsing ? groups.filter(g => g.items.length).map(g => <section key={g.id || 'more'} className="group">
+      <header><h3>{g.title}</h3>{g.id && g.items.length > PER_GROUP && <button className="btn ghost sm" onClick={() => set({ cat: g.id })}>View all {g.items.length}</button>}</header>
+      <div className="grid">{(g.id ? g.items.slice(0, PER_GROUP) : g.items).map(t => <TemplateCard key={t.id} t={t} tax={tax}/>)}</div>
+    </section>) : <>
     <div className="resbar">
       <span>{error ? '' : data ? (data.total ? `Showing ${from}–${from + data.items.length - 1} of ${data.total}` : '0 templates') : 'Loading…'}</span>
       {active && <button className="btn ghost sm" onClick={() => { setQ(''); setSp({}); }}><X size={13}/> Clear filters</button>}
@@ -78,6 +94,7 @@ export default function Explore() {
       {pageList(data.page, data.pages).map(x => typeof x === 'string' ? <span key={x}>…</span> : <button key={x} className={'pg' + (x === data.page ? ' on' : '')} onClick={() => go(x)}>{x}</button>)}
       <button className="btn ghost sm" disabled={data.page >= data.pages} onClick={() => go(data.page + 1)}>Next <ChevronRight size={14}/></button>
     </nav>}
+    </>}
     <AdSlot label="Template gallery"/>
   </div>);
 }

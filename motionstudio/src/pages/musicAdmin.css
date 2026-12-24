@@ -1,0 +1,16 @@
+.mu{display:grid;gap:14px}
+.mu-head,.mu-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mu-head{justify-content:space-between}.mu-head h3{margin:0}
+.mu small{color:var(--m)}
+.mu-meter{height:6px;border-radius:6px;background:var(--line);overflow:hidden}.mu-meter i{display:block;height:100%;background:linear-gradient(90deg,var(--p),var(--a))}
+.mu-drop{display:grid;place-items:center;gap:4px;padding:28px 16px;border:2px dashed var(--line);border-radius:16px;background:var(--bg2);cursor:pointer;text-align:center}
+.mu-drop:hover,.mu-drop.on{border-color:var(--p)}
+.mu-card{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card);min-width:0}
+.mu .in{min-width:0;flex:1 1 150px}
+.mu-chips{display:flex;gap:6px;flex-wrap:wrap}
+.mu-chip{border:1px solid var(--line);background:var(--card);color:var(--t);border-radius:20px;padding:6px 14px;cursor:pointer}.mu-chip.on{background:var(--p);border-color:var(--p)}
+.mu-song{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.mu-song>div{flex:1 1 160px;min-width:0;display:grid}
+.mu-trim{display:grid;gap:10px}
+.mu-trim canvas{width:100%;height:100px;background:var(--bg);border-radius:10px;touch-action:none;cursor:ew-resize}
+.mu-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.mu-slider{display:grid;gap:4px;font-size:13px}.mu-slider span{display:flex;justify-content:space-between}.mu-slider input{width:100%;accent-color:var(--p)}

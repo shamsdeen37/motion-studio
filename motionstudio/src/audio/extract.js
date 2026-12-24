@@ -48,7 +48,7 @@ const FORMATS = {
  * Pulls the audio track out of any media file with ffmpeg.
  * @returns {Promise<Blob>} an audio-only file (WAV by default), or throws "no sound" / "unsupported".
  */
-export function extractWithFfmpeg(file, { format = 'wav', start, end, onProgress } = {}) {
+export function extractWithFfmpeg(file, { format = 'wav', start, end, onProgress, bitrate } = {}) {
     const fmt = FORMATS[format] ?? FORMATS.wav;
     if (file.size > MAX_BYTES) return Promise.reject(new Error('That file is over 1.5 GB. Trim it on your phone or computer first, then try again.'));
     return serial(async () => {
@@ -60,7 +60,7 @@ export function extractWithFfmpeg(file, { format = 'wav', start, end, onProgress
             const args = ['-i', inName, '-vn', '-sn', '-dn'];
             if (start > 0) args.unshift('-ss', String(start));
             if (end > 0) args.push('-t', String(Math.max(0.05, end - (start || 0))));
-            args.push('-map', '0:a:0', '-ac', '2', '-ar', '44100', ...fmt.args, outName);
+            args.push('-map', '0:a:0', '-ac', '2', '-ar', '44100', ...fmt.args, ...(bitrate ? ['-b:a', bitrate] : []), outName); // a later -b:a wins
             const code = await ff.exec(args);
             if (code !== 0) throw new Error('NO_AUDIO');
             const data = await ff.readFile(outName);

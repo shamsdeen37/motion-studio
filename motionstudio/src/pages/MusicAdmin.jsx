@@ -1,104 +1,147 @@
 import { useEffect, useState } from 'react';
 import { KEY } from './adminApi';
-import { extractWithFfmpeg } from '../audio/extract';
+import { bufferToWav, extractWithFfmpeg } from '../audio/extract';
+import { decodeFile } from '../audio/audio';
+import { cutBuffer } from '../audio/cut';
+import Trimmer from './Trimmer';
+import './musicAdmin.css';
 
 const URL_ = (import.meta.env?.VITE_MUSIC_URL ?? '').replace(/\/$/, '');
+const fileUrl = (s) => `${URL_}/file/${s.id}?v=${s.v ?? 0}`;
 const api = async (path, options = {}) => {
     const r = await fetch(`${URL_}${path}`, { ...options, headers: { Authorization: `Bearer ${sessionStorage.getItem(KEY)}` } });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error ?? `Request failed (${r.status})`);
     return data;
 };
-const save = (change) => api('/index', { method: 'POST', body: JSON.stringify(change) });
-const seconds = (file) => new Promise((res, rej) => {
-    const a = new Audio(), u = URL.createObjectURL(file);
-    a.onloadedmetadata = () => { URL.revokeObjectURL(u); res(+a.duration.toFixed(2)); };
-    a.onerror = () => { URL.revokeObjectURL(u); rej(new Error(`${file.name} is not a readable audio file`)); };
-    a.src = u;
-});
+const saveList = (change) => api('/index', { method: 'POST', body: JSON.stringify(change) });
+const putFile = (id, blob) => {
+    if (blob.size > 5_000_000) throw new Error('Still over 5 MB. Cut it shorter.');
+    return api(`/file/${id}`, { method: 'PUT', body: blob });
+};
 const newId = (name) => `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'song'}-${crypto.randomUUID().slice(0, 8)}`;
-// 128 kbps MP3. A file that is already an MP3 of about that size is left alone, so it is not encoded twice.
-async function compress(file) {
-    const duration = await seconds(file), mp3 = /\.mp3$/i.test(file.name);
-    if (mp3 && file.size * 8 / duration <= 140_000) return { blob: file, duration };
-    const blob = await extractWithFfmpeg(file, { format: 'mp3', bitrate: '128k' });
-    return { blob: mp3 && blob.size >= file.size ? file : blob, duration };
+const tagsOf = (t) => String(t ?? '').split(',').map(x => x.trim()).filter(Boolean);
+const fresh = (buffer) => ({ start: 0, end: +buffer.duration.toFixed(2), fadeIn: 0, fadeOut: 0, volume: 1 });
+const changed = (e, buffer) => e.start > 0 || e.end < +buffer.duration.toFixed(2) || e.fadeIn > 0 || e.fadeOut > 0 || e.volume !== 1;
+
+/** The bytes to store: the untouched file when possible, otherwise the cut as a 128 kbps MP3. */
+async function render(file, buffer, edit) {
+    const small = /mpeg|mp3/.test(`${file.type} ${file.name ?? ''}`) && file.size * 8 / buffer.duration <= 140_000;
+    if (small && !changed(edit, buffer)) return { blob: file, duration: +buffer.duration.toFixed(2) };
+    const cut = cutBuffer(buffer, edit);
+    return { blob: await extractWithFfmpeg(new File([bufferToWav(cut)], 'cut.wav', { type: 'audio/wav' }), { format: 'mp3', bitrate: '128k' }), duration: +cut.duration.toFixed(2) };
 }
-const tagsOf = (t) => String(t).split(',').map(x => x.trim()).filter(Boolean);
 
 export default function MusicAdmin() {
     const [songs, setSongs] = useState([]), [queue, setQueue] = useState([]), [mood, setMood] = useState(''), [license, setLicense] = useState('');
-    const [q, setQ] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [edit, setEdit] = useState(null), [playing, setPlaying] = useState('');
+    const [q, setQ] = useState(''), [filter, setFilter] = useState(''), [limit, setLimit] = useState(30);
+    const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [open, setOpen] = useState(null), [over, setOver] = useState(false);
     useEffect(() => { fetch(`${URL_}/index.json`, { cache: 'no-store' }).then(r => r.json()).then(setSongs).catch(() => setMsg('Could not load songs. Check VITE_MUSIC_URL.')); }, []);
 
     const run = async (fn) => { setBusy(true); setMsg(''); try { await fn(); } catch (e) { setMsg(e.message); } setBusy(false); };
+
+    // ---- adding
     const pick = (files) => run(async () => {
-        const items = [];
         for (const file of files) {
-            setMsg(`Compressing ${file.name}…`);
-            const { blob, duration } = await compress(file);
-            if (blob.size > 5_000_000) throw new Error(`${file.name} is still over 5 MB. Trim it first.`);
-            const name = file.name.replace(/\.[^.]+$/, '');
-            items.push({ file: blob, id: newId(name), name, duration, size: blob.size, before: file.size });
+            setMsg(`Reading ${file.name}…`);
+            const buffer = await decodeFile(file), name = file.name.replace(/\.[^.]+$/, '');
+            setQueue(p => [...p, { id: newId(name), file, buffer, name, tags: '', edit: fresh(buffer), trim: false }]);
         }
-        setQueue(p => [...p, ...items]); setMsg('');
+        setMsg('');
     });
+    const patch = (id, p) => setQueue(l => l.map(s => (s.id === id ? { ...s, ...p } : s)));
+    const drop = (id) => setQueue(l => l.filter(s => s.id !== id));
     const upload = () => run(async () => {
         if (!license.trim()) throw new Error('Enter the licence first.');
         const add = [];
-        for (const [i, { file, before, ...s }] of queue.entries()) {
-            setMsg(`Uploading ${i + 1}/${queue.length}…`);
-            await api(`/file/${s.id}`, { method: 'PUT', body: file });
-            add.push({ ...s, mood, license, tags: tagsOf(s.tags ?? '') });
+        for (const [i, x] of queue.entries()) {
+            setMsg(`Uploading ${i + 1} of ${queue.length}…`);
+            const { blob, duration } = await render(x.file, x.buffer, x.edit);
+            await putFile(x.id, blob);
+            add.push({ id: x.id, name: x.name.trim() || 'Song', mood, license, tags: tagsOf(x.tags), duration, size: blob.size, v: Date.now() });
         }
-        setSongs(await save({ add })); setQueue([]); setMsg(`Added ${add.length} songs.`);
+        setSongs(await saveList({ add })); setQueue([]); setMsg(`Added ${add.length} song${add.length > 1 ? 's' : ''}.`);
     });
-    const patchQueue = (id, p) => setQueue(l => l.map(s => (s.id === id ? { ...s, ...p } : s)));
-    const s = q.trim().toLowerCase(), shown = songs.filter(x => !s || `${x.name} ${x.mood} ${x.tags.join(' ')}`.toLowerCase().includes(s));
-    const used = songs.reduce((n, x) => n + x.size, 0);
 
-    return (<div>
-        <h3>Music ({songs.length} songs, {(used / 1e6).toFixed(0)} MB of 1000 MB)</h3>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" multiple disabled={busy} onChange={e => { pick([...e.target.files]); e.target.value = ''; }}/>
-            <input className="in" placeholder="Mood (love, birthday…)" value={mood} onChange={e => setMood(e.target.value)}/>
-            <input className="in" placeholder="Licence (required)" value={license} onChange={e => setLicense(e.target.value)}/>
-        </div>
-        {queue.map(x => (<div key={x.id} style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <input className="in" aria-label="Name" value={x.name} onChange={e => patchQueue(x.id, { name: e.target.value })}/>
-            <input className="in" placeholder="Tags, comma separated" value={x.tags ?? ''} onChange={e => patchQueue(x.id, { tags: e.target.value })}/>
-            <small>{Math.round(x.duration)}s · {Math.round(x.before / 1000)} → {Math.round(x.size / 1000)} KB</small>
-            <button className="btn ghost sm" disabled={busy} onClick={() => setQueue(l => l.filter(y => y.id !== x.id))}>Remove</button>
-        </div>))}
-        {queue.length > 0 && <button className="btn sm" style={{ marginTop: 8 }} disabled={busy} onClick={upload}>Upload {queue.length}</button>}
-        {msg && <p role="status">{msg}</p>}
+    // ---- editing saved songs
+    const edit = (song) => run(async () => {
+        setMsg(`Opening ${song.name}…`);
+        const r = await fetch(fileUrl(song), { cache: 'no-store' });
+        if (!r.ok) throw new Error('Could not download that song.');
+        const blob = await r.blob(), buffer = await decodeFile(blob);
+        setOpen({ ...song, tags: song.tags.join(', '), blob, buffer, edit: fresh(buffer) });
+        setMsg('');
+    });
+    const save = (asCopy) => run(async () => {
+        const { blob: old, buffer, edit: e, ...song } = open, cut = changed(e, buffer);
+        if (cut && !asCopy && !confirm('Replace the old audio with this cut? The old version is deleted and cannot be restored.')) return;
+        const id = asCopy ? newId(song.name) : song.id, next = { ...song, id, tags: tagsOf(song.tags) };
+        if (cut || asCopy) {
+            setMsg('Saving audio…');
+            const out = cut ? await render(old, buffer, e) : { blob: old, duration: song.duration };
+            await putFile(id, out.blob); // same id = the old file is overwritten, so templates keep working
+            Object.assign(next, { duration: out.duration, size: out.blob.size, v: Date.now() });
+        }
+        setSongs(await saveList({ add: [next] })); setOpen(null); setMsg(asCopy ? 'Saved as a new song.' : 'Saved.');
+    });
+    const remove = (s) => confirm(`Delete “${s.name}”? Templates using it will lose their sound.`) && run(async () => { setSongs(await saveList({ remove: [s.id] })); setOpen(null); });
 
-        <input className="in" style={{ width: '100%', margin: '16px 0 8px' }} placeholder="Search songs" value={q} onChange={e => setQ(e.target.value)}/>
-        {shown.slice(0, 50).map(x => (<div key={x.id} style={{ display: 'flex', gap: 8, marginBottom: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            {edit?.id === x.id ? <>
-                <input className="in" aria-label="Name" value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })}/>
-                <input className="in" aria-label="Mood" value={edit.mood} onChange={e => setEdit({ ...edit, mood: e.target.value })}/>
-                <input className="in" aria-label="Tags" value={edit.tags} onChange={e => setEdit({ ...edit, tags: e.target.value })}/>
-                <button className="btn sm" disabled={busy || !edit.name.trim()} onClick={() => run(async () => { setSongs(await save({ update: [{ ...edit, tags: tagsOf(edit.tags) }] })); setEdit(null); })}>Save</button>
-                <button className="btn ghost sm" onClick={() => setEdit(null)}>Cancel</button>
-            </> : <>
-                <b>{x.name}</b><small>{x.mood || 'no mood'} · {Math.round(x.duration)}s</small>
-                <button className="btn ghost sm" onClick={() => setPlaying(p => (p === x.id ? '' : x.id))}>{playing === x.id ? 'Stop' : 'Play'}</button>
-                <button className="btn ghost sm" onClick={() => setEdit({ ...x, tags: x.tags.join(', ') })}>Edit</button>
-                <button className="btn ghost sm" disabled={busy} onClick={() => confirm(`Delete “${x.name}”? Templates using it will lose their sound.`) && run(async () => setSongs(await save({ remove: [x.id] })))}>Delete</button>
-                {playing === x.id && <Preview id={x.id}/>}
+    const moods = [...new Set(songs.map(s => s.mood).filter(Boolean))].sort();
+    const needle = q.trim().toLowerCase();
+    const shown = songs.filter(s => (!filter || s.mood === filter) && (!needle || `${s.name} ${s.mood} ${s.tags.join(' ')}`.toLowerCase().includes(needle)));
+    const used = songs.reduce((n, s) => n + s.size, 0);
+
+    return (<div className="mu">
+        <div className="mu-head"><h3>Music</h3><small>{songs.length} songs · {(used / 1e6).toFixed(1)} of 1000 MB</small></div>
+        <div className="mu-meter"><i style={{ width: `${Math.min(100, used / 1e7)}%` }}/></div>
+
+        <label className={'mu-drop' + (over ? ' on' : '')} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+            onDrop={e => { e.preventDefault(); setOver(false); if (!busy) pick([...e.dataTransfer.files]); }}>
+            <b>＋ Add songs</b><small>Drop files here or tap to choose (MP3, WAV, M4A, FLAC, OGG)</small>
+            <input type="file" hidden multiple disabled={busy} accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" onChange={e => { pick([...e.target.files]); e.target.value = ''; }}/>
+        </label>
+
+        {queue.length > 0 && <>
+            <div className="mu-row">
+                <input className="in" placeholder="Mood for these (love, birthday…)" value={mood} onChange={e => setMood(e.target.value)}/>
+                <input className="in" placeholder="Licence and source (required)" value={license} onChange={e => setLicense(e.target.value)}/>
+            </div>
+            {queue.map(x => (<div className="mu-card" key={x.id}>
+                <div className="mu-row">
+                    <input className="in" aria-label="Name" value={x.name} onChange={e => patch(x.id, { name: e.target.value })}/>
+                    <input className="in" placeholder="Tags, comma separated" value={x.tags} onChange={e => patch(x.id, { tags: e.target.value })}/>
+                    <button className="btn ghost sm" onClick={() => patch(x.id, { trim: !x.trim })}>✂ {x.trim ? 'Close' : 'Cut'}</button>
+                    <button className="btn ghost sm" disabled={busy} onClick={() => drop(x.id)}>Remove</button>
+                </div>
+                <small>{(x.edit.end - x.edit.start).toFixed(1)}s of {x.buffer.duration.toFixed(1)}s</small>
+                {x.trim && <Trimmer buffer={x.buffer} edit={x.edit} onChange={e => patch(x.id, { edit: e })}/>}
+            </div>))}
+            <button className="btn" disabled={busy} onClick={upload}>Upload {queue.length}</button>
+        </>}
+        {msg && <p role="status" style={{ margin: 0 }}>{msg}</p>}
+
+        <input className="in" placeholder="Search name, mood or tag" value={q} onChange={e => { setQ(e.target.value); setLimit(30); }}/>
+        {moods.length > 0 && <div className="mu-chips">{['', ...moods].map(m => <button key={m} className={'mu-chip' + (filter === m ? ' on' : '')} onClick={() => { setFilter(m); setLimit(30); }}>{m || 'All'}</button>)}</div>}
+
+        {shown.slice(0, limit).map(s => (<div className="mu-card" key={s.id}>
+            <div className="mu-song">
+                <div><b>{s.name}</b><small>{s.mood || 'no mood'} · {s.duration.toFixed(1)}s · {Math.round(s.size / 1000)} KB</small></div>
+                <button className="btn ghost sm" disabled={busy} onClick={() => (open?.id === s.id ? setOpen(null) : edit(s))}>{open?.id === s.id ? 'Close' : '✎ Edit'}</button>
+                <button className="btn ghost sm" disabled={busy} onClick={() => remove(s)}>Delete</button>
+            </div>
+            {open?.id === s.id && <>
+                <div className="mu-row">
+                    <input className="in" aria-label="Name" value={open.name} onChange={e => setOpen({ ...open, name: e.target.value })}/>
+                    <input className="in" aria-label="Mood" placeholder="Mood" value={open.mood} onChange={e => setOpen({ ...open, mood: e.target.value })}/>
+                    <input className="in" aria-label="Tags" placeholder="Tags" value={open.tags} onChange={e => setOpen({ ...open, tags: e.target.value })}/>
+                </div>
+                <Trimmer buffer={open.buffer} edit={open.edit} onChange={e => setOpen(o => ({ ...o, edit: e }))}/>
+                <div className="mu-row">
+                    <button className="btn sm" disabled={busy || !open.name.trim()} onClick={() => save(false)}>Save</button>
+                    <button className="btn ghost sm" disabled={busy || !open.name.trim()} onClick={() => save(true)}>Save as new song</button>
+                </div>
             </>}
         </div>))}
+        {shown.length > limit && <button className="btn ghost sm" onClick={() => setLimit(limit + 30)}>Show more</button>}
     </div>);
-}
-
-// plays from a downloaded copy, which also works on iPhone
-function Preview({ id }) {
-    const [src, setSrc] = useState('');
-    useEffect(() => {
-        let u = '', gone = false;
-        fetch(`${URL_}/file/${id}`).then(r => r.blob()).then(b => { if (!gone) setSrc(u = URL.createObjectURL(b)); });
-        return () => { gone = true; if (u) URL.revokeObjectURL(u); };
-    }, [id]);
-    return src ? <audio src={src} controls autoPlay/> : <small>Loading…</small>;
 }

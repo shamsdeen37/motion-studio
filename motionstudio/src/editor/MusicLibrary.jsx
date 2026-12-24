@@ -11,7 +11,7 @@ export default function MusicLibrary({ onPick, disabled }) {
     async function use(t) {
         setLoading(t.id); setErr('');
         try {
-            const r = await fetch(`${URL_}/file/${t.id}`); if (!r.ok) throw new Error();
+            const r = await fetch(`${URL_}/file/${t.id}?v=${t.v ?? 0}`); if (!r.ok) throw new Error();
             const blob = await r.blob(), ext = 'mp3';
             await onPick(new File([blob], `${t.name}.${ext}`, { type: blob.type }), t);
         } catch { setErr(`Could not add “${t.name}”. Try again.`); }

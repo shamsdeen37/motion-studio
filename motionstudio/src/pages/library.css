@@ -1,0 +1,10 @@
+.lb-top{display:grid;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.lb-top .adm-tabs{margin:12px 0 0}
+.lb-filters{display:flex;gap:8px;flex-wrap:wrap}.lb-filters select{flex:1 1 160px;width:auto}
+.lib-main summary{cursor:pointer}.lib-main summary h3{display:inline-block;margin:20px 0 10px}
+.adm .lb-list .lib-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+.adm .lb-list .lib-card{display:grid;grid-template-columns:72px minmax(0,1fr)}
+.adm .lb-list .lib-thumb{height:100%;min-height:90px}
+.adm .lb-list .lib-info{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:16px}
+.adm .lb-list .lib-info strong{flex-basis:100%}
+.adm .lb-list .lib-actions{margin:0 0 0 auto;padding:0;border:0}

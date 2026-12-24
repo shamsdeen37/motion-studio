@@ -14,7 +14,7 @@ export default function App() {
     const [boot, setBoot] = useState(true);
     useEffect(() => { // splash until the fonts are ready, never longer than 3 s
         const done = () => setBoot(false), cap = setTimeout(done, 3000);
-        Promise.all([document.fonts?.ready, new Promise(r => setTimeout(r, 600))]).then(done);
+        Promise.all([document.fonts?.ready, new Promise(r => setTimeout(r, 1200))]).then(done);
         return () => clearTimeout(cap);
     }, []);
     return (<>{boot && <Loader full text="Getting your studio ready…"/>}<BrowserRouter><Routes><Route element={<Layout />}>

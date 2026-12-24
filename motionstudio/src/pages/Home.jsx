@@ -70,7 +70,7 @@ export default function Home() {
       <div className="hero2-copy">
         <span className="chip"><Sparkles size={10}/> Free · no sign-up · your photos never leave your device</span>
         <h1>Make a stunning video <span className="grad">in minutes</span></h1>
-        <p>Pick an animated template, drop in your photos, and export an MP4 for Reels, Shorts and WhatsApp status.</p>
+        <p>Pick an animated template, drop in your photos, and export an MP4 for short videos and WhatsApp status.</p>
         <form className="hero-search" onSubmit={go}>
           <Search size={17}/>
           <input className="in" value={q} onChange={e => setQ(e.target.value)} placeholder="Search — Pongal, birthday, பொங்கல்…" aria-label="Search templates"/>

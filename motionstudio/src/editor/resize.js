@@ -1,5 +1,5 @@
 /** Change the video size. Positions follow the new width/height; sizes follow the short side, so switching back and forth does not shrink anything. */
-export const SIZES = [['9:16', 'Reels · Shorts', 1080, 1920], ['16:9', 'YouTube', 1920, 1080], ['1:1', 'Square', 1080, 1080], ['4:5', 'Insta post', 1080, 1350], ['3:4', 'Portrait', 1080, 1440], ['4:3', 'Classic', 1440, 1080], ['2:3', 'Pinterest', 1080, 1620], ['3:2', 'Photo', 1620, 1080], ['2:1', 'Wide', 2160, 1080], ['21:9', 'Cinema', 2520, 1080]];
+export const SIZES = [['9:16', 'Short videos', 1080, 1920], ['16:9', 'YouTube', 1920, 1080], ['1:1', 'Square', 1080, 1080], ['4:5', 'Social post', 1080, 1350], ['3:4', 'Portrait', 1080, 1440], ['4:3', 'Classic', 1440, 1080], ['2:3', 'Pinterest', 1080, 1620], ['3:2', 'Photo', 1620, 1080], ['2:1', 'Wide', 2160, 1080], ['21:9', 'Cinema', 2520, 1080]];
 
 const times = (v, k) => (typeof v === 'number' ? v * k : Array.isArray(v) ? v.map(p => (p && typeof p.v === 'number' ? { ...p, v: p.v * k } : p)) : v);
 const scaleKeys = (o, keys, k) => { if (o) for (const key of keys) if (o[key] != null) o[key] = times(o[key], k); };

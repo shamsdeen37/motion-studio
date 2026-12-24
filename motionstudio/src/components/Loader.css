@@ -1,10 +1,33 @@
-.ldr{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:var(--bg);color:var(--t);font-size:15px;text-align:center}
-.ldr-ring{position:relative;width:96px;height:96px;display:grid;place-items:center}
-.ldr-ring i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(transparent,var(--p),var(--a));-webkit-mask:radial-gradient(closest-side,#0000 82%,#000 84%);mask:radial-gradient(closest-side,#0000 82%,#000 84%);animation:ldr-spin 1s linear infinite;filter:drop-shadow(0 0 10px var(--p))}
-.ldr-ring span{margin-left:6px;border-left:26px solid var(--t);border-block:16px solid transparent;animation:ldr-pulse 1s ease-in-out infinite}
-.ldr-bars{display:flex;align-items:center;gap:5px;height:28px}
-.ldr-bars b{width:5px;height:100%;border-radius:3px;background:linear-gradient(var(--p),var(--a));animation:ldr-bar 1s ease-in-out infinite}
-@keyframes ldr-spin{to{transform:rotate(360deg)}}
-@keyframes ldr-pulse{50%{transform:scale(.8)}}
-@keyframes ldr-bar{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
-@media (prefers-reduced-motion:reduce){.ldr *{animation:none!important}}
+.ldr{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;overflow:hidden;background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--p) 22%,transparent),transparent 55%),var(--bg);color:var(--t);font-size:14px;text-align:center}
+.ldr p{margin:0;color:var(--m)}
+
+/* the frames: each takes a turn at left, front and right */
+.ldr-deck{position:relative;width:220px;height:150px}
+.ldr-deck i{position:absolute;left:50%;top:0;width:84px;height:150px;margin-left:-42px;border-radius:14px;overflow:hidden;border:2px solid #fff3;background:linear-gradient(160deg,var(--p),var(--a));box-shadow:0 14px 34px #000a;animation:ldr-shuffle 2.4s cubic-bezier(.7,0,.2,1) infinite}
+.ldr-deck i:nth-child(2){background:linear-gradient(160deg,#22d3ee,var(--p))}
+.ldr-deck i:nth-child(3){background:linear-gradient(160deg,var(--a),#f59e0b)}
+/* a small landscape inside each frame: sun and hills */
+.ldr-deck u{position:absolute;inset:0;background:radial-gradient(circle at 68% 26%,#fff 0 10px,#fff4 11px 16px,transparent 17px)}
+.ldr-deck u::after{content:"";position:absolute;inset:auto 0 0;height:46%;background:#0d0d12b0;clip-path:polygon(0 62%,30% 18%,52% 58%,74% 6%,100% 48%,100% 100%,0 100%)}
+@keyframes ldr-shuffle{
+  0%,22%{transform:translateX(0) scale(1.08) rotate(0);z-index:3;filter:brightness(1)}
+  33%,55%{transform:translateX(62px) scale(.82) rotate(9deg);z-index:2;filter:brightness(.55)}
+  66%,88%{transform:translateX(-62px) scale(.82) rotate(-9deg);z-index:1;filter:brightness(.55)}
+  100%{transform:translateX(0) scale(1.08) rotate(0);z-index:3;filter:brightness(1)}
+}
+
+/* the timeline: beats light up as the playhead passes */
+.ldr-line{position:relative;display:flex;align-items:center;gap:4px;width:188px;height:26px}
+.ldr-line b{flex:1;height:100%;border-radius:3px;background:linear-gradient(var(--p),var(--a));transform:scaleY(.25);opacity:.45;animation:ldr-beat 1.6s ease-out infinite}
+.ldr-line em{position:absolute;top:-5px;bottom:-5px;left:0;width:2px;border-radius:2px;background:#fff;box-shadow:0 0 10px 2px var(--a);animation:ldr-head 1.6s linear infinite}
+@keyframes ldr-beat{0%{transform:scaleY(1);opacity:1}45%,100%{transform:scaleY(.25);opacity:.45}}
+@keyframes ldr-head{to{left:100%}}
+
+.ldr-name{font-size:26px;letter-spacing:-.5px}
+.ldr-name span{background:linear-gradient(90deg,var(--p),var(--a),var(--p));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:ldr-shine 2s linear infinite}
+@keyframes ldr-shine{to{background-position:-200% 0}}
+
+@media (prefers-reduced-motion:reduce){
+  .ldr *{animation:none!important}
+  .ldr-deck i:nth-child(1){z-index:3}.ldr-deck i:nth-child(2){transform:translateX(62px) scale(.82) rotate(9deg)}.ldr-deck i:nth-child(3){transform:translateX(-62px) scale(.82) rotate(-9deg)}
+}

@@ -6,10 +6,10 @@ export default function ReelPlayer({ reel, small = false }) {
     const r = reelOf(reel);
     if (!r) return null;
     return (<div className={'reel' + (small ? ' small' : '')}>
-        <h2>{r.title ?? 'Recommended reel'}</h2>
+        <h2>{r.title ?? 'Reference reel'}</h2>
         {(r.video || r.frame) && <div className="reel-box">
-            {r.video ? <video src={r.url} controls playsInline/> : <iframe src={r.frame} title="Recommended reel" loading="lazy" allow="autoplay; encrypted-media" allowFullScreen/>}
+            {r.video ? <video src={r.url} controls playsInline/> : <iframe src={r.frame} title="Reference reel" loading="lazy" allow="autoplay; encrypted-media" allowFullScreen/>}
         </div>}
-        <a href={r.url} target="_blank" rel="noreferrer">Open reel</a>
+        <a href={r.url} target="_blank" rel="noreferrer">Open video</a>
     </div>);
 }

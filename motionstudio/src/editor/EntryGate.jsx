@@ -32,7 +32,7 @@ export default function EntryGate({ step, name, template, slots, adding, onFillR
         setBusy(true);
         try { await onImport(file); } finally { setBusy(false); }
     };
-    return (<dialog ref={ref} className="gate" aria-label={step === 'photos' ? 'Add your photos' : 'Recommended reel and music'}
+    return (<dialog ref={ref} className="gate" aria-label={step === 'photos' ? 'Add your photos' : 'Reference reel and music'}
         onKeyDown={e => e.stopPropagation()}
         onCancel={e => { e.preventDefault(); if (step !== 'photos') onClose(); }}
         onClose={() => (step === 'photos' ? open() : onClose())}>
@@ -54,12 +54,12 @@ export default function EntryGate({ step, name, template, slots, adding, onFillR
       </> : <>
         <button className="gate-x" onClick={onClose} aria-label="Close">×</button>
         {r && <>
-          <h2>{r.title ?? 'Your reel can look like this'}</h2>
-          {r.video ? <video src={r.url} controls playsInline/> : r.frame ? <iframe src={r.frame} title="Recommended reel" allow="autoplay; encrypted-media" allowFullScreen/> : null}
-          <a href={r.url} target="_blank" rel="noreferrer" className="gate-back">Open reel</a>
+          <h2>{r.title ?? 'Your video can look like this'}</h2>
+          {r.video ? <video src={r.url} controls playsInline/> : r.frame ? <iframe src={r.frame} title="Reference reel" allow="autoplay; encrypted-media" allowFullScreen/> : null}
+          <a href={r.url} target="_blank" rel="noreferrer" className="gate-back">Open video</a>
         </>}
         <h3>{r ? 'Want the same song?' : 'Add music'}</h3>
-        {r && <p>Open the reel, download its music or video, then upload that file here.</p>}
+        {r && <p>Open the video, download its music or the video, then upload that file here.</p>}
         <div className="gate-row">
           <button className="btn ghost" disabled={busy} onClick={() => audio.current.click()}><Music size={16}/> From audio file</button>
           <button className="btn ghost" disabled={busy} onClick={() => video.current.click()}><Film size={16}/> From a video</button>

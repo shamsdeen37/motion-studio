@@ -869,7 +869,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         },
     };
     const hasReel = !!reelOf(base.reel);
-    const tabs = [...(hasReel ? [['reel', 'Reel', Clapperboard]] : []), ['media', 'Media', ImageIcon], ['size', 'Size', Ratio], ['text', 'Text', TypeIcon], ['layers', 'Layers', Layers], ['presets', 'Presets', PresetIcon], ['fx', 'Transitions', Shuffle], ['effects', 'Effects', Sparkles], ['audio', 'Audio', Music], ['export', 'Export', ExportIcon]];
+    const tabs = [...(hasReel ? [['reel', 'Reference', Clapperboard]] : []), ['media', 'Media', ImageIcon], ['size', 'Size', Ratio], ['text', 'Text', TypeIcon], ['layers', 'Layers', Layers], ['presets', 'Presets', PresetIcon], ['fx', 'Transitions', Shuffle], ['effects', 'Effects', Sparkles], ['audio', 'Audio', Music], ['export', 'Export', ExportIcon]];
     const goFs = (on) => { setFs(on); if (on) { setSheet(null); setPlaying(false); document.documentElement.requestFullscreen?.().catch(() => { }); } else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => { }); };
     useEffect(() => { const h = () => { if (!document.fullscreenElement) setFs(false); }; document.addEventListener('fullscreenchange', h); return () => document.removeEventListener('fullscreenchange', h); }, []);
     const [big, setBig] = useState(false); // big preview: side panels away, short timeline
@@ -968,7 +968,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
 
         {tab === 'reel' && hasReel && <div style={{ display: 'grid', gap: 10 }}>
           <ReelPlayer reel={base.reel}/>
-          <p className="ed-hint">Want the same song? Download the music or video from the reel, then upload it here.</p>
+          <p className="ed-hint">Want the same song? Download the music or video from the reference reel, then upload it here.</p>
           <label className="btn ghost sm" style={{ cursor: 'pointer', justifyContent: 'center' }}><Music size={14}/> Upload music or video<input type="file" hidden accept="audio/*,video/*" onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) importAudio(f); }}/></label>
           <MusicLibrary onPick={importAudio} template={base} limit={3} title="Or use royalty-free music"/>
         </div>}
@@ -1185,7 +1185,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </> : !mobile ? <>
           {tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tool('Canvas', Maximize, () => setSheet(v => (v === 'canvas' ? null : 'canvas')), sheet === 'canvas')}
         </> : <>
-          {hasReel && tabTool('reel', 'Reel', Clapperboard)}{tool('Edit', Scissors, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tabTool('media', 'Media', ImageIcon)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}
+          {hasReel && tabTool('reel', 'Reference', Clapperboard)}{tool('Edit', Scissors, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tabTool('media', 'Media', ImageIcon)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}
         </>}</div></nav>}
     </div></>);
 }

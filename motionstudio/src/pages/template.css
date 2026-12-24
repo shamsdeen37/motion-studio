@@ -11,3 +11,4 @@
 .tp-thumb img{width:100%;height:100%;object-fit:cover}.tp-thumb b{position:absolute;top:4px;left:8px;text-shadow:0 1px 4px #000}
 .tp-pick{justify-content:center;cursor:pointer}
 .tp-projects{display:flex;gap:8px}.tp-projects select{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--t)}
+.tp-bulk{display:flex;flex-direction:column;gap:8px}.tp-bulk .btn{justify-content:center}

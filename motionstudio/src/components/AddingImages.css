@@ -1,0 +1,7 @@
+.adding{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:14px;opacity:0;animation:adding-in 0s .3s forwards}
+.adding progress{width:100%;accent-color:var(--p)}
+.adding.floating{position:fixed;z-index:60;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(320px,92vw);padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);color:var(--t)}
+.adding-spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--p);border-radius:50%;animation:adding-spin .8s linear infinite}
+@keyframes adding-in{to{opacity:1}}
+@keyframes adding-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.adding-spin{animation:none}}

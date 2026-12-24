@@ -38,6 +38,7 @@ import VoiceTools from '../editor/VoiceTools';
 import SoundPreview from '../editor/SoundPreview';
 import '../editor/deskDock.css';
 import Loader from '../components/Loader';
+import AddingImages, { FillRest } from '../components/AddingImages';
 import { applyMotion, clearMotion, motionsFor } from '../editor/presets';
 import ImageFocus from '../editor/ImageFocus';
 import { denoise } from '../audio/denoise';
@@ -179,7 +180,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const onTemplatePage = !admin && !studio && query.get('edit') !== '1'; // ?edit=1 keeps the editor open after a refresh
     const { project: tpl, commit, begin, end, undo, redo, reset, replaceAll, canUndo, canRedo, edited } = useProject(base, { saved: saved_?.project });
     const sm = useMemo(() => slotMap(base.requiredImages), [base.requiredImages]); // where every picture lives: photos, cutouts, extras
-    const { slots, load, loadMany, addExtras, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio, extra: { base: sm.extraBase, max: EXTRA_MAX } }); // empty slots start with built-in demo images (preview only); extras never do
+    const { slots, adding, load, loadInto, loadMany, addExtras, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio, extra: { base: sm.extraBase, max: EXTRA_MAX } }); // empty slots start with built-in demo images (preview only); extras never do
     const mobile = useMobile(), screen = useViewport();
     const [layout, setLayout] = useState(loadLayout), [sheet, setSheet] = useState(null);
     const [tab, setTab] = useState('media');
@@ -653,6 +654,11 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const cutDone = cutNeeded.filter((k) => { const p = slots[k]; return p?.file && !cutJobs[k] && (declined.current.get(k) === p.file || (autoMade.current.get(k) === p.file && slots[sm.cutOf(k)] && !slots[sm.cutOf(k)].demo)); }).length;
     useEffect(() => { if (gate === 'photos' && base.requiredImages > 0 && filled === base.requiredImages && cutDone === cutTotal) setGate('reel'); }, [gate, filled, cutDone, cutTotal, base.requiredImages]);
     const drop = (i) => (e) => { e.preventDefault(); setOver(-1); loadMany([...e.dataTransfer.files], i); };
+    // "use these 6 for the other 14": repeat the chosen photos, in order, in every place that is still empty
+    const hasVideo = (n) => tpl.imageLayers.some(l => l.swap && l.slot === n);
+    const chosen = slots.slice(0, base.requiredImages).filter((s, n) => s && !s.demo && s.file && !hasVideo(n));
+    const emptyPlaces = Array.from({ length: base.requiredImages }, (_, n) => n).filter(n => !hasVideo(n) && (!slots[n] || slots[n].demo));
+    const fillRest = () => { if (chosen.length) loadInto(emptyPlaces.map((n, k) => [n, chosen[k % chosen.length].file])); };
 
     // ---- export / project files
     // video cut-out: load the model first, so the change (or the export) shows it straight away
@@ -907,10 +913,16 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const swapped = (n) => tpl.imageLayers.find(l => l.swap && l.slot === n);
         const items = slots.slice(0, base.requiredImages).map((p, n) => {
             const v = swapped(n);
-            return { filled: !!v || !!(p && !p.demo), thumb: v ? videos.files[v.vid]?.thumb : p?.url, canVideo: !cutNeeded.includes(n) };
+            return { filled: !!v || !!(p && !p.demo), photo: !v && !!(p && !p.demo), thumb: v ? videos.files[v.vid]?.thumb : p?.url, canVideo: !cutNeeded.includes(n) };
         });
         const dropVideo = (n) => commit(d => { for (const l of d.imageLayers) if (l.swap && l.slot === n) { delete l.vid; delete l.vidDur; delete l.swap; delete l.volume; delete l.offset; } });
         const onPhoto = async (n, file) => { if (swapped(n)) dropVideo(n); if (!(await load(n, file).catch(() => false))) setMsg('Could not open that picture.'); };
+        const onPhotos = async (files) => {
+            const list = files.filter(isImageFile).slice(0, base.requiredImages);
+            list.forEach((_, n) => { if (swapped(n)) dropVideo(n); });
+            const failed = await loadInto(list.map((f, n) => [n, f]));
+            if (failed) setMsg(`Could not open ${failed} of ${list.length} pictures.`);
+        };
         const onVideo = async (n, file) => {
             try {
                 setMsg(`Loading “${file.name}”…`);
@@ -921,18 +933,18 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         };
         const closeGate = () => { setGate(null); setTime(0); setPlaying(true); }; // show the finished video
         return <>
-        {gate && base.requiredImages > 0 && <EntryGate step={gate} name={base.name} slots={slots.slice(0, base.requiredImages)} cutTotal={cutTotal} cutDone={cutDone}
+        {gate && base.requiredImages > 0 && <EntryGate step={gate} name={base.name} template={base} adding={adding} onFillRest={fillRest} slots={slots.slice(0, base.requiredImages)} cutTotal={cutTotal} cutDone={cutDone}
             cutLabel={busyCount ? cutLabel(Object.values(cutJobs).find(j => j.phase !== 'queued') ?? Object.values(cutJobs)[0]) : ''}
             reel={base.reel} music={tpl.audio || tpl.audioClips?.length} status={err ?? msg} onImport={importAudio} onClose={closeGate}
             onPick={(i) => { target.current = i; pick.current?.click(); }}/>}
         <input ref={pick} type="file" hidden multiple accept={IMAGE_ACCEPT} onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
-        <TemplatePage name={base.name} templateId={base.id} recordId={saved_.rid} recordName={saved_.name}
+        <TemplatePage template={base} adding={adding} onFillRest={fillRest} name={base.name} templateId={base.id} recordId={saved_.rid} recordName={saved_.name}
             onOpen={(rid) => { const p = rid.split(':')[2]; setQuery(p ? { p } : {}); }} onNew={async (name) => {
                 const p = Date.now().toString(36);
                 await putProject({ id: `${templateRecordId(base.id)}:${p}`, name, templateId: base.id, updated: Date.now(), project: base, files: { images: [] } }).catch(() => { });
                 setQuery({ p });
             }} reel={base.reel} items={items} stage={{ tpl, sources: stageSources, time, fontTick: fontTick + videos.tick }}
-            playing={playing} setPlaying={setPlaying} onPhoto={onPhoto} onPhotos={(files) => files.slice(0, base.requiredImages).forEach((f, n) => onPhoto(n, f))}
+            playing={playing} setPlaying={setPlaying} onPhoto={onPhoto} onPhotos={onPhotos}
             onVideo={onVideo} onMusic={importAudio} music={(tpl.audioClips ?? []).find(c => String(c.id).startsWith('music'))?.name ?? tpl.audio?.name}
             ready={restored && items.every(x => x.filled)} busy={busyCount > 0} prog={prog} url={url} fileName={`${tpl.id}.mp4`}
             onExport={doExport} onCancel={() => abort.current?.abort()} onEdit={() => { setPlaying(false); setQuery(q => { q.set('edit', '1'); return q; }); }} status={err ?? msg} saved={saved}/>
@@ -941,6 +953,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
 
     return (<>
             <input ref={pick} type="file" hidden multiple accept={IMAGE_ACCEPT} onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
+    <AddingImages adding={adding} floating/>
     <input id="ed-replace" type="file" hidden accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { if (e.target.files[0]) replaceClip(e.target.files[0]); e.target.value = ''; }}/>
     <input ref={cutPick} type="file" hidden accept={IMAGE_ACCEPT} onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
     <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>
@@ -965,6 +978,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             </div>))}</div>
           <p className="ed-hint">{studio ? 'Click a box to add photos, then drag a photo onto the timeline or press its + button.' : 'Drag a photo onto the timeline, or press its + button. Demo photos show how the template looks. Click a slot to replace one with yours, or drop several photos on the grid to fill in order.'}</p>
           <h4>Extra images · {extraSlots.length}</h4>
+          {!studio && !adding && <FillRest have={chosen.length} missing={emptyPlaces.length} onFill={fillRest}/>}
           <label className="btn ghost sm" style={{ cursor: 'pointer' }}><Plus size={14}/> Add more images<input type="file" hidden multiple accept={IMAGE_ACCEPT} onChange={e => { addMoreImages([...(e.target.files ?? [])]); e.target.value = ''; }}/></label>
           {extraSlots.length > 0 && <div className="ed-slots" style={{ marginTop: 8 }}>{extraSlots.map(i => (<div key={i} className="slot" title={sm.label(i)} draggable onDragStart={dragItem('photo', i)}>
               <button className="ed-add" title="Add to the timeline at the playhead" aria-label={`Add ${sm.label(i)} to the timeline`} onClick={() => addPhoto(i, time)}><Plus size={13}/></button>

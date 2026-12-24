@@ -27,6 +27,15 @@ export function useSlots(count, fillLimit = count, { demo = false, extra = null 
     } };
     const empty = (s) => !s || s.demo;
     useEffect(() => () => ref.current.forEach(free), []);
+    // progress of a bulk add: { done, total } while pictures are being decoded, otherwise null
+    const [adding, setAdding] = useState(null);
+    const tally = useRef({ done: 0, total: 0 });
+    const progress = (done, total) => {
+        const t = tally.current;
+        t.done += done; t.total += total;
+        if (t.done >= t.total) { t.done = 0; t.total = 0; setAdding(null); }
+        else setAdding({ done: t.done, total: t.total });
+    };
     async function load(i, f) {
         if (!isImageFile(f))
             return false;
@@ -39,29 +48,43 @@ export function useSlots(count, fillLimit = count, { demo = false, extra = null 
         });
         return true;
     }
-    async function loadMany(files, from = 0) {
-        const list = files.filter(isImageFile);
-        let k = 0;
-        for (let i = from; i < fillLimit && k < list.length; i++) {
-            if (i === from || empty(ref.current[i]))
-                await load(i, list[k++]).catch(() => { });
+    /** Loads [slot, file] pairs one after another, reporting progress. Returns how many could not be opened. */
+    async function loadInto(pairs) {
+        if (!pairs.length) return 0;
+        let failed = 0;
+        progress(0, pairs.length);
+        for (const [i, f] of pairs) {
+            if (!(await load(i, f).catch(() => false))) failed++;
+            progress(1, 0);
         }
+        return failed;
+    }
+    async function loadMany(files, from = 0) {
+        const list = files.filter(isImageFile), pairs = [];
+        for (let i = from; i < fillLimit && pairs.length < list.length; i++) {
+            if (i === from || empty(ref.current[i])) pairs.push([i, list[pairs.length]]);
+        }
+        return loadInto(pairs);
     }
     /** Extra photos beyond the template. Returns the slot numbers used, in the order of the files (skips non-images). */
     async function addExtras(files) {
         if (!extra) return [];
         const list = files.filter(isImageFile), used = [];
-        let j = 0;
+        let j = 0, seen = 0;
+        if (list.length) progress(0, list.length);
         for (const f of list) {
             while (j < extra.max && !empty(ref.current[extra.base + j]) && !used.includes(extra.base + j)) j++;
             if (j >= extra.max) break; // all extra slots are full
             const i = extra.base + j++;
-            try { if (await load(i, f)) { used.push(i); continue; } } catch { /* a broken image: skip it */ }
-            j--; // the slot stays free for the next file
+            let ok = false;
+            try { ok = await load(i, f); } catch { /* a broken image: skip it */ }
+            seen++; progress(1, 0);
+            if (ok) used.push(i); else j--; // the slot stays free for the next file
         }
+        if (seen < list.length) progress(list.length - seen, 0);
         return used;
     }
     // removing a real photo brings its demo image back; a demo slot has nothing to remove
     const remove = (i) => setSlots(p => { if (p[i]?.demo) return p; const n = [...p]; free(n[i]); n[i] = demoFor(i); return n; });
-    return { slots, load, loadMany, addExtras, remove };
+    return { slots, adding, load, loadInto, loadMany, addExtras, remove };
 }

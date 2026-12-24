@@ -20,35 +20,28 @@ const MODES = [
     { to: '/photo', icon: ImageIcon, title: 'Photo editor', text: 'Crop, filter and add text to a photo.' },
 ];
 
-/** One Trending row. The admin's saved order wins; otherwise the automatic ranking. */
-function TrendingRow({ tax }) {
-    const { data } = usePage({ sort: 'trending', page: 1, size: 1000 });
+/** One home row: the admin's chosen templates first, then automatic ones up to the count. */
+function HomeRow({ row, tax }) {
+    const { data } = usePage({ sort: 'trending', page: 1, size: 1000 }); // cached listing
     const strip = useRef(null);
     const scroll = (dir) => strip.current.scrollBy({ left: dir * strip.current.clientWidth * 0.85, behavior: 'smooth' });
-    const picked = (tax?.trending ?? []).map(id => data?.items.find(t => t.id === id)).filter(Boolean);
-    const list = picked.length ? picked : data?.items.slice(0, 12);
-    return (<section className="hm-row">
-        <div className="hm-head"><h2><Flame size={20}/> Trending</h2><Link to="/explore">View all</Link>
-            <button onClick={() => scroll(-1)} aria-label="Scroll Trending left"><ChevronLeft size={18}/></button>
-            <button onClick={() => scroll(1)} aria-label="Scroll Trending right"><ChevronRight size={18}/></button></div>
-        <div className="hm-strip" ref={strip}>{list ? list.map(t => <TemplateCard key={t.id} t={t} tax={tax}/>) : Array.from({ length: 5 }, (_, i) => <div key={i} className="card skel"/>)}</div>
-    </section>);
-}
-
-function CategoryRow({ id, title, count, tax }) {
-    const { data } = usePage({ cat: id, sort: 'trending', page: 1, size: 20 }); // reads the cached listing, no extra server request
-    const strip = useRef(null);
-    const scroll = (dir) => strip.current.scrollBy({ left: dir * strip.current.clientWidth * 0.85, behavior: 'smooth' });
+    const [kind, id] = row.source.split(':');
+    const all = data?.items ?? [];
+    const pool = all.filter(t => kind === 'trending' || (kind === 'cat' ? t.category : t.festival) === id);
+    const picked = (row.ids ?? []).map(x => all.find(t => t.id === x)).filter(Boolean);
+    const list = [...picked, ...pool.filter(t => !picked.includes(t))].slice(0, row.count || 12);
+    const found = kind === 'cat' ? tax?.categories.find(c => c.id === id) : tax?.festivals.find(f => f.id === id);
+    const title = row.title || (kind === 'trending' ? 'Trending' : found ? labelOf(found) : id);
+    const single = row.layout !== 'grid';
+    if (data && !list.length) return null;
     return (<section className="hm-row">
         <div className="hm-head">
-            <h2>{title}</h2>
-            <Link to={`/explore?cat=${id}`}>View all {count}</Link>
-            <button onClick={() => scroll(-1)} aria-label={`Scroll ${title} left`}><ChevronLeft size={18}/></button>
-            <button onClick={() => scroll(1)} aria-label={`Scroll ${title} right`}><ChevronRight size={18}/></button>
+            <h2>{kind === 'trending' && <Flame size={20}/>} {title}</h2>
+            <Link to={kind === 'trending' ? '/explore' : `/explore?${kind}=${id}`}>View more</Link>
+            {single && <><button onClick={() => scroll(-1)} aria-label={`Scroll ${title} left`}><ChevronLeft size={18}/></button>
+                <button onClick={() => scroll(1)} aria-label={`Scroll ${title} right`}><ChevronRight size={18}/></button></>}
         </div>
-        <div className="hm-strip" ref={strip}>
-            {data ? data.items.map(t => <TemplateCard key={t.id} t={t} tax={tax}/>) : Array.from({ length: 5 }, (_, i) => <div key={i} className="card skel"/>)}
-        </div>
+        <div className={single ? 'hm-strip' : 'grid'} ref={strip}>{data ? list.map(t => <TemplateCard key={t.id} t={t} tax={tax}/>) : Array.from({ length: 5 }, (_, i) => <div key={i} className="card skel"/>)}</div>
     </section>);
 }
 
@@ -100,9 +93,9 @@ export default function Home() {
       <div className="hm-modes">
         {MODES.map(({ to, icon: Icon, title, text }) => <Link key={title} to={to} className="hm-mode"><Icon size={26}/><span><b>{title}</b><small>{text}</small></span><ArrowRight size={18}/></Link>)}
       </div>
-      <TrendingRow tax={tax}/>
-      {cats.map(c => <CategoryRow key={c.id} id={c.id} title={labelOf(c)} count={counts.category[c.id]} tax={tax}/>)}
-
+      {(tax?.homeRows?.length ? tax.homeRows
+        : [{ source: 'trending', ids: tax?.trending, count: 12 }, ...cats.map(c => ({ source: `cat:${c.id}`, count: 20 }))]
+      ).map(r => <HomeRow key={r.key ?? r.source} row={r} tax={tax}/>)}
       {fests.length > 0 && <Row title="Festivals" to="/explore" linkText="All templates">
         <div className="tiles">{fests.map(f => { const [a, b] = f.colors ?? DEFAULT_COLORS; return (
           <Link key={f.id} to={`/explore?fest=${f.id}`} className="tile" style={{ background: `linear-gradient(145deg,${a},${b})` }}>

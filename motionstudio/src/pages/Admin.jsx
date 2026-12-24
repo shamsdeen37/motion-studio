@@ -10,7 +10,8 @@ import TeamPanel from './TeamPanel';
 import MusicAdmin from './MusicAdmin';
 import TemplateLibrary from './TemplateLibrary';
 import CreatorBoard from './CreatorBoard';
-import { Analytics, HomeOrder } from './AdminInsights';
+import { Analytics } from './AdminInsights';
+import { HomeOrder } from './HomeRows';
 import ReelDialog from './ReelDialog';
 import { Picker, TagInput, splitTags } from './TaxonomyPicker';
 import { idOf, metaFrom, parseLoose, payloadOf, pretty, sigOf, toDrafts, tryParse, uid } from './adminParse';
@@ -412,7 +413,7 @@ export default function Admin() {
 
       {tab === 'creators' && !isCreator && data && <CreatorBoard items={data.items} busy={busy} onApprove={approve} onUnpublish={(ids) => setStatus(ids, 'review')} onOpen={(n) => { setCreator(n); setTab('library'); }}/>}
       {tab === 'analytics' && data && <Analytics items={data.items} isAdmin={!isCreator} initial={stat} key={stat}/>}
-      {tab === 'home' && !isCreator && can(user, 'categories') && data && <HomeOrder items={data.items} taxonomy={T} busy={busy} onSave={(taxonomy) => guard(async () => { await call('/admin/taxonomy', { method: 'PUT', body: { taxonomy } }); await wrote(); setTax(null); setNote('Home page order saved.'); })}/>}
+      {tab === 'home' && !isCreator && can(user, 'categories') && data && <HomeOrder items={data.items} taxonomy={T} busy={busy} onSave={(taxonomy) => guard(async () => { await call('/admin/taxonomy', { method: 'PUT', body: { taxonomy: { ...data.taxonomy, ...taxonomy } } }); await wrote(); setTax(null); setNote('Home page order saved.'); })}/>}
       {tab === 'team' && user?.role === 'admin' && <TeamPanel meId={user.id}/>}
       {tab === 'music' && can(user, 'music') && <MusicAdmin user={user}/>}
 

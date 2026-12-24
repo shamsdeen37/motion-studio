@@ -6,6 +6,9 @@ import { decodeFile } from '../audio/audio';
 import { cutBuffer } from '../audio/cut';
 import Trimmer from './Trimmer';
 import './musicAdmin.css';
+import { TagInput } from './TaxonomyPicker';
+
+const MUSIC_TAGS = ['love', 'romantic', 'sad', 'happy', 'mass', 'attitude', 'birthday', 'wedding', 'friendship', 'family', 'devotional', 'diwali', 'pongal', 'christmas', 'new year', 'ramzan', 'holi', 'patriotic', 'tamil', 'hindi', 'telugu', 'malayalam', 'english', 'instrumental', 'bgm', 'trending', 'beat', 'calm'];
 
 const URL_ = (import.meta.env?.VITE_MUSIC_URL ?? '').replace(/\/$/, '');
 const fileUrl = (s) => `${URL_}/file/${s.id}?v=${s.v ?? 0}`;
@@ -41,6 +44,15 @@ export default function MusicAdmin({ user }) {
     const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [open, setOpen] = useState(null), [over, setOver] = useState(false);
     useEffect(() => { fetch(`${URL_}/index.json`, { cache: 'no-store' }).then(r => r.json()).then(setSongs).catch(() => setMsg('Could not load songs. Check VITE_MUSIC_URL.')); }, []);
 
+    const [pending, setPending] = useState([]);
+    const loadPending = () => api(`${API}/music-store`, '/pending').then(d => setPending(d.items)).catch(e => setMsg(e.message));
+    useEffect(() => { loadPending(); }, []);
+    const decide = (s, what) => run(async () => {
+        const list = await api(`${API}/music-store`, `/pending/${s.id}/${what}`, { method: 'POST' });
+        if (Array.isArray(list)) setSongs(list);
+        await loadPending();
+    });
+
     const run = async (fn) => { setBusy(true); setMsg(''); try { await fn(); } catch (e) { setMsg(e.message); } setBusy(false); };
 
     // ---- adding
@@ -64,7 +76,8 @@ export default function MusicAdmin({ user }) {
             await putFile(x.id, blob);
             add.push({ id: x.id, name: x.name.trim() || 'Song', mood, license, tags: tagsOf(x.tags), duration, size: blob.size, v: Date.now() });
         }
-        setSongs(await saveList({ add })); setQueue([]); setMsg(`Added ${add.length} song${add.length > 1 ? 's' : ''}.`);
+        setSongs(await saveList({ add })); setQueue([]); await loadPending();
+        setMsg(canManage ? `Added ${add.length} song${add.length > 1 ? 's' : ''}.` : 'Sent to admin for approval.');
     });
 
     // ---- editing saved songs
@@ -101,6 +114,7 @@ export default function MusicAdmin({ user }) {
     const remove = (s) => confirm(`Delete “${s.name}”? Templates using it will lose their sound.`) && run(async () => { setSongs(await saveList({ remove: [s.id] })); setOpen(null); });
 
     const moods = [...new Set(songs.map(s => s.mood).filter(Boolean))].sort();
+    const tagList = [...new Set([...MUSIC_TAGS, ...songs.flatMap(s => s.tags)])];
     const needle = q.trim().toLowerCase();
     const shown = songs.filter(s => (!filter || s.mood === filter) && (!needle || `${s.name} ${s.mood} ${s.tags.join(' ')}`.toLowerCase().includes(needle)));
     const used = songs.reduce((n, s) => n + s.size, 0);
@@ -123,7 +137,7 @@ export default function MusicAdmin({ user }) {
             {queue.map(x => (<div className="mu-card" key={x.id}>
                 <div className="mu-row">
                     <input className="in" aria-label="Name" value={x.name} onChange={e => patch(x.id, { name: e.target.value })}/>
-                    <input className="in" placeholder="Tags, comma separated" value={x.tags} onChange={e => patch(x.id, { tags: e.target.value })}/>
+                    <TagInput value={x.tags} suggestions={tagList} onChange={tags => patch(x.id, { tags })}/>
                     <button className="btn ghost sm" onClick={() => patch(x.id, { trim: !x.trim })}>✂ {x.trim ? 'Close' : 'Cut'}</button>
                     <button className="btn ghost sm" disabled={busy} onClick={() => drop(x.id)}>Remove</button>
                 </div>
@@ -136,6 +150,18 @@ export default function MusicAdmin({ user }) {
             <button className="btn" disabled={busy} onClick={upload}>Upload {queue.reduce((n, x) => n + (x.sections?.length || 1), 0)}</button>
         </>}
         {msg && <p role="status" style={{ margin: 0 }}>{msg}</p>}
+
+        {pending.length > 0 && <>
+            <h4>Waiting for approval ({pending.length})</h4>
+            {pending.map(s => <div className="mu-card" key={s.id}>
+                <b>{s.name}</b><small>{canManage ? `from ${s.by} · ` : 'not live yet · '}{s.tags.join(', ')} · {s.license}</small>
+                <audio controls preload="none" src={fileUrl(s)}/>
+                {canManage && <div className="mu-row">
+                    <button className="btn sm" disabled={busy} onClick={() => decide(s, 'approve')}>Make live</button>
+                    <button className="btn ghost sm" disabled={busy} onClick={() => decide(s, 'reject')}>Reject</button>
+                </div>}
+            </div>)}
+        </>}
 
         <input className="in" placeholder="Search name, mood or tag" value={q} onChange={e => { setQ(e.target.value); setLimit(30); }}/>
         {moods.length > 0 && <div className="mu-chips">{['', ...moods].map(m => <button key={m} className={'mu-chip' + (filter === m ? ' on' : '')} onClick={() => { setFilter(m); setLimit(30); }}>{m || 'All'}</button>)}</div>}
@@ -152,7 +178,7 @@ export default function MusicAdmin({ user }) {
                 <div className="mu-row">
                     <input className="in" aria-label="Name" value={open.name} onChange={e => setOpen({ ...open, name: e.target.value })}/>
                     <input className="in" aria-label="Mood" placeholder="Mood" value={open.mood} onChange={e => setOpen({ ...open, mood: e.target.value })}/>
-                    <input className="in" aria-label="Tags" placeholder="Tags" value={open.tags} onChange={e => setOpen({ ...open, tags: e.target.value })}/>
+                    <TagInput value={open.tags} suggestions={tagList} onChange={tags => setOpen(o => ({ ...o, tags }))}/>
                 </div>
                 <Trimmer buffer={open.buffer} edit={open.edit} onChange={e => setOpen(o => ({ ...o, edit: e }))}/>
                 <Sections name={open.name} duration={open.buffer.duration} edit={open.edit} list={open.sections} onChange={(sections, edit) => setOpen(o => ({ ...o, sections, edit }))}/>

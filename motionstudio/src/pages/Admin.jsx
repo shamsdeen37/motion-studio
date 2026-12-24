@@ -1,3 +1,4 @@
+import { withDefaults } from '../templates/taxonomyData';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Copy, Eye, Pencil, Star, Trash2, Undo2, Upload } from 'lucide-react';
@@ -10,6 +11,7 @@ import TemplateLibrary from './TemplateLibrary';
 import CreatorBoard from './CreatorBoard';
 import { Analytics, HomeOrder } from './AdminInsights';
 import ReelDialog from './ReelDialog';
+import { Picker, TagInput, splitTags } from './TaxonomyPicker';
 import { idOf, metaFrom, parseLoose, payloadOf, pretty, sigOf, toDrafts, tryParse, uid } from './adminParse';
 
 const OK = '#22c55e', BAD = '#ef4444', WARN = '#f59e0b';
@@ -51,40 +53,48 @@ function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
     const catMissing = T && item.meta.category && !T.categories.some(x => x.id === idOf(item.meta.category));
     const texts = Array.isArray(obj?.textLayers) ? obj.textLayers : [];
 
-    return (<div style={{ display: 'grid', gap: 12 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12 }}>
+    const tags = splitTags(item.meta.tags), subs = T?.categories.find(x => x.id === item.meta.category)?.subs ?? [];
+
+    return (<div className="tf">
+      <div className="tf-col">
+        <section className="tf-card"><h4>Details</h4>
         <label style={field}>Name<input className="in" value={obj?.name ?? ''} disabled={!obj} onChange={e => edit(o => { o.name = e.target.value; })}/></label>
+        <label style={field}>Card text (hook)<input className="in" value={item.meta.hook ?? ''} onChange={e => setMeta('hook', e.target.value)}/></label>
         <label style={field}>Reel link (optional, leave empty for none)<input className="in" type="url" placeholder="https://www.instagram.com/reel/…" value={obj?.reel?.url ?? (typeof obj?.reel === 'string' ? obj.reel : '')} disabled={!obj}
             onChange={e => edit(o => { const url = e.target.value.trim(); if (url) o.reel = { ...(typeof o.reel === 'object' ? o.reel : {}), url }; else delete o.reel; })}/>
           {obj?.reel && !String(obj.reel.url ?? obj.reel).startsWith('https://') && <span style={{ color: WARN }}>The link must start with https://</span>}</label>
-        <label style={field}>Category<select className="in" value={item.meta.category ?? ''} onChange={e => setMeta('category', e.target.value)}><Opts list={T?.categories ?? []} cur={item.meta.category}/></select></label>
-        <label style={field}>Festival<select className="in" value={item.meta.festival ?? ''} onChange={e => setMeta('festival', e.target.value)}><Opts list={T?.festivals ?? []} cur={item.meta.festival} blank="— none —"/></select></label>
-        <label style={field}>Language<select className="in" value={item.meta.lang ?? 'en'} onChange={e => setMeta('lang', e.target.value)}><Opts list={T?.languages ?? []} cur={item.meta.lang}/></select></label>
-        <label style={field}>Card text (hook)<input className="in" value={item.meta.hook ?? ''} onChange={e => setMeta('hook', e.target.value)}/></label>
-        <label style={field}>Tags (comma separated)<input className="in" value={item.meta.tags ?? ''} onChange={e => setMeta('tags', e.target.value)}/></label>
         <label style={field}>Thumbnail (https:// URL, or path under public/templates/)<input className="in" value={item.meta.thumb ?? ''} onChange={e => setMeta('thumb', e.target.value)}/></label>
-        {canFeature && <label style={{ ...field, alignContent: 'end' }}><span><input type="checkbox" checked={!!item.meta.featured} onChange={e => setMeta('featured', e.target.checked)}/> Featured (shown first)</span></label>}
-      </div>
-      {catMissing && <p style={{ margin: 0, fontSize: 13, color: WARN }}>⚠ Category “{item.meta.category}” has no filter chip yet, so visitors can’t filter by it. Pick an existing one, or add it under “Categories, festivals &amp; languages” below.</p>}
-
-      {texts.length > 0 && <details open><summary style={{ cursor: 'pointer', fontSize: 13 }}>Text on the video ({texts.length}) — quick edit</summary>
+        </section>
+        {texts.length > 0 && <details open><summary style={{ cursor: 'pointer', fontSize: 13 }}>Text on the video ({texts.length}) — quick edit</summary>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 8, marginTop: 8 }}>
           {texts.map((l, i) => <label key={i} style={field}><span style={{ color: 'var(--m)' }}>{l.id ?? `text ${i + 1}`} · {l.start}s–{l.end}s</span>
             <input className="in" value={l.text ?? ''} onChange={e => edit(o => { o.textLayers[i].text = e.target.value; })}/></label>)}
         </div></details>}
-
-      <label style={field}>Template JSON (everything else — timing, layers, keyframes, effects)
+        <details className="tf-card" open={!!parseErr}><summary style={{ cursor: 'pointer' }}>Advanced: template JSON</summary>
+        <label style={field}>Template JSON (everything else — timing, layers, keyframes, effects)
         <textarea className="in" rows={18} spellCheck={false} style={{ fontFamily: 'monospace', fontSize: 12 }} value={item.text.replace(idLine ?? '', '')} onChange={e => onPatch({ text: e.target.value.replace(/^\s*\{/, () => `{${kept.current}`) })}/></label>
-
-      <div aria-live="polite" style={{ fontSize: 13 }}>
+        </details>
+      </div>
+      <div className="tf-col">
+        <section className="tf-card"><h4>Where people find it</h4>
+        <Picker title="Category" list={T?.categories ?? []} value={item.meta.category} onPick={v => setMeta('category', v)}/>
+        {subs.length > 0 && <div className="tf-field"><span>Sub-categories</span><div>{subs.map(x => { const t = x.toLowerCase(), on = tags.includes(t);
+            return <button type="button" key={x} className="tf-chip" aria-pressed={on} onClick={() => setMeta('tags', (on ? tags.filter(y => y !== t) : [...tags, t]).join(', '))}>{x}</button>; })}</div></div>}
+        {catMissing && <p style={{ margin: 0, fontSize: 13, color: WARN }}>⚠ Category “{item.meta.category}” has no filter chip yet, so visitors can’t filter by it. Pick an existing one, or add it under “Categories, festivals &amp; languages” below.</p>}
+        <Picker title="Festival or day" none list={T?.festivals ?? []} value={item.meta.festival} onPick={v => setMeta('festival', v)}/>
+        <TagInput value={item.meta.tags} suggestions={T?.tags ?? []} onChange={v => setMeta('tags', v)}/>
+        <label style={field}>Language<select className="in" value={item.meta.lang ?? 'en'} onChange={e => setMeta('lang', e.target.value)}><Opts list={T?.languages ?? []} cur={item.meta.lang}/></select></label>
+        {canFeature && <label style={{ ...field, alignContent: 'end' }}><span><input type="checkbox" checked={!!item.meta.featured} onChange={e => setMeta('featured', e.target.checked)}/> Featured (shown first)</span></label>}
+        </section>
+        <section className="tf-card"><div aria-live="polite" style={{ fontSize: 13 }}>
         {parseErr ? <span style={{ color: BAD }}>✗ Not valid JSON: {parseErr}</span>
           : !c ? <span style={{ color: 'var(--m)' }}>Checking…</span>
           : c.ok ? <span style={{ color: OK }}>✓ Passes all checks</span>
           : <div style={{ color: BAD }}>✗ Fix before uploading:<ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{c.errors.map((e, i) => <li key={i}>{e}</li>)}</ul></div>}
         {!parseErr && c?.ok && c.warnings?.length > 0 && <ul style={{ margin: '4px 0 0', paddingLeft: 18, color: WARN }}>{c.warnings.map((w, i) => <li key={i}>⚠ {w}</li>)}</ul>}
+      </div></section>
       </div>
-
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <div className="tf-bar">
         {actions}
         <button className="btn ghost sm" disabled={!obj} onClick={() => onPatch({ text: pretty(obj) })}>Format JSON</button>
       </div>
@@ -277,7 +287,7 @@ export default function Admin() {
         <button className="btn" disabled={busy || !uname.trim() || !pw}>Log in</button>{note && <p className="err">{note.text}</p>}
       </form><p style={{ color: 'var(--m)', fontSize: 13 }}>The server may need up to a minute to wake up after being idle.</p></div>);
 
-    const T = data?.taxonomy, byId = new Map((data?.items ?? []).map(t => [t.id, t]));
+    const T = withDefaults(data?.taxonomy), byId = new Map((data?.items ?? []).map(t => [t.id, t]));
     const reviewIds = (data?.items ?? []).filter(t => t.status === 'review').map(t => t.id);
     const actions = (t) => {
         const edit = <><Link className="btn sm" to={`/editor/${t.id}?admin=1`}><Eye size={13}/> Visual edit</Link><button className="btn ghost sm" onClick={() => openLive(t.id)}><Pencil size={13}/> Details</button></>;

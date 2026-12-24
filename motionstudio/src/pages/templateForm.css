@@ -1,0 +1,12 @@
+.tf{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.tf-col{display:grid;gap:16px;min-width:0}
+.tf-card{display:grid;gap:14px;padding:18px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.tf-card h4{margin:0;font-size:16px}
+.tf-field{display:grid;gap:6px;font-size:13px}
+.tf-select{text-align:left;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--t);font:inherit;cursor:pointer}
+.tf-pop{display:grid;gap:8px;max-height:320px;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:10px}
+.tf-pop h5{margin:6px 0 4px;color:var(--m)}
+.tf-chip{margin:0 6px 6px 0;padding:6px 11px;border:1px solid var(--line);border-radius:99px;background:none;color:var(--t);font:inherit;cursor:pointer}
+.tf-chip[aria-pressed=true]{background:var(--p);border-color:var(--p);color:#fff}
+.tf-bar{grid-column:1/-1;position:sticky;bottom:0;display:flex;gap:8px;flex-wrap:wrap;padding:12px 0;background:var(--bg,var(--card));border-top:1px solid var(--line)}
+@media(max-width:1000px){.tf{grid-template-columns:1fr}}

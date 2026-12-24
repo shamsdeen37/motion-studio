@@ -1,3 +1,4 @@
+import { withDefaults } from './taxonomyData';
 import { validateTemplate } from '../editor/ops';
 import { idbDel, idbGet, idbKeys, idbSet } from '../cache/cache';
 
@@ -45,7 +46,7 @@ const tally = (items, key) => items.reduce((m, t) => (t[key] ? (m[t[key]] = (m[t
 /** { taxonomy, total, counts: { category, festival, lang } } — drives the filter chips. */
 export async function loadMeta() {
     const m = await loadManifest();
-    return { taxonomy: m.taxonomy, total: m.items.length, counts: { category: tally(m.items, 'category'), festival: tally(m.items, 'festival'), lang: tally(m.items, 'lang') } };
+    return { taxonomy: withDefaults(m.taxonomy), total: m.items.length, counts: { category: tally(m.items, 'category'), festival: tally(m.items, 'festival'), lang: tally(m.items, 'lang') } };
 }
 
 const SORTS = {
@@ -72,7 +73,7 @@ export function queryItems(items, { cat, fest, lang, q, dur, sort = 'trending', 
 /** Filtering and paging run in the browser on the cached listing — browsing never touches the server. */
 export async function fetchPage(params) {
     const m = await loadManifest();
-    return queryItems(m.items, params, m.taxonomy);
+    return queryItems(m.items, params, withDefaults(m.taxonomy));
 }
 
 async function fetchBody(id) {

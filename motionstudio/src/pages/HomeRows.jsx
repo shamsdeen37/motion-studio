@@ -26,6 +26,7 @@ export function HomeOrder({ items, taxonomy, busy, onSave }) {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
                     <input className="in" aria-label="Row title" placeholder={nameOf(r.source)} value={r.title} onChange={e => set(i, { title: e.target.value })}/>
                     <select className="in" aria-label="Layout" value={r.layout} onChange={e => set(i, { layout: e.target.value })}><option value="row">Single row (scrolls sideways)</option><option value="grid">Multiple rows (grid)</option></select>
+                    <select className="in" aria-label="Order" value={r.order ?? 'trending'} onChange={e => set(i, { order: e.target.value })}><option value="trending">Automatic: trending</option><option value="new">Automatic: newest</option><option value="az">Automatic: A–Z</option><option value="manual">Only my chosen templates, in my order</option></select>
                     <label>Count <input className="in" type="number" min="1" max="60" value={r.count} onChange={e => set(i, { count: Math.min(60, Math.max(1, Number(e.target.value) || 1)) })}/></label>
                 </div>
                 <select className="in" aria-label="Add template" value="" onChange={e => set(i, { ids: [...ids, e.target.value] })}><option value="">Choose a template to show first…</option>

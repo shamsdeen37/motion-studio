@@ -63,7 +63,7 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
                 <h2>Photos and videos ({done}/{items.length})</h2>
                 <div className="tp-slots">{items.map((s, i) => (<div key={i}>
                     <div className="tp-thumb">{s.thumb && <img src={s.thumb} alt=""/>}<b>{i + 1}</b></div>
-                    <Pick accept={IMAGE_ACCEPT} icon={ImageIcon} onFiles={f => onPhoto(i, f[0])}>Photo</Pick>
+                    {s.canPhoto && <Pick accept={IMAGE_ACCEPT} icon={ImageIcon} onFiles={f => onPhoto(i, f[0])}>Photo</Pick>}
                     {s.canVideo && <Pick accept={VIDEO_ACCEPT} icon={Film} onFiles={f => onVideo(i, f[0])}>Video</Pick>}
                 </div>))}</div>
                 <AddingImages adding={adding}/>

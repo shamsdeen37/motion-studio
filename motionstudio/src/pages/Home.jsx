@@ -29,7 +29,9 @@ function HomeRow({ row, tax }) {
     const all = data?.items ?? [];
     const pool = all.filter(t => kind === 'trending' || (kind === 'cat' ? t.category : t.festival) === id);
     const picked = (row.ids ?? []).map(x => all.find(t => t.id === x)).filter(Boolean);
-    const list = [...picked, ...pool.filter(t => !picked.includes(t))].slice(0, row.count || 12);
+    if (row.order === 'new') pool.sort((a, b) => String(b.added).localeCompare(String(a.added)));
+    if (row.order === 'az') pool.sort((a, b) => a.name.localeCompare(b.name));
+    const list = [...picked, ...(row.order === 'manual' ? [] : pool.filter(t => !picked.includes(t)))].slice(0, row.count || 12);
     const found = kind === 'cat' ? tax?.categories.find(c => c.id === id) : tax?.festivals.find(f => f.id === id);
     const title = row.title || (kind === 'trending' ? 'Trending' : found ? labelOf(found) : id);
     const single = row.layout !== 'grid';

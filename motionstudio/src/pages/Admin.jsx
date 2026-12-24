@@ -89,7 +89,12 @@ function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
           {obj?.reel && !String(obj.reel.url ?? obj.reel).startsWith('https://') && <span style={{ color: WARN }}>The link must start with https://</span>}</label>
         <label style={field}>Thumbnail (https:// URL, or path under public/templates/)<input className="in" value={item.meta.thumb ?? ''} onChange={e => setMeta('thumb', e.target.value)}/></label>
         </section>
-        {texts.length > 0 && <details open><summary style={{ cursor: 'pointer', fontSize: 13 }}>Text on the video ({texts.length}) — quick edit</summary>
+        {obj?.imageLayers?.some(l => Number.isInteger(l.slot)) && <section className="tf-card"><h4>What users can add</h4>
+          {[...new Set(obj.imageLayers.map(l => l.slot).filter(Number.isInteger))].sort((a, b) => a - b).map(slot => <label key={slot} className="tf-field">Area {slot + 1}
+            <select className="in" value={obj.imageLayers.find(l => l.slot === slot).accept ?? 'either'} onChange={e => edit(o => o.imageLayers.forEach(l => { if (l.slot === slot) l.accept = e.target.value; }))}>
+              <option value="either">Photo or video</option><option value="photo">Photo only</option><option value="video">Video only</option></select></label>)}
+        </section>}
+      {texts.length > 0 && <details open><summary style={{ cursor: 'pointer', fontSize: 13 }}>Text on the video ({texts.length}) — quick edit</summary>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 8, marginTop: 8 }}>
           {texts.map((l, i) => <label key={i} style={field}><span style={{ color: 'var(--m)' }}>{l.id ?? `text ${i + 1}`} · {l.start}s–{l.end}s</span>
             <input className="in" value={l.text ?? ''} onChange={e => edit(o => { o.textLayers[i].text = e.target.value; })}/></label>)}

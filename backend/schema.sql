@@ -42,12 +42,14 @@ create table if not exists users (
   id            serial primary key,
   username      text not null unique check (username ~ '^[a-z0-9][a-z0-9_.-]{2,31}$'),
   display_name  text not null default '',
-  role          text not null check (role in ('admin','creator')),
+  role          text not null check (role in ('admin','manager','creator')),
   password_hash text not null,
   active        boolean not null default true,
   created_at    timestamptz not null default now(),
   last_login    timestamptz
 );
+alter table users add column if not exists permissions text[] not null default '{}';
+alter table users drop constraint if exists users_role_check, add constraint users_role_check check (role in ('admin','manager','creator'));
 
 -- music + sound-effect library (the server also creates this table on start). Files are in external storage (Cloudinary / S3-compatible); only metadata and the file URL are here.
 create table if not exists audio_library (

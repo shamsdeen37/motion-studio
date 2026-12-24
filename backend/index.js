@@ -40,6 +40,7 @@ const auth = async (req, res, next) => {
 };
 const adminOnly = (req, res, next) => (req.user?.role === 'admin' ? next() : res.status(403).json({ error: 'Admins only.' }));
 const admin = [auth, adminOnly];
+const allow = (p) => [auth, (req, res, next) => (U.can(req.user, p) ? next() : res.status(403).json({ error: 'You do not have access to this.' }))];
 
 const fails = new Map(); // "ip" or "user:name" -> { n, until }
 setInterval(() => { const now = Date.now(); for (const [k, v] of fails) if (now > v.until) fails.delete(k); }, 10 * 60_000).unref();
@@ -62,8 +63,8 @@ app.post('/api/admin/password', auth, h(async (req, res) => { await U.changeOwnP
 app.get('/api/admin/users', ...admin, h(async (_req, res) => res.json({ users: await U.listUsers() })));
 app.post('/api/admin/users', ...admin, h(async (req, res) => res.status(201).json({ user: await U.createUser(req.body ?? {}) })));
 app.patch('/api/admin/users/:id', ...admin, h(async (req, res) => {
-    const { displayName, role, active, password } = req.body ?? {};
-    res.json({ user: await U.updateUser(Number(req.params.id), { displayName, role, active, password }) });
+    const { displayName, role, active, password, permissions } = req.body ?? {};
+    res.json({ user: await U.updateUser(Number(req.params.id), { displayName, role, active, password, permissions }) });
 }));
 
 // ---------------------------------------------------------------- public (what the website calls)
@@ -94,15 +95,49 @@ app.get('/api/music/:id', h(async (req, res) => {
     res.set('Cache-Control', 'public, max-age=3600'); res.json(t);
 }));
 // Admin only (licensing): { mime, size } -> signed upload instructions + a "ref". The browser sends the file straight to the storage provider, then POSTs the metadata with that ref.
-app.get('/api/admin/music', ...admin, h(async (req, res) => res.json({ items: await M.list(req.query, true), storage: { provider: M.storage.name, ready: M.storage.ready } })));
-app.post('/api/admin/music/upload-url', ...admin, h(async (req, res) => res.json(await M.signUpload(req.body ?? {}))));
-app.post('/api/admin/music', ...admin, h(async (req, res) => res.status(201).json({ track: await M.register(req.body ?? {}, req.user.id) })));
-app.patch('/api/admin/music/:id', ...admin, h(async (req, res) => res.json({ track: await M.update(req.params.id, req.body ?? {}) })));
+app.get('/api/admin/music', ...allow('music'), h(async (req, res) => res.json({ items: await M.list(req.query, true), storage: { provider: M.storage.name, ready: M.storage.ready } })));
+app.post('/api/admin/music/upload-url', ...allow('music'), h(async (req, res) => res.json(await M.signUpload(req.body ?? {}))));
+app.post('/api/admin/music', ...allow('music'), h(async (req, res) => res.status(201).json({ track: await M.register(req.body ?? {}, req.user.id) })));
+app.patch('/api/admin/music/:id', ...allow('music_manage'), h(async (req, res) => res.json({ track: await M.update(req.params.id, req.body ?? {}) })));
+
+// ---------------------------------------------------------------- music server (MUSIC_URL), for creators and limited admins
+// The music server only takes uploads from a full admin. For everyone else we check their access here, then forward the
+// request with a token for the first full admin. "music" may only ADD songs; "music_manage" may also change and delete.
+const MUSIC_URL = (process.env.MUSIC_URL ?? '').replace(/\/$/, '');
+const SONG_ID = /^[A-Za-z0-9_-]{1,120}$/;
+const deny = (msg, status = 403) => Object.assign(new Error(msg), { status });
+async function songIds() {
+    const r = await fetch(`${MUSIC_URL}/index.json`, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } });
+    if (!r.ok) throw deny('Could not reach the music server.', 424);
+    return new Set((await r.json()).map(s => s.id));
+}
+async function forward(res, path, options) {
+    const { rows } = await S.pool.query("select id from users where role = 'admin' and active order by id limit 1");
+    const r = await fetch(`${MUSIC_URL}${path}`, { ...options, headers: { ...options.headers, Authorization: `Bearer ${mint(rows[0]).token}` } });
+    res.status(r.status).type(r.headers.get('content-type') ?? 'application/json').send(Buffer.from(await r.arrayBuffer()));
+}
+const ready = (_req, res, next) => (MUSIC_URL ? next() : res.status(424).json({ error: 'Set MUSIC_URL on the API server.' }));
+app.put('/api/music-store/file/:id', ...allow('music'), ready, express.raw({ type: () => true, limit: '5mb' }), h(async (req, res) => {
+    const { id } = req.params;
+    if (!SONG_ID.test(id) || !Buffer.isBuffer(req.body) || !req.body.length) throw deny('Invalid upload.', 400);
+    if (!U.can(req.user, 'music_manage') && (await songIds()).has(id)) throw deny('You can add new songs, but not replace existing ones.');
+    await forward(res, `/file/${id}`, { method: 'PUT', body: req.body, headers: { 'Content-Type': req.headers['content-type'] ?? 'audio/mpeg' } });
+}));
+app.post('/api/music-store/index', ...allow('music'), ready, express.text({ type: () => true, limit: '1mb' }), h(async (req, res) => {
+    let b; try { b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; } catch { throw deny('Invalid JSON.', 400); }
+    const add = Array.isArray(b?.add) ? b.add : [], remove = Array.isArray(b?.remove) ? b.remove : [];
+    if (!add.every(s => SONG_ID.test(s?.id))) throw deny('Invalid song.', 400);
+    if (!U.can(req.user, 'music_manage')) {
+        const have = await songIds();
+        if (remove.length || add.some(s => have.has(s.id))) throw deny('You can add new songs, but not change or delete existing ones.');
+    }
+    await forward(res, '/index', { method: 'POST', body: JSON.stringify({ ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) }), headers: {} });
+}));
 
 // ---------------------------------------------------------------- admin
 // Admin: sees and controls everything. Creator: sees only their own templates and can change them only until they are published.
 // Statuses: draft (creator working) -> review (waiting for an admin) -> approved (live). Admin can set any status.
-const isAdmin = (u) => u.role === 'admin';
+const isAdmin = (u) => U.can(u, 'templates'); // full admin, or a limited admin given "templates"
 const owns = (u, t) => !!t && t.createdBy === u.id;
 const canSee = (u, t) => !!t && (isAdmin(u) || owns(u, t));
 const canEdit = (u, t) => !!t && (isAdmin(u) || (owns(u, t) && t.status !== 'approved'));
@@ -221,7 +256,7 @@ app.delete('/api/admin/templates/:id', auth, h(async (req, res) => {
 }));
 
 // Filter chips: { languages:[{id,label}], categories:[{id,label:{en,ta},colors}], festivals:[{id,label:{en,ta},colors}] }
-app.put('/api/admin/taxonomy', ...admin, h(async (req, res) => {
+app.put('/api/admin/taxonomy', ...allow('categories'), h(async (req, res) => {
     const t = req.body?.taxonomy;
     if (!t || !Array.isArray(t.languages) || !Array.isArray(t.categories) || !Array.isArray(t.festivals)) return res.status(422).json({ error: 'taxonomy needs languages, categories and festivals arrays.' });
     await S.saveTaxonomy(t);

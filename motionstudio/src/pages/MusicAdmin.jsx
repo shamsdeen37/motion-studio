@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { KEY } from './adminApi';
+import { API, KEY, can } from './adminApi';
+import Sections from './Sections';
 import { bufferToWav, extractWithFfmpeg } from '../audio/extract';
 import { decodeFile } from '../audio/audio';
 import { cutBuffer } from '../audio/cut';
@@ -8,16 +9,11 @@ import './musicAdmin.css';
 
 const URL_ = (import.meta.env?.VITE_MUSIC_URL ?? '').replace(/\/$/, '');
 const fileUrl = (s) => `${URL_}/file/${s.id}?v=${s.v ?? 0}`;
-const api = async (path, options = {}) => {
-    const r = await fetch(`${URL_}${path}`, { ...options, headers: { Authorization: `Bearer ${sessionStorage.getItem(KEY)}` } });
+const api = async (base, path, options = {}) => {
+    const r = await fetch(`${base}${path}`, { ...options, headers: { Authorization: `Bearer ${sessionStorage.getItem(KEY)}` } });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error ?? `Request failed (${r.status})`);
     return data;
-};
-const saveList = (change) => api('/index', { method: 'POST', body: JSON.stringify(change) });
-const putFile = (id, blob) => {
-    if (blob.size > 5_000_000) throw new Error('Still over 5 MB. Cut it shorter.');
-    return api(`/file/${id}`, { method: 'PUT', body: blob });
 };
 const newId = (name) => `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'song'}-${crypto.randomUUID().slice(0, 8)}`;
 const tagsOf = (t) => String(t ?? '').split(',').map(x => x.trim()).filter(Boolean);
@@ -32,7 +28,14 @@ async function render(file, buffer, edit) {
     return { blob: await extractWithFfmpeg(new File([bufferToWav(cut)], 'cut.wav', { type: 'audio/wav' }), { format: 'mp3', bitrate: '128k' }), duration: +cut.duration.toFixed(2) };
 }
 
-export default function MusicAdmin() {
+export default function MusicAdmin({ user }) {
+    // full admins write to the music server directly; everyone else goes through the API, which checks their access
+    const base = user?.role === 'admin' ? URL_ : `${API}/music-store`, canManage = can(user, 'music_manage');
+    const saveList = (change) => api(base, '/index', { method: 'POST', body: JSON.stringify(change) });
+    const putFile = (id, blob) => {
+        if (blob.size > 5_000_000) throw new Error('Still over 5 MB. Cut it shorter.');
+        return api(base, `/file/${id}`, { method: 'PUT', body: blob });
+    };
     const [songs, setSongs] = useState([]), [queue, setQueue] = useState([]), [mood, setMood] = useState(''), [license, setLicense] = useState('');
     const [q, setQ] = useState(''), [filter, setFilter] = useState(''), [limit, setLimit] = useState(30);
     const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [open, setOpen] = useState(null), [over, setOver] = useState(false);
@@ -54,8 +57,9 @@ export default function MusicAdmin() {
     const upload = () => run(async () => {
         if (!license.trim()) throw new Error('Enter the licence first.');
         const add = [];
-        for (const [i, x] of queue.entries()) {
-            setMsg(`Uploading ${i + 1} of ${queue.length}…`);
+        const parts = queue.flatMap(x => (x.sections?.length ? x.sections.map(s => ({ ...x, id: newId(s.name), name: s.name, edit: s.edit })) : [x]));
+        for (const [i, x] of parts.entries()) {
+            setMsg(`Uploading ${i + 1} of ${parts.length}…`);
             const { blob, duration } = await render(x.file, x.buffer, x.edit);
             await putFile(x.id, blob);
             add.push({ id: x.id, name: x.name.trim() || 'Song', mood, license, tags: tagsOf(x.tags), duration, size: blob.size, v: Date.now() });
@@ -73,7 +77,7 @@ export default function MusicAdmin() {
         setMsg('');
     });
     const save = (asCopy) => run(async () => {
-        const { blob: old, buffer, edit: e, ...song } = open, cut = changed(e, buffer);
+        const { blob: old, buffer, edit: e, sections, ...song } = open, cut = changed(e, buffer);
         if (cut && !asCopy && !confirm('Replace the old audio with this cut? The old version is deleted and cannot be restored.')) return;
         const id = asCopy ? newId(song.name) : song.id, next = { ...song, id, tags: tagsOf(song.tags) };
         if (cut || asCopy) {
@@ -83,6 +87,16 @@ export default function MusicAdmin() {
             Object.assign(next, { duration: out.duration, size: out.blob.size, v: Date.now() });
         }
         setSongs(await saveList({ add: [next] })); setOpen(null); setMsg(asCopy ? 'Saved as a new song.' : 'Saved.');
+    });
+    const saveSections = () => run(async () => {
+        const { blob: old, buffer, edit: _, sections, ...song } = open, add = [];
+        for (const [i, s] of sections.entries()) {
+            setMsg(`Saving section ${i + 1} of ${sections.length}…`);
+            const id = newId(s.name), out = await render(old, buffer, s.edit);
+            await putFile(id, out.blob);
+            add.push({ ...song, id, name: s.name.trim() || song.name, tags: tagsOf(song.tags), duration: out.duration, size: out.blob.size, v: Date.now() });
+        }
+        setSongs(await saveList({ add })); setOpen(null); setMsg(`Added ${add.length} song${add.length > 1 ? 's' : ''}.`);
     });
     const remove = (s) => confirm(`Delete “${s.name}”? Templates using it will lose their sound.`) && run(async () => { setSongs(await saveList({ remove: [s.id] })); setOpen(null); });
 
@@ -113,10 +127,13 @@ export default function MusicAdmin() {
                     <button className="btn ghost sm" onClick={() => patch(x.id, { trim: !x.trim })}>✂ {x.trim ? 'Close' : 'Cut'}</button>
                     <button className="btn ghost sm" disabled={busy} onClick={() => drop(x.id)}>Remove</button>
                 </div>
-                <small>{(x.edit.end - x.edit.start).toFixed(1)}s of {x.buffer.duration.toFixed(1)}s</small>
-                {x.trim && <Trimmer buffer={x.buffer} edit={x.edit} onChange={e => patch(x.id, { edit: e })}/>}
+                <small>{x.sections?.length ? `${x.sections.length} section${x.sections.length > 1 ? 's' : ''} will be uploaded as separate songs` : `${(x.edit.end - x.edit.start).toFixed(1)}s of ${x.buffer.duration.toFixed(1)}s`}</small>
+                {x.trim && <>
+                    <Trimmer buffer={x.buffer} edit={x.edit} onChange={e => patch(x.id, { edit: e })}/>
+                    <Sections name={x.name} duration={x.buffer.duration} edit={x.edit} list={x.sections} onChange={(sections, edit) => patch(x.id, { sections, edit })}/>
+                </>}
             </div>))}
-            <button className="btn" disabled={busy} onClick={upload}>Upload {queue.length}</button>
+            <button className="btn" disabled={busy} onClick={upload}>Upload {queue.reduce((n, x) => n + (x.sections?.length || 1), 0)}</button>
         </>}
         {msg && <p role="status" style={{ margin: 0 }}>{msg}</p>}
 
@@ -126,8 +143,10 @@ export default function MusicAdmin() {
         {shown.slice(0, limit).map(s => (<div className="mu-card" key={s.id}>
             <div className="mu-song">
                 <div><b>{s.name}</b><small>{s.mood || 'no mood'} · {s.duration.toFixed(1)}s · {Math.round(s.size / 1000)} KB</small></div>
-                <button className="btn ghost sm" disabled={busy} onClick={() => (open?.id === s.id ? setOpen(null) : edit(s))}>{open?.id === s.id ? 'Close' : '✎ Edit'}</button>
-                <button className="btn ghost sm" disabled={busy} onClick={() => remove(s)}>Delete</button>
+                {canManage && <>
+                    <button className="btn ghost sm" disabled={busy} onClick={() => (open?.id === s.id ? setOpen(null) : edit(s))}>{open?.id === s.id ? 'Close' : '✎ Edit'}</button>
+                    <button className="btn ghost sm" disabled={busy} onClick={() => remove(s)}>Delete</button>
+                </>}
             </div>
             {open?.id === s.id && <>
                 <div className="mu-row">
@@ -136,6 +155,8 @@ export default function MusicAdmin() {
                     <input className="in" aria-label="Tags" placeholder="Tags" value={open.tags} onChange={e => setOpen({ ...open, tags: e.target.value })}/>
                 </div>
                 <Trimmer buffer={open.buffer} edit={open.edit} onChange={e => setOpen(o => ({ ...o, edit: e }))}/>
+                <Sections name={open.name} duration={open.buffer.duration} edit={open.edit} list={open.sections} onChange={(sections, edit) => setOpen(o => ({ ...o, sections, edit }))}/>
+                {open.sections?.length > 0 && <button className="btn sm" disabled={busy} onClick={saveSections}>Save {open.sections.length} section{open.sections.length > 1 ? 's' : ''} as new songs</button>}
                 <div className="mu-row">
                     <button className="btn sm" disabled={busy || !open.name.trim()} onClick={() => save(false)}>Save</button>
                     <button className="btn ghost sm" disabled={busy || !open.name.trim()} onClick={() => save(true)}>Save as new song</button>

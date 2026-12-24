@@ -6,6 +6,9 @@ export const UKEY = 'ms_admin_user';      // who is logged in: { id, username, d
 export const getUser = () => { try { return JSON.parse(sessionStorage.getItem(UKEY) ?? 'null'); } catch { return null; } };
 export const setSession = (r) => { try { sessionStorage.setItem(KEY, r.token); sessionStorage.setItem(UKEY, JSON.stringify(r.user)); } catch { /* ignore */ } };
 export const clearSession = () => { try { sessionStorage.removeItem(KEY); sessionStorage.removeItem(UKEY); } catch { /* ignore */ } };
+export const can = (u, p) => u?.role === 'admin' || !!u?.permissions?.includes(p);
+/** Works on their own templates only (a creator, or a limited admin without "templates"). */
+export const ownOnly = (u) => !!u && !can(u, 'templates');
 export const hasToken = () => { try { return !!sessionStorage.getItem(KEY); } catch { return false; } };
 
 export async function call(path, { method = 'GET', body } = {}) {

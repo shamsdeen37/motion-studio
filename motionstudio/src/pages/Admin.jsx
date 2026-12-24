@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Copy, Eye, Pencil, Star, Trash2, Undo2, Upload } from 'lucide-react';
 import { labelOf } from '../templates/meta';
 import { resetCatalog, setDraftBody } from '../templates/catalog';
-import { API, DKEY, KEY, UKEY, call, clearSession, getUser, setSession } from './adminApi';
+import { API, DKEY, KEY, UKEY, call, clearSession, getUser, setSession, can, ownOnly } from './adminApi';
 import TeamPanel from './TeamPanel';
 import MusicAdmin from './MusicAdmin';
 import TemplateLibrary from './TemplateLibrary';
@@ -122,7 +122,7 @@ export default function Admin() {
     const [reelAsk, setReelAsk] = useState(null), [creator, setCreator] = useState('');
     const [tab, setTab] = useState(() => (loadDrafts().length ? 'add' : 'library'));
     const [scratch, setScratch] = useState({ name: '', format: 'vertical', duration: 8, photos: 3 });
-    const isCreator = user?.role === 'creator';
+    const isCreator = ownOnly(user);
     const here = useLocation().pathname.startsWith('/creator') ? '/creator' : '/admin'; // creators work at /creator, admins at /admin
     useEffect(() => { if (user && isCreator !== (here === '/creator')) nav(isCreator ? '/creator' : '/admin', { replace: true }); }, [user, isCreator, here]);
     const setNote = (text, bad = false) => setNoteState(text ? { text, bad } : null);
@@ -135,7 +135,8 @@ export default function Admin() {
     const wrote = async () => { resetCatalog(); await load(); }; // after any change: drop this browser's cache + reload the table
     useEffect(() => { if (authed) guard(load); }, [authed, guard, load]);
     // a token from before accounts existed (or a cleared user entry): ask the server who this is
-    useEffect(() => { if (authed && !user) call('/admin/me').then(r => { setUser(r.user); try { sessionStorage.setItem(UKEY, JSON.stringify(r.user)); } catch { /* ignore */ } }).catch(() => { }); }, [authed, user]);
+    // asked again on every visit, so a change of access shows without logging in again
+    useEffect(() => { if (authed) call('/admin/me').then(r => { setUser(r.user); try { sessionStorage.setItem(UKEY, JSON.stringify(r.user)); } catch { /* ignore */ } }).catch(() => { }); }, [authed]);
 
     // drafts survive a refresh and the trip to the editor preview (sessionStorage = this tab only)
     useEffect(() => { try { sessionStorage.setItem(DKEY, JSON.stringify(drafts.map(({ check, ...d }) => d))); } catch { /* ignore */ } }, [drafts]);
@@ -296,7 +297,8 @@ export default function Admin() {
             <button className="btn ghost sm" title="Featured" aria-label="Featured" aria-pressed={!!t.featured} onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button>{chart}{copy}{del}
         </>;
     };
-    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ...(isCreator ? [['analytics', 'Analytics']] : []), ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(user?.role === 'admin' ? [['analytics', 'Analytics'], ['home', 'Home page'], ['creators', 'Creators'], ['team', 'Team'], ['music', 'Music'], ['filters', 'Categories']] : [])];
+    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ...(isCreator ? [['analytics', 'Analytics']] : []), ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(!isCreator ? [['analytics', 'Analytics'], ['creators', 'Creators']] : []), ...(!isCreator && can(user, 'categories') ? [['home', 'Home page']] : []),
+        ...(user?.role === 'admin' ? [['team', 'Team']] : []), ...(can(user, 'music') ? [['music', 'Music']] : []), ...(can(user, 'categories') ? [['filters', 'Categories']] : [])];
     const idCount = drafts.reduce((m, d) => (d.check?.ok ? (m[d.check.id] = (m[d.check.id] ?? 0) + 1, m) : m), {});
     const okCount = drafts.filter(d => d.check?.ok).length;
 
@@ -376,11 +378,11 @@ export default function Admin() {
 
       {tab === 'creators' && !isCreator && data && <CreatorBoard items={data.items} busy={busy} onApprove={approve} onUnpublish={(ids) => setStatus(ids, 'review')} onOpen={(n) => { setCreator(n); setTab('library'); }}/>}
       {tab === 'analytics' && data && <Analytics items={data.items} isAdmin={!isCreator} initial={stat} key={stat}/>}
-      {tab === 'home' && !isCreator && data && <HomeOrder items={data.items} taxonomy={T} busy={busy} onSave={(taxonomy) => guard(async () => { await call('/admin/taxonomy', { method: 'PUT', body: { taxonomy } }); await wrote(); setTax(null); setNote('Home page order saved.'); })}/>}
+      {tab === 'home' && !isCreator && can(user, 'categories') && data && <HomeOrder items={data.items} taxonomy={T} busy={busy} onSave={(taxonomy) => guard(async () => { await call('/admin/taxonomy', { method: 'PUT', body: { taxonomy } }); await wrote(); setTax(null); setNote('Home page order saved.'); })}/>}
       {tab === 'team' && user?.role === 'admin' && <TeamPanel meId={user.id}/>}
-      {tab === 'music' && user?.role === 'admin' && <MusicAdmin/>}
+      {tab === 'music' && can(user, 'music') && <MusicAdmin user={user}/>}
 
-      {tab === 'filters' && !isCreator && <>
+      {tab === 'filters' && can(user, 'categories') && <>
       <h3 style={{ marginTop: 28 }}>Categories, festivals &amp; languages</h3>
       {tax == null ? <button className="btn ghost sm" disabled={!T} onClick={() => setTax(pretty(T))}>Edit filter chips (JSON)</button> : <>
         <textarea className="in" rows={14} spellCheck={false} style={{ fontFamily: 'monospace', fontSize: 12, width: '100%' }} value={tax} onChange={e => setTax(e.target.value)}/>

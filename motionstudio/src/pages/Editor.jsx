@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
-import { DKEY, call, getUser, hasToken } from './adminApi';
+import { DKEY, call, getUser, hasToken, ownOnly } from './adminApi';
 import { exportMp4 } from '../video/export/exporter';
 import { useSlots } from '../hooks/useSlots';
 import { EXTRA_MAX, slotMap } from '../hooks/slotMap';
@@ -700,7 +700,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             if (admin.mode === 'live') {
                 const r = await call(`/admin/templates/${admin.id}`, { method: 'PUT', body: { body: tpl } });
                 resetCatalog(); // this browser forgets its cached copy; visitors pick it up within a few minutes
-                const where = getUser()?.role === 'creator' ? 'Saved as a draft. Go back to My templates and press “Send to review” when it is ready.' : admin.state === 'review' ? 'Saved. It is still in review — approve it on the Admin page to publish.' : 'Saved — the live JSON is updated. Visitors see it within a few minutes.';
+                const where = ownOnly(getUser()) ? 'Saved as a draft. Go back to My templates and press “Send to review” when it is ready.' : admin.state === 'review' ? 'Saved. It is still in review — approve it on the Admin page to publish.' : 'Saved — the live JSON is updated. Visitors see it within a few minutes.';
                 setMsg((r.warnings?.length ? `${where} Warnings: ${r.warnings.join(' ')}` : where) + musicNote);
             } else {
                 const list = JSON.parse(sessionStorage.getItem(DKEY) ?? '[]'), d = list.find(x => x.key === admin.draftKey);
@@ -1060,7 +1060,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
 
       <main className={'ed-stage' + (fs ? ' fs' : '')}>
         <div className="ed-tools">
-          <Link to={admin ? (getUser()?.role === 'creator' ? '/creator' : '/admin') : studio ? '/studio' : `/editor/${base.id}${saved_?.p ? `?p=${saved_.p}` : ''}`} className="btn sm ghost" title={admin ? 'Back to admin' : 'Back to templates'}><ChevronLeft size={14}/></Link>
+          <Link to={admin ? (ownOnly(getUser()) ? '/creator' : '/admin') : studio ? '/studio' : `/editor/${base.id}${saved_?.p ? `?p=${saved_.p}` : ''}`} className="btn sm ghost" title={admin ? 'Back to admin' : 'Back to templates'}><ChevronLeft size={14}/></Link>
           <button className={'btn sm ghost ed-desk' + (layout.left ? ' lit' : '')} onClick={() => L({ left: !layout.left })} title="Show / hide the media panel"><PanelLeft size={14}/></button>
           <button className={'btn sm ghost' + (big ? ' lit' : '')} onClick={() => { setBig(b => !b); setSheet(null); }} title={big ? 'Show the panels again' : 'Bigger video'} aria-label={big ? 'Show the panels again' : 'Bigger video'}>{big ? <SmallIcon size={14}/> : <BigIcon size={14}/>}</button>
           <button className="btn sm ghost" onClick={() => goFs(true)} title="Full screen preview" aria-label="Full screen preview"><Maximize size={14}/></button>
@@ -1077,7 +1077,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           <button className="btn sm ghost ed-desk" onClick={() => openRef.current?.click()} title="Open project JSON"><FolderOpen size={14}/></button>
           {edited && <button className="btn sm ghost ed-desk" onClick={() => { if (window.confirm('Discard all your edits and restore the original template?')) { reset(); setSelRaw(null); } }}>Reset</button>}
           {admin && admin.mode !== 'preview' && <button className={'btn sm' + (dirty ? '' : ' ghost')} disabled={saving || !dirty} onClick={adminSave} title={admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save your alignment/layout changes (stays unpublished)' : 'Update the live template JSON') : 'Write these changes back to the admin review list'}><Upload size={14}/> {saving ? 'Saving…' : dirty ? (admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save changes' : 'Save & update live') : 'Save to draft') : 'Saved ✓'}</button>}
-          {admin?.mode === 'live' && admin.state === 'review' && getUser()?.role !== 'creator' && <button className="btn sm" disabled={saving || dirty} title={dirty ? 'Save your changes first' : 'Publish this template to visitors'} onClick={async () => { try { const { results } = await call('/admin/status', { method: 'POST', body: { ids: [admin.id], status: 'approved' } }); if (!results[0]?.ok) throw new Error(results[0].errors.join(' ')); resetCatalog(); setMsg('Approved — this template is now available to visitors. Reopen it from Admin to keep editing the live copy.'); } catch (e) { setMsg(`Could not approve: ${e.message}`); } }}>Approve &amp; publish</button>}
+          {admin?.mode === 'live' && admin.state === 'review' && !ownOnly(getUser()) && <button className="btn sm" disabled={saving || dirty} title={dirty ? 'Save your changes first' : 'Publish this template to visitors'} onClick={async () => { try { const { results } = await call('/admin/status', { method: 'POST', body: { ids: [admin.id], status: 'approved' } }); if (!results[0]?.ok) throw new Error(results[0].errors.join(' ')); resetCatalog(); setMsg('Approved — this template is now available to visitors. Reopen it from Admin to keep editing the live copy.'); } catch (e) { setMsg(`Could not approve: ${e.message}`); } }}>Approve &amp; publish</button>}
           <button className="btn sm ed-export" aria-label="Export" onClick={() => openTab('export')}><Download size={14}/> Export</button>
           <button className={'btn sm ghost ed-desk' + (layout.right ? ' lit' : '')} onClick={() => L({ right: !layout.right })} title="Show / hide the inspector"><PanelRight size={14}/></button>
         </div>

@@ -51,7 +51,7 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
             </div>}
             {prog && <><progress max={prog.total} value={prog.frame}/><button className="btn ghost sm" onClick={onCancel}>Cancel export</button></>}
             {url && <><video src={url} controls playsInline/><a className="btn" href={url} download={fileName}>Download MP4</a></>}
-            {reelUrl && <section><ReelPlayer reel={reel}/></section>}
+            {reelUrl && <section><ReelPlayer reel={reel} small/></section>}
             <section>
                 <h2>Music</h2>
                 <p>{music || 'No music added. This is optional.'}</p>

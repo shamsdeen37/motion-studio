@@ -6,6 +6,7 @@ import compression from 'compression';
 import * as S from './store.js';
 import * as U from './users.js';
 import * as M from './music.js';
+import { hold, pendingRoutes } from './musicPending.js';
 
 const { DATABASE_URL, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_SECRET, CORS_ORIGIN, PORT = 8787 } = process.env;
 if (!DATABASE_URL || !ADMIN_SECRET) { console.error('Set DATABASE_URL and ADMIN_SECRET (see .env.example). ADMIN_PASSWORD is needed once, to create the first admin.'); process.exit(1); }
@@ -97,7 +98,11 @@ app.get('/api/music/:id', h(async (req, res) => {
 // Admin only (licensing): { mime, size } -> signed upload instructions + a "ref". The browser sends the file straight to the storage provider, then POSTs the metadata with that ref.
 app.get('/api/admin/music', ...allow('music'), h(async (req, res) => res.json({ items: await M.list(req.query, true), storage: { provider: M.storage.name, ready: M.storage.ready } })));
 app.post('/api/admin/music/upload-url', ...allow('music'), h(async (req, res) => res.json(await M.signUpload(req.body ?? {}))));
-app.post('/api/admin/music', ...allow('music'), h(async (req, res) => res.status(201).json({ track: await M.register(req.body ?? {}, req.user.id) })));
+app.post('/api/admin/music', ...allow('music'), h(async (req, res) => {
+    let track = await M.register(req.body ?? {}, req.user.id);
+    if (!U.can(req.user, 'music_manage')) track = await M.update(track.id, { active: false });
+    res.status(201).json({ track });
+}));
 app.patch('/api/admin/music/:id', ...allow('music_manage'), h(async (req, res) => res.json({ track: await M.update(req.params.id, req.body ?? {}) })));
 
 // ---------------------------------------------------------------- music server (MUSIC_URL), for creators and limited admins
@@ -130,9 +135,14 @@ app.post('/api/music-store/index', ...allow('music'), ready, express.text({ type
     if (!U.can(req.user, 'music_manage')) {
         const have = await songIds();
         if (remove.length || add.some(s => have.has(s.id))) throw deny('You can add new songs, but not change or delete existing ones.');
+        await hold(add, req.user.id); // not live yet
+        const list = await fetch(`${MUSIC_URL}/index.json`, { cache: 'no-store' });
+        return res.json(await list.json());
     }
     await forward(res, '/index', { method: 'POST', body: JSON.stringify({ ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) }), headers: {} });
 }));
+
+pendingRoutes(app, { auth, h, forward });
 
 // ---------------------------------------------------------------- admin
 // Admin: sees and controls everything. Creator: sees only their own templates and can change them only until they are published.

@@ -5,6 +5,7 @@ import { ChevronLeft, Download, Film, Image as ImageIcon, Music, Pause, Pencil, 
 import Stage from '../editor/Stage';
 import MusicLibrary from '../editor/MusicLibrary';
 import { reelOf } from '../editor/EntryGate';
+import ReelPlayer from '../components/ReelPlayer';
 import AddingImages, { FillRest } from '../components/AddingImages';
 import { AUDIO_EXT, VIDEO_EXT } from '../audio/extract';
 import './template.css';
@@ -50,10 +51,11 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
             </div>}
             {prog && <><progress max={prog.total} value={prog.frame}/><button className="btn ghost sm" onClick={onCancel}>Cancel export</button></>}
             {url && <><video src={url} controls playsInline/><a className="btn" href={url} download={fileName}>Download MP4</a></>}
+            {reelUrl && <section><ReelPlayer reel={reel}/></section>}
             <section>
                 <h2>Music</h2>
                 <p>{music || 'No music added. This is optional.'}</p>
-                {reelUrl && <p>For the original song, open the <a href={reelUrl} target="_blank" rel="noreferrer">reference reel</a>, download its music or video, then upload that file here.</p>}
+                {reelUrl && <p>For the original song, download the music or video from the <a href={reelUrl} target="_blank" rel="noreferrer">reference reel</a>, then upload that file here.</p>}
                 <Pick accept={['audio/*', 'video/*', ...[...AUDIO_EXT, ...VIDEO_EXT].map(e => '.' + e)].join(',')} icon={Music} onFiles={f => onMusic(f[0])}>Upload music or video</Pick>
                 <MusicLibrary onPick={onMusic} template={template} limit={3} title="Or use royalty-free music"/>
             </section>

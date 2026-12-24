@@ -1,0 +1,4 @@
+.reel{display:flex;flex-direction:column;gap:8px;min-width:0}
+.reel h2{font-size:15px;margin:0}
+.reel video,.reel iframe{width:100%;height:min(60dvh,460px);border:0;border-radius:12px;background:#000;flex:none}
+.reel a{align-self:center;color:var(--m);font-size:13px;text-decoration:underline}

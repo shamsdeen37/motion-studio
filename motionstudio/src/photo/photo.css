@@ -21,3 +21,8 @@
 .pe nav button:not(.btn){flex:1 0 auto;background:none;border:0;border-bottom:3px solid transparent;border-radius:0}.pe nav button.on:not(.btn){border-bottom-color:var(--p)}
 .pe-pic canvas.pe-before{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none}
 .pe-split{display:flex;gap:10px;align-items:center;padding:8px 12px;font-size:12px}.pe-split input{flex:1}
+.pe-head{display:flex;justify-content:space-between;align-items:center;padding:6px 14px;font-size:14px}.pe .pe-head button:not(.btn){border:0;background:none;padding:6px}
+.pe-tools{flex-wrap:wrap;max-height:30vh;overflow-y:auto}.pe .pe-tools label:not(.pe-add){flex:1 1 100%}.pe-tpl{width:100%;min-width:0}
+.pe input[type=range]{width:100%;accent-color:var(--p);height:28px}
+.pe nav{gap:2px;border-top:1px solid var(--line)}.pe nav button:not(.btn){flex:0 0 68px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;padding:6px 2px;white-space:nowrap}
+.pe nav button.on:not(.btn){color:var(--p)}.pe header{overflow-x:auto}.pe header>*{flex:none}.pe header small{flex:1 1 auto}

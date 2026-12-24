@@ -36,7 +36,7 @@ export function lookWash(look, k = 1) {
 const L = (cat, id, name, p, w) => (w ? { cat, id, name, p, w } : { cat, id, name, p });
 
 export const LOOK_CATEGORIES = [
-    ['basic', 'Basic'], ['portrait', 'Portrait'], ['life', 'Life'], ['scenery', 'Scenery'], ['food', 'Food'],
+    ['grad', 'Gradient'], ['basic', 'Basic'], ['portrait', 'Portrait'], ['life', 'Life'], ['scenery', 'Scenery'], ['food', 'Food'],
     ['pro', 'Pro'], ['movie', 'Movie'], ['retro', 'Retro'], ['night', 'Night'], ['bw', 'B&W'], ['tint', 'Colour'],
 ];
 
@@ -249,3 +249,11 @@ const MOODS = [['soft', 'Soft', 'portrait', { con: 0.95, bri: 1.06 }], ['rich', 
 const TONES = [['amber', 'Amber', '#ff9f1c'], ['teal', 'Teal', '#0fb5ae'], ['rose', 'Rose', '#ff5d8f'], ['mint', 'Mint', '#7ae582'],
     ['azure', 'Azure', '#2f80ed'], ['violet', 'Violet', '#8b5cf6'], ['honey', 'Honey', '#ffd166'], ['slate', 'Slate', '#64748b']];
 for (const [m, mood, cat, p] of MOODS) for (const [t, tone, c] of TONES) LOOKS.push(L(cat, `x-${m}-${t}`, `${mood} ${tone}`, p, [[c, 'soft-light', 0.45]]));
+
+// 30 two-colour grades x 10 styles = 300 more looks.
+const DUOS = `teal-orange 00707f ff9a45,golden 7a3b12 ffd77a,peach 8a4a62 ffc4a0,rose 6d2448 ffb8cc,sunset 4b1d6b ff8a3d,ocean 06365c 7fe3e0,arctic 1d3f78 d8f4ff,forest 123d2c d5e88a,emerald 00463f a8ffcf,lavender 3d3470 f0c6ff,cyber 2a007a 00f0ff,neon-pink 12106b ff4fd8,berry 4a0d5c ff6f91,lava 3d0505 ff7a2f,coffee 33201a e8cfae,sepia 3a2812 f2dcb0,midnight 050d2e 8fa8d8,aurora 0d2a66 9dffb0,marigold 5c1a3e ffb000,peacock 002a6b 2fe0b0,kumkum 5a0b12 ffc86b,plum 2e1747 ffab5e,storm 1b222e a9c4ea,mint 0e4a52 c9ffe5,candy 3b4bd8 ff9ec4,autumn 3f2a14 ff9f43,denim 14284b e8d3b0,cherry 210a2b ff5470,olive 2b2f16 e9d9a0,mono 222222 dddddd`.split(',').map(x => x.split(' '));
+const FINISH = [['Natural', {}, .35], ['Soft', { con: .9, bri: 1.06 }, .3], ['Cinema', { con: 1.2, sat: .9 }, .6], ['Vivid', { sat: 1.4, con: 1.1 }, .45], ['Matte', { con: .85, bri: 1.08 }, .4], ['Film', { s: .2, sat: .85 }, .5], ['Moody', { bri: .85, con: 1.2, sat: .8 }, .65], ['Bright', { bri: 1.15 }, .25], ['Bold', { con: 1.15 }, .85], ['Duo', { g: 1, con: 1.1 }, .9]];
+for (const [n, lo, hi] of DUOS) for (const [style, p, a] of FINISH) {
+    const name = `${n.replace('-', ' ')} ${style}`;
+    LOOKS.push(L('grad', `g-${n}-${style.toLowerCase()}`, name[0].toUpperCase() + name.slice(1), p, [[`#${lo}`, 'soft-light', a], [`#${hi}`, 'soft-light', r3(a * .8)]]));
+}

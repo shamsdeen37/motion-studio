@@ -12,9 +12,11 @@ import { removeBg } from '../editor/bgRemoval';
 import { IMAGE_ACCEPT, toUsableImage } from '../media/formats';
 import Templates from './Templates';
 import { EFFECTS, LIGHT } from './tone';
+import { Check, Contrast, Crop, Droplets, Frame, Layers, LayoutGrid, LayoutTemplate, Paintbrush, Pipette, Scissors, SlidersHorizontal, Smile, Sparkles, Spline, Sun, Type, Wand2 } from 'lucide-react';
 import './photo.css';
 
 const TABS = ['Templates', 'Crop', 'Cut out', 'Brush', 'Layers', 'Enhance', 'Light', 'Effects', 'Looks', 'Gradients', 'Adjust', 'Curves', 'Colour mix', 'Frames', 'Collage', 'Text', 'Stickers'];
+const ICONS = { Templates: LayoutTemplate, Crop, 'Cut out': Scissors, Brush: Paintbrush, Layers, Enhance: Wand2, Light: Sun, Effects: Sparkles, Looks: Contrast, Gradients: Droplets, Adjust: SlidersHorizontal, Curves: Spline, 'Colour mix': Pipette, Frames: Frame, Collage: LayoutGrid, Text: Type, Stickers: Smile };
 const RATIOS = [['Full', 0], ['1:1', 1], ['4:5', 4 / 5], ['9:16', 9 / 16], ['16:9', 16 / 9]];
 const STICKERS = ['❤️', '🔥', '✨', '🎉', '😂', '😍', '👑', '⭐', '🌸', '🎂', '🪔', '👍'];
 
@@ -150,7 +152,7 @@ function Inner({ rec, project, bmp, file, start }) {
             <button className="btn ghost sm" disabled={!h.future.length} onClick={() => set(redoState(cur.current))}>Redo</button>
             <button className="btn ghost sm" onClick={() => setCompare(x => !x)} aria-pressed={compare}>Compare</button>
             <button className="btn ghost sm" onClick={saveBoth}>Before + after</button>
-            <button className="btn sm" onClick={() => save('jpeg')}>JPG</button>
+            <button className="btn sm" onClick={() => save('jpeg')}>Save</button>
             <button className="btn sm" onClick={() => save('png')}>PNG</button>
         </header>
         <main><div className="pe-pic" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
@@ -161,7 +163,8 @@ function Inner({ rec, project, bmp, file, start }) {
         </div></main>
         <footer>
             {compare && !cropping && <div className="pe-split">Before<input type="range" aria-label="Before and after divider" min={0} max={100} value={split} onChange={e => setSplit(+e.target.value)}/>After</div>}
-            <div className="pe-tools">
+            {tab && <div className="pe-head"><b>{tab}</b><button aria-label="Done" onClick={() => setTab('')}><Check size={20}/></button></div>}
+            {(tab || t || busy) && <div className="pe-tools">
                 {tab === 'Templates' && <><Templates bmp={bmp} s={s} commit={commit}/>{s.grade && slide('strength', s.grade.strength, (d, v) => { d.grade.strength = v; }, 0)}</>}
                 {(tab === 'Light' || tab === 'Effects') && (tab === 'Light' ? LIGHT : EFFECTS).map(([k, min]) => slide(k, s.tone?.[k] ?? 0, (d, v) => { d.tone = { ...d.tone, [k]: v }; }, min))}
                 {cropping && <>{RATIOS.map(([l, r]) => <button key={l} onClick={() => ratio(r)}>{l}</button>)}
@@ -204,8 +207,8 @@ function Inner({ rec, project, bmp, file, start }) {
                 {t && !cropping && <><label>Size<input type="range" min={3} max={60} value={t.size} onPointerDown={() => { merging.current = 'armed'; }} onPointerUp={end} onChange={e => commit(d => { d.texts.find(i => i.id === sel).size = +e.target.value; })}/></label>
                     {!t.sticker && <input type="color" aria-label="Text colour" value={t.color} onChange={e => commit(d => { d.texts.find(i => i.id === sel).color = e.target.value; })}/>}
                     <button onClick={() => { commit(d => { d.texts = d.texts.filter(i => i.id !== sel); }); setSel(null); }}>Delete</button></>}
-            </div>
-            <nav>{TABS.map(x => <button key={x} className={tab === x ? 'on' : ''} onClick={() => setTab(x)}>{x}</button>)}</nav>
+            </div>}
+            <nav>{TABS.map(x => { const Icon = ICONS[x]; return <button key={x} className={tab === x ? 'on' : ''} onClick={() => setTab(tab === x ? '' : x)}><Icon size={22}/><span>{x}</span></button>; })}</nav>
         </footer>
     </div>);
 }

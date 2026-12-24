@@ -185,6 +185,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const { slots, adding, load, loadInto, loadMany, addExtras, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio, extra: { base: sm.extraBase, max: EXTRA_MAX } }); // empty slots start with built-in demo images (preview only); extras never do
     const mobile = useMobile(), screen = useViewport();
     const [layout, setLayout] = useState(loadLayout), [sheet, setSheet] = useState(null);
+    useEffect(() => { if (mobile && studio) setSheet('filt'); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- video editor opens on the ready-made looks
     const [tab, setTab] = useState('media');
     const [out, setOut] = useState({});
     const [dtab, setDtab] = useState('Filter');

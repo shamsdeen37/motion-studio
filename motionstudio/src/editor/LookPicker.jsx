@@ -35,7 +35,7 @@ function Thumb({ look, src, on, onClick }) {
  */
 export default function LookPicker({ photo, layer, onPick }) {
     const cur = currentLook(layer), src = useThumb(photo);
-    const [cat, setCat] = useState(cur?.look.cat ?? 'basic'), [kLocal, setK] = useState(DEFAULT_STRENGTH);
+    const [cat, setCat] = useState(cur?.look.cat ?? 'grad'), [kLocal, setK] = useState(DEFAULT_STRENGTH);
     const k = cur?.k ?? kLocal, none = !!layer && !layer.filter && !layer.wash;
     const pick = (look) => onPick(look, k, false);
     return (<div className="lk-wrap">

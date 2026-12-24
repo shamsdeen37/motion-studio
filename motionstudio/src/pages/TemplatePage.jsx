@@ -77,7 +77,7 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
                 })}
                 <AddingImages adding={adding}/>
                 <div className="tp-bulk">
-                    {items.length > 1 && !adding && <Pick accept={IMAGE_ACCEPT} multiple icon={ImageIcon} onFiles={onPhotos}>Choose all photos at once</Pick>}
+                    {items.length > 1 && !adding && <Pick accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} multiple icon={ImageIcon} onFiles={onPhotos}>Choose all photos and videos at once</Pick>}
                     {!adding && <FillRest have={repeatable} missing={items.length - done} onFill={onFillRest}/>}
                 </div>
             </section>}

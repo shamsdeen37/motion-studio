@@ -934,21 +934,32 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
                 setMsg(null);
             } catch (e) { setMsg(e.message); }
         };
+        // several photos and videos at once, starting at the tapped spot; videos take the video spots first
+        const onFiles = async (files, from = 0) => {
+            const free = items.map((_, k) => (from + k) % items.length);
+            const take = (ok) => { const n = free.find(ok); if (n !== undefined) free.splice(free.indexOf(n), 1); return n; };
+            const videoFiles = files.filter(f => !isImageFile(f));
+            let skipped = 0;
+            const plan = videoFiles.map(f => [(files.length > 1 ? take(n => items[n].note) : undefined) ?? take(n => items[n].canVideo), f, onVideo]);
+            for (const f of files.filter(isImageFile)) plan.push([take(n => items[n].canPhoto), f, onPhoto]);
+            for (const [n, f, run] of plan) { if (n === undefined) skipped++; else await run(n, f); }
+            if (skipped) setMsg(`${skipped} file${skipped > 1 ? 's' : ''} had no spot left.`);
+        };
         const closeGate = () => { setGate(null); setTime(0); setPlaying(true); }; // show the finished video
         return <>
         {gate && base.requiredImages > 0 && <EntryGate step={gate} name={base.name} template={base} adding={adding} onFillRest={fillRest} slots={slots.slice(0, base.requiredImages)} cutTotal={cutTotal} cutDone={cutDone}
             cutLabel={busyCount ? cutLabel(Object.values(cutJobs).find(j => j.phase !== 'queued') ?? Object.values(cutJobs)[0]) : ''}
             reel={base.reel} music={tpl.audio || tpl.audioClips?.length} status={err ?? msg} onImport={importAudio} onClose={closeGate}
-            items={items} onPhoto={onPhoto} onVideo={onVideo}
+            items={items}
             onPick={(i) => { target.current = i; pick.current?.click(); }}/>}
-        <input ref={pick} type="file" hidden multiple accept={IMAGE_ACCEPT} onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
+        <input ref={pick} type="file" hidden multiple accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { onFiles([...(e.target.files ?? [])], target.current ?? 0); e.target.value = ''; }}/>
         <TemplatePage template={base} adding={adding} onFillRest={fillRest} name={base.name} templateId={base.id} recordId={saved_.rid} recordName={saved_.name}
             onOpen={(rid) => { const p = rid.split(':')[2]; setQuery(p ? { p } : {}); }} onNew={async (name) => {
                 const p = Date.now().toString(36);
                 await putProject({ id: `${templateRecordId(base.id)}:${p}`, name, templateId: base.id, updated: Date.now(), project: base, files: { images: [] } }).catch(() => { });
                 setQuery({ p });
             }} reel={base.reel} items={items} stage={{ tpl, sources: stageSources, time, fontTick: fontTick + videos.tick }}
-            playing={playing} setPlaying={setPlaying} onPhoto={onPhoto} onPhotos={onPhotos}
+            playing={playing} setPlaying={setPlaying} onPhoto={onPhoto} onPhotos={onFiles}
             onVideo={onVideo} onMusic={importAudio} music={(tpl.audioClips ?? []).find(c => String(c.id).startsWith('music'))?.name ?? tpl.audio?.name}
             ready={restored && items.every(x => x.filled)} busy={busyCount > 0} prog={prog} url={url} fileName={`${tpl.id}.mp4`}
             onExport={doExport} onCancel={() => abort.current?.abort()} onEdit={() => { setPlaying(false); setQuery(q => { q.set('edit', '1'); return q; }); }} status={err ?? msg} saved={saved}/>

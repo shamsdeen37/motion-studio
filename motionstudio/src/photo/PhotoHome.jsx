@@ -31,9 +31,9 @@ export default function PhotoHome() {
     return (<div className="wrap sec">
         <div className="phead"><h1>Photo editor</h1><label className="btn" style={{ cursor: 'pointer' }}>New project<input type="file" hidden accept={IMAGE_ACCEPT} onChange={e => { pick(e.target.files[0]); e.target.value = ''; }}/></label></div>
         {error && <p role="alert">{error}</p>}
-        {list === null ? <p>Loading…</p> : !list.length ? <p>No photos yet. Choose New project and pick a photo.</p> : <div className="pgrid">{list.map(r => (
+        {list === null ? <p>Loading…</p> : !list.length ? <p>No photos yet. Choose New project and pick a photo.</p> : [['Edited photos', list.filter(r => r.edited)], ['Not edited yet', list.filter(r => !r.edited)]].filter(([, l]) => l.length).map(([title, l]) => <section key={title}><h2>{title}</h2><div className="pgrid">{l.map(r => (
             <ProjectCard key={r.id} rec={r} to={`/photo/${r.id}`} onRename={() => setRenaming(r)}
-                onDelete={() => { if (window.confirm(`Delete “${r.name}”? This cannot be undone.`)) removeProject(r).then(refresh); }}/>))}</div>}
+                onDelete={() => { if (window.confirm(`Delete “${r.name}”? This cannot be undone.`)) removeProject(r).then(refresh); }}/>))}</div></section>)}
         {picked && <NameDialog title="New photo project" initial={baseName(picked.name)} onSubmit={create} onCancel={() => setPicked(null)}/>}
         {renaming && <NameDialog title="Rename project" initial={renaming.name} action="Rename" onSubmit={rename} onCancel={() => setRenaming(null)}/>}
     </div>);

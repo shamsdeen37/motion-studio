@@ -3,7 +3,7 @@
 .reel video,.reel iframe{width:100%;height:min(60dvh,460px);border:0;border-radius:12px;background:#000;flex:none}
 /* small: Instagram will not lay out narrower than about 326px, so it is drawn at that size and scaled down */
 .reel.small{align-items:center}
-.reel.small .reel-box{width:150px;height:267px;overflow:hidden;border-radius:10px;background:#000}
-.reel.small iframe{width:326px;height:580px;border-radius:0;transform:scale(.46);transform-origin:0 0}
+.reel.small .reel-box{width:150px;height:216px;flex:none;overflow:hidden;border-radius:10px;background:#000}
+.reel.small iframe{width:326px;max-width:none;height:470px;border-radius:0;transform:scale(.46);transform-origin:0 0}
 .reel.small video{height:100%;border-radius:0;object-fit:contain}
 .reel a{align-self:center;color:var(--m);font-size:13px;text-decoration:underline}

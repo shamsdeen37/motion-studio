@@ -930,7 +930,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             try {
                 setMsg(`Loading “${file.name}”…`);
                 const info = await videos.add(file, uid('video'));
-                commit(d => { for (const l of d.imageLayers) if (l.slot === n && (!l.vid || l.swap)) Object.assign(l, { vid: info.src, vidDur: +info.duration.toFixed(3), name: info.name, offset: 0, volume: 1, swap: true }); });
+                commit(d => { for (const l of d.imageLayers) if (l.slot === n && (!l.vid || l.swap)) Object.assign(l, { vid: info.src, vidDur: +info.duration.toFixed(3), name: info.name, offset: 0, volume: 0, swap: true }); });
                 setMsg(null);
             } catch (e) { setMsg(e.message); }
         };

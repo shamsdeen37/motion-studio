@@ -986,6 +986,12 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </div>}
 
         {tab === 'media' && <>
+          {admin && tpl.imageLayers.some(l => Number.isInteger(l.slot) && !l.vid) && <div className="ed-panel">
+            <p className="ed-hint">What users can add in each spot</p>
+            {[...new Set(tpl.imageLayers.filter(l => !l.vid).map(l => l.slot).filter(Number.isInteger))].sort((a, b) => a - b).map(slot => <label key={slot} className="ed-hint">Spot {slot + 1}{selLayer?.slot === slot ? ' (selected)' : ''}
+              <select className="in" value={tpl.imageLayers.find(l => l.slot === slot).accept ?? 'either'} onChange={e => { const v = e.target.value; commitM(d => { for (const l of d.imageLayers) if (l.slot === slot) l.accept = v; }); }}>
+                <option value="either">Photo or video</option><option value="recommend">Video recommended (photo allowed)</option><option value="photo">Photo only</option><option value="video">Video only</option></select></label>)}
+          </div>}
           <div className="ed-addtiles">{[['Add photos', ImageIcon, IMAGE_ACCEPT, addMoreImages], ['Add videos', Play, VIDEO_ACCEPT, (f) => addVideos(f, time)]].map(([n, Icon, accept, run]) => <label key={n}><Icon size={22}/>{n}<input type="file" hidden multiple accept={accept} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) run(f); e.target.value = ''; }}/></label>)}</div>
           {studio && <>
             <p className="ed-hint"><Link to="/studio">← My projects</Link> · {saved}</p>

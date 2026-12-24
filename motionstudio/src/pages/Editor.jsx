@@ -916,7 +916,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const swapped = (n) => tpl.imageLayers.find(l => l.swap && l.slot === n);
         const items = slots.slice(0, base.requiredImages).map((p, n) => {
             const v = swapped(n), accept = tpl.imageLayers.find(l => l.slot === n)?.accept ?? 'either';
-            return { filled: !!v || (accept !== 'video' && !!(p && !p.demo)), canPhoto: accept !== 'video', photo: !v && !!(p && !p.demo), thumb: v ? videos.files[v.vid]?.thumb : p?.url, canVideo: accept !== 'photo' && !cutNeeded.includes(n) };
+            return { filled: !!v || (accept !== 'video' && !!(p && !p.demo)), canPhoto: accept !== 'video', note: accept === 'video' ? 'Video needed' : accept === 'recommend' && !cutNeeded.includes(n) ? 'Video recommended' : '', photo: !v && !!(p && !p.demo), thumb: v ? videos.files[v.vid]?.thumb : p?.url, canVideo: accept !== 'photo' && !cutNeeded.includes(n) };
         });
         const dropVideo = (n) => commit(d => { for (const l of d.imageLayers) if (l.swap && l.slot === n) { delete l.vid; delete l.vidDur; delete l.swap; delete l.volume; delete l.offset; } });
         const onPhoto = async (n, file) => { if (swapped(n)) dropVideo(n); if (!(await load(n, file).catch(() => false))) setMsg('Could not open that picture.'); };

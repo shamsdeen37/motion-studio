@@ -57,3 +57,12 @@ a{color:inherit;text-decoration:none}h1,h2,h3{margin:0}
 .proj{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 .proj>a{flex:1;min-width:160px}
 @media(min-width:1600px){.wrap{max-width:1440px}}
+
+/* scrollbars: slim, rounded, in the accent colour. Rows that hide theirs still do. */
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--p) 55%,transparent) transparent}
+@supports not selector(::-webkit-scrollbar-thumb){html{scrollbar-color:var(--p) var(--bg)}}
+@supports not (scrollbar-color:auto){
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--p);border-radius:99px}
+}

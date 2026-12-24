@@ -61,11 +61,20 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
             </section>
             {items.length > 0 && <section>
                 <h2>Photos and videos ({done}/{items.length})</h2>
-                <div className="tp-slots">{items.map((s, i) => (<div key={i}>
+                {['Video recommended', 'Video needed', ''].map(note => {
+                    const group = items.map((s, i) => [s, i]).filter(([s]) => (s.note ?? '') === note);
+                    if (!group.length) return null;
+                    return (<div key={note}>
+                        {note ? <><h3>{note}</h3>{note === 'Video recommended' && <p>These spots look best with video. A photo works too.</p>}</>
+                            : items.some(s => s.note) && <h3>Photos or videos</h3>}
+                        <div className="tp-slots">{group.map(([s, i]) => (<div key={i}>
                     <div className="tp-thumb">{s.thumb && <img src={s.thumb} alt=""/>}<b>{i + 1}</b></div>
+                    {s.canVideo && s.note && <Pick accept={VIDEO_ACCEPT} icon={Film} onFiles={f => onVideo(i, f[0])}>Video</Pick>}
                     {s.canPhoto && <Pick accept={IMAGE_ACCEPT} icon={ImageIcon} onFiles={f => onPhoto(i, f[0])}>Photo</Pick>}
-                    {s.canVideo && <Pick accept={VIDEO_ACCEPT} icon={Film} onFiles={f => onVideo(i, f[0])}>Video</Pick>}
-                </div>))}</div>
+                    {s.canVideo && !s.note && <Pick accept={VIDEO_ACCEPT} icon={Film} onFiles={f => onVideo(i, f[0])}>Video</Pick>}
+                        </div>))}</div>
+                    </div>);
+                })}
                 <AddingImages adding={adding}/>
                 <div className="tp-bulk">
                     {items.length > 1 && !adding && <Pick accept={IMAGE_ACCEPT} multiple icon={ImageIcon} onFiles={onPhotos}>Choose all photos at once</Pick>}

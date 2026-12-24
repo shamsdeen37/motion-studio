@@ -173,7 +173,7 @@
 /* ======================================================= more room for the video, closable panels, easier scrolling */
 .ed-sheet-x{display:flex;align-items:center;gap:5px;margin:0 0 0 auto;padding:4px 6px;background:none;border:0;color:var(--m);font-size:12px;cursor:pointer}
 .ed-sheet-x:hover{color:#fff}
-.ed-left,.ed-right{overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#55555e transparent;padding-top:6px;padding-bottom:40px}
+.ed-left,.ed-right{overscroll-behavior:contain;scrollbar-width:thin;padding-top:6px;padding-bottom:40px}
 .ed-tabs{top:-6px;margin-top:0}
 .ed-subtabs{display:flex;gap:4px;margin-bottom:10px}
 .ed-subtabs button{flex:1;padding:7px 4px;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--m);font-size:12px;cursor:pointer}

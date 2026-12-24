@@ -19,3 +19,5 @@
 .pe-card canvas{width:66px;height:66px;object-fit:cover;border-radius:6px}.pe button.pe-card.on:not(.btn){border-color:var(--p)}
 .pe button.pe-magic:not(.btn){background:var(--p);border-color:var(--p);font-weight:700}
 .pe nav button:not(.btn){flex:1 0 auto;background:none;border:0;border-bottom:3px solid transparent;border-radius:0}.pe nav button.on:not(.btn){border-bottom-color:var(--p)}
+.pe-pic canvas.pe-before{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none}
+.pe-split{display:flex;gap:10px;align-items:center;padding:8px 12px;font-size:12px}.pe-split input{flex:1}

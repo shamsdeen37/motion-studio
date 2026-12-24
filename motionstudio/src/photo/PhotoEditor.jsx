@@ -10,9 +10,10 @@ import { toSource } from './edit';
 import { BANDS, COLLAGES, CURVE_POINTS, CURVES, FRAMES } from './pro';
 import { removeBg } from '../editor/bgRemoval';
 import { IMAGE_ACCEPT, toUsableImage } from '../media/formats';
+import Templates from './Templates';
 import './photo.css';
 
-const TABS = ['Crop', 'Cut out', 'Brush', 'Layers', 'Enhance', 'Looks', 'Gradients', 'Adjust', 'Curves', 'Colour mix', 'Frames', 'Collage', 'Text', 'Stickers'];
+const TABS = ['Templates', 'Crop', 'Cut out', 'Brush', 'Layers', 'Enhance', 'Looks', 'Gradients', 'Adjust', 'Curves', 'Colour mix', 'Frames', 'Collage', 'Text', 'Stickers'];
 const RATIOS = [['Full', 0], ['1:1', 1], ['4:5', 4 / 5], ['9:16', 9 / 16], ['16:9', 16 / 9]];
 const STICKERS = ['❤️', '🔥', '✨', '🎉', '😂', '😍', '👑', '⭐', '🌸', '🎂', '🪔', '👍'];
 
@@ -42,7 +43,7 @@ function Inner({ rec, project, bmp, file, start }) {
     const extra = useRef(rec.files.images.slice(2).map(x => x.key));
     const [h, setH] = useState(() => initialState(project));
     const s = h.present, cur = useRef(h), cv = useRef(null), drag = useRef(null), merging = useRef(false);
-    const [tab, setTab] = useState('Enhance'), [sel, setSel] = useState(null), [text, setText] = useState(''), [saved, setSaved] = useState('Saved on this device');
+    const [tab, setTab] = useState('Templates'), [compare, setCompare] = useState(false), [sel, setSel] = useState(null), [text, setText] = useState(''), [saved, setSaved] = useState('Saved on this device');
     const [style, setStyle] = useState('Natural'), copy = useRef(null);
     const slide = (label, value, apply, min = -100, max = 100) => <label key={label}>{label}<input type="range" min={min} max={max} value={value} onPointerDown={() => { merging.current = 'armed'; }} onPointerUp={end} onChange={e => commit(d => apply(d, +e.target.value))}/></label>;
     const [band, setBand] = useState('red');
@@ -54,7 +55,7 @@ function Inner({ rec, project, bmp, file, start }) {
     const begin = () => { merging.current = false; drag.current ??= {}; };
     const end = () => { merging.current = false; drag.current = null; };
 
-    useEffect(() => { const el = cv.current; draw(el, bmp, s, 1200, cropping, 1, assets); el.style.setProperty('--r', el.width / el.height); }, [bmp, s, cropping, assets]); // --r lets CSS fit it to the window
+    useEffect(() => { const el = cv.current; draw(el, bmp, compare ? { ...FRESH, rot: s.rot, flip: s.flip, crop: s.crop } : s, 1200, cropping, 1, assets); el.style.setProperty('--r', el.width / el.height); }, [bmp, s, cropping, assets, compare]); // --r lets CSS fit it to the window
     const first = useRef(true);
     useEffect(() => { // save on every change
         if (first.current && s === project) return;
@@ -135,6 +136,7 @@ function Inner({ rec, project, bmp, file, start }) {
             <Link to="/photo" className="btn ghost sm">Back</Link><small>{saved}</small>
             <button className="btn ghost sm" disabled={!h.past.length} onClick={() => set(undoState(cur.current))}>Undo</button>
             <button className="btn ghost sm" disabled={!h.future.length} onClick={() => set(redoState(cur.current))}>Redo</button>
+            <button className="btn ghost sm" onPointerDown={() => setCompare(true)} onPointerUp={() => setCompare(false)} onPointerLeave={() => setCompare(false)} onPointerCancel={() => setCompare(false)}>Before</button>
             <button className="btn sm" onClick={() => save('jpeg')}>JPG</button>
             <button className="btn sm" onClick={() => save('png')}>PNG</button>
         </header>
@@ -145,10 +147,11 @@ function Inner({ rec, project, bmp, file, start }) {
         </div></main>
         <footer>
             <div className="pe-tools">
+                {tab === 'Templates' && <><Templates bmp={bmp} s={s} commit={commit}/>{s.grade && slide('strength', s.grade.strength, (d, v) => { d.grade.strength = v; }, 0)}</>}
                 {cropping && <>{RATIOS.map(([l, r]) => <button key={l} onClick={() => ratio(r)}>{l}</button>)}
                     <button onClick={() => turn(d => { d.rot = (d.rot + (d.flip ? 3 : 1)) % 4; })}>Rotate</button>
                     <button onClick={() => turn(d => { d.flip = !d.flip; })}>Flip</button></>}
-                {tab === 'Enhance' && <><button className={s.enhance ? 'on' : ''} onClick={() => commit(d => { d.enhance = !d.enhance; })}>Auto enhance</button>
+                {tab === 'Enhance' && <><button onClick={() => commit(d => { d.enhance = true; d.hd = true; d.sharpen = 35; })}>Upgrade quality</button><button className={s.enhance ? 'on' : ''} onClick={() => commit(d => { d.enhance = !d.enhance; })}>Auto enhance</button>
                     <button className={s.hd ? 'on' : ''} onClick={() => commit(d => { d.hd = !d.hd; })}>2× size on save</button>
                     {slide('sharpen', s.sharpen ?? 0, (d, v) => { d.sharpen = v; }, 0)}
                     <button onClick={() => commit(d => { const { crop, rot, flip, texts, strokes, layers, bgRemoved, bgColor, hd, frame, collage } = d; Object.assign(d, clone(FRESH), { crop, rot, flip, texts, strokes, layers, bgRemoved, bgColor, hd, frame, collage }); })}>Reset colours</button></>}

@@ -1,8 +1,9 @@
 import { GRADIENTS, lookValues } from './presets';
 import { drawLayers, prepare } from './edit';
+import { applyGrade } from './grades';
 import { collage, frame, pro } from './pro';
 
-export const FRESH = { rot: 0, flip: false, crop: { x: 0, y: 0, w: 1, h: 1 }, filter: 'none', brightness: 0, contrast: 0, saturation: 0, warmth: 0, tint: 0, fade: 0, vignette: 0, sharpen: 0, grain: 0, look: null, lookAmount: 100, grad: null, enhance: false, hd: false, smooth: 0, curve: [0, 0, 0, 0, 0], hsl: {}, frame: null, collage: null, bgRemoved: false, bgColor: null, strokes: [], layers: [], texts: [] };
+export const FRESH = { rot: 0, flip: false, crop: { x: 0, y: 0, w: 1, h: 1 }, filter: 'none', brightness: 0, contrast: 0, saturation: 0, warmth: 0, tint: 0, fade: 0, vignette: 0, sharpen: 0, grain: 0, look: null, lookAmount: 100, grad: null, grade: null, enhance: false, hd: false, smooth: 0, curve: [0, 0, 0, 0, 0], hsl: {}, frame: null, collage: null, bgRemoved: false, bgColor: null, strokes: [], layers: [], texts: [] };
 // filters saved by the first version of the editor
 export const FILTERS = { none: [0, 0, 0, 0], vivid: [0, 15, 40, 0], warm: [4, 0, 8, 22], cool: [0, 4, 0, -22], fade: [14, -22, -18, 6], mono: [0, 10, -100, 0], sepia: [4, 0, -100, 0] };
 
@@ -90,6 +91,7 @@ export function draw(cv, bmp, s, max, full = false, scale = 1, assets = {}) {
     if (src !== bmp) { shape = document.createElement('canvas'); shape.width = cv.width; shape.height = cv.height; shape.getContext('2d').drawImage(cv, 0, 0); }
     pro(ctx, cv.width, cv.height, s);
     adjust(ctx, cv.width, cv.height, s);
+    if (s.grade) { const img = ctx.getImageData(0, 0, cv.width, cv.height); applyGrade(img.data, s.grade); ctx.putImageData(img, 0, 0); }
     overlays(ctx, cv.width, cv.height, s);
     if (shape) { ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(shape, 0, 0); ctx.restore(); }
     if (s.bgColor) { ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = s.bgColor; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); }

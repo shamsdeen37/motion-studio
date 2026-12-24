@@ -1,3 +1,4 @@
+import { suggest } from '../templates/autoTag';
 import { withDefaults } from '../templates/taxonomyData';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -55,6 +56,28 @@ function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
 
     const tags = splitTags(item.meta.tags), subs = T?.categories.find(x => x.id === item.meta.category)?.subs ?? [];
 
+    // auto-fill: runs when the words change, and leaves your own choices alone
+    const words = [obj?.name, item.meta.hook, ...texts.map(l => l.text)].filter(Boolean);
+    const sig = words.join('\n'), auto = useRef(null);
+    const fill = (force) => {
+        const next = suggest(words, T), prev = force ? { tags: [] } : auto.current.prev, meta = { ...item.meta };
+        const free = (k) => !meta[k] || meta[k] === 'general' || meta[k] === prev[k];
+        for (const k of ['category', 'festival']) if (next[k] !== prev[k] && free(k)) meta[k] = next[k] || (k === 'category' ? 'general' : '');
+        const kept = splitTags(meta.tags).filter(t => !prev.tags.includes(t) || next.tags.includes(t));
+        meta.tags = [...new Set([...kept, ...next.tags.filter(t => !prev.tags.includes(t))])].join(', ');
+        auto.current.prev = next;
+        if (['category', 'festival', 'tags'].some(k => (meta[k] ?? '') !== (item.meta[k] ?? ''))) onPatch({ meta });
+    };
+    useEffect(() => {
+        if (!obj || !T) return;
+        const m = item.meta, first = auto.current?.id !== obj.id;
+        if (first) auto.current = { id: obj.id, sig, prev: { tags: [] } };
+        else if (auto.current.sig === sig) return;
+        auto.current.sig = sig;
+        // saved choices are not touched just by opening a template
+        if (!first || ((!m.category || m.category === 'general') && !m.festival && !m.tags)) fill(false);
+    }, [obj?.id, sig, !!T]);
+
     return (<div className="tf">
       <div className="tf-col">
         <section className="tf-card"><h4>Details</h4>
@@ -77,6 +100,7 @@ function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
       </div>
       <div className="tf-col">
         <section className="tf-card"><h4>Where people find it</h4>
+        <button type="button" className="tf-chip" disabled={!obj} onClick={() => { auto.current ??= { id: obj.id, sig, prev: { tags: [] } }; fill(true); }}>Auto-fill from text</button>
         <Picker title="Category" list={T?.categories ?? []} value={item.meta.category} onPick={v => setMeta('category', v)}/>
         {subs.length > 0 && <div className="tf-field"><span>Sub-categories</span><div>{subs.map(x => { const t = x.toLowerCase(), on = tags.includes(t);
             return <button type="button" key={x} className="tf-chip" aria-pressed={on} onClick={() => setMeta('tags', (on ? tags.filter(y => y !== t) : [...tags, t]).join(', '))}>{x}</button>; })}</div></div>}

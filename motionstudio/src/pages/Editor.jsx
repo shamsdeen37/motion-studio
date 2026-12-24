@@ -293,18 +293,18 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     }, []);
     // Any audio file OR any video file: the music is pulled out of it (see audio/extract.js).
     const progressMsg = (name) => (p) => setMsg(`Extracting sound from “${name}”… ${Math.round(p * 100)}%`);
-    async function importAudio(file) {
+    async function importAudio(file, track) { // track = a song from our library: only its id is saved, so templates can keep it
         try {
             setMsg(`Reading “${file.name}”…`);
             const { buffer: buf, blob } = await extractAudio(file, { onProgress: progressMsg(file.name) });
-            if (!admin) { // visitors and studio: every song is a normal clip, so all edit tools work on it
-                const src = uid('file'), title = baseName(file.name);
-                keep(src, buf); saveAudio(`${base.id}:${src}`, blob);
+            if (!admin || track) { // visitors and studio: every song is a normal clip, so all edit tools work on it
+                const src = track ? `lib:${track.id}` : uid('file'), title = track?.name ?? baseName(file.name);
+                keep(src, buf); if (!track) saveAudio(`${base.id}:${src}`, blob);
                 let ni = -1;
                 commit(d => {
                     delete d.audio;
                     const list = (d.audioClips = (d.audioClips ?? []).filter(c => !String(c.id).startsWith('music')));
-                    list.push({ id: uid('music'), src, name: title, start: 0, end: +Math.min(d.duration, buf.duration).toFixed(3), offset: 0, fileDuration: +buf.duration.toFixed(3), volume: 1, fadeIn: 0, fadeOut: 0 });
+                    list.push({ id: uid('music'), src, name: title, start: 0, ...(track ? { loop: true } : {}), end: +(track ? d.duration : Math.min(d.duration, buf.duration)).toFixed(3), offset: 0, fileDuration: +buf.duration.toFixed(3), volume: 1, fadeIn: 0, fadeOut: 0 });
                     ni = list.length - 1;
                 });
                 setSel({ kind: 'sound', i: ni }); setMsg(`Added “${title}”. Split, speed, effects and more are in the Audio tab.`);
@@ -374,7 +374,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         for (const src of new Set(srcKey.split(',').filter(Boolean))) {
             if (buffers_[src]) continue;
             if (src.startsWith('sfx:')) keep(src, makeSfx(src.slice(4)));
-            else loadAudio(`${base.id}:${src}`).then(b => b && decodeFile(b)).then(buf => keep(src, buf)).catch(() => { });
+            else (src.startsWith('lib:') ? fetch(`${import.meta.env.VITE_MUSIC_URL}/file/${src.slice(4)}`).then(r => (r.ok ? r.blob() : null)) : loadAudio(`${base.id}:${src}`)).then(b => b && decodeFile(b)).then(buf => keep(src, buf)).catch(() => { });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [srcKey]);
@@ -1124,7 +1124,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
       {['speed', 'mask', 'cutout', 'chroma', 'blend'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1, textTransform: 'capitalize' }}>{sheet}</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><ClipSheet photo={previewPhoto} part={sheet} onVideoCutout={setVideoCutout} onAdd={addCutout} onCutout={setCutout} sm={sm} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div></div>}
       {sheet?.startsWith('snd-') && (sheet === 'snd-add' || selOk?.kind === 'sound') && <SoundTools part={sheet.slice(4)} clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null}
         onSet={(k, v) => commit(d => { d.audioClips[selOk.i][k] = v; }, `snd-${k}-${selOk.i}`)} onSpeed={(v) => commit(d => setClipSpeed(d, selOk.i, v), `snd-speed-${selOk.i}`)}
-        onBeats={clipBeats} onBeatCut={beatCut} onFile={(f) => importSound(f, time)} onSfx={(id) => addSfx(id, time)} onDone={() => setSheet(null)} preview={selOk?.kind === 'sound' && <SoundPreview item={tpl.audioClips[selOk.i]} buffers={allBuffers} onPlay={() => setPlaying(false)}/>} time={time} onReverse={() => commit(d => reverseClip(d.audioClips[selOk.i]))}
+        onBeats={clipBeats} onBeatCut={beatCut} onFile={(f) => importSound(f, time)} onLibrary={importAudio} onSfx={(id) => addSfx(id, time)} onDone={() => setSheet(null)} preview={selOk?.kind === 'sound' && <SoundPreview item={tpl.audioClips[selOk.i]} buffers={allBuffers} onPlay={() => setPlaying(false)}/>} time={time} onReverse={() => commit(d => reverseClip(d.audioClips[selOk.i]))}
         onLoop={(on) => commit(d => { const c = d.audioClips[selOk.i]; if (on) c.loop = true; else { delete c.loop; delete c.loopFrom; c.end = +Math.min(c.end, c.start + (c.fileDuration - (c.offset ?? 0)) / (c.speed ?? 1)).toFixed(3); } })}
         onFill={() => commit(d => { const c = d.audioClips[selOk.i]; c.loop = true; c.end = d.duration; })}/>}
       {sheet === 'canvas' && <CanvasSheet project={tpl} commit={commit} onMore={() => setSheet('right')} onDone={() => setSheet(null)}/>}

@@ -59,6 +59,6 @@ export function fileRefs(pid, project, slots, mid = pid) { // mid = prefix of mu
         images: slots.flatMap((s, slot) => (s?.file ? [{ slot, key: `${pid}:img:${slot}`, name: s.file.name ?? (slotMap(project?.requiredImages ?? 0).isExtra(slot) ? `extra-${slot}` : `photo-${slot + 1}`), type: s.file.type }] : [])),
         music: project.audio ? mid : null,
         videos: uniq((project.imageLayers ?? []).filter(l => l.vid).map(l => ({ key: `${mid}:${l.vid}`, name: l.name }))),
-        sounds: uniq((project.audioClips ?? []).filter(c => !c.src.startsWith('sfx:')).map(c => ({ key: `${mid}:${c.src}`, name: c.name }))),
+        sounds: uniq((project.audioClips ?? []).filter(c => !/^(sfx|lib):/.test(c.src)).map(c => ({ key: `${mid}:${c.src}`, name: c.name }))),
     };
 }

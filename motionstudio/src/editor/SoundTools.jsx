@@ -11,7 +11,7 @@ const Slider = ({ label, value, min, max, onChange }) => <label className="ts-r"
 const Chip = ({ on, onClick, children }) => <button className={'ts-chip' + (on ? ' on' : '')} aria-pressed={!!on} onClick={onClick}>{children}</button>;
 
 /** Phone: one small panel per music tool, so the timeline stays in view. part 'add' needs no selected clip. */
-export default function SoundTools({ part, clip, onSet, onSpeed, onBeats, onBeatCut, onFile, onSfx, onDone, onLoop, onFill, onReverse, time, preview }) {
+export default function SoundTools({ part, clip, onSet, onSpeed, onBeats, onBeatCut, onFile, onSfx, onDone, onLoop, onFill, onReverse, time, preview, onLibrary }) {
     const title = part === 'add' ? 'Add music' : SOUND_TOOLS.find(t => t[0] === part)?.[1];
     return (<div className="ed-tsheet" role="dialog" aria-label={title}>
         <div className="ts-head"><b style={{ flex: 1 }}>{title}</b><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
@@ -22,7 +22,7 @@ export default function SoundTools({ part, clip, onSet, onSpeed, onBeats, onBeat
                     <label className="ts-ic add"><Upload size={20}/><span>From phone</span><input type="file" hidden accept={MEDIA_ACCEPT} onChange={e => { if (e.target.files[0]) { onFile(e.target.files[0]); onDone(); } e.target.value = ''; }}/></label>
                     <Recorder onFile={onFile}/>
                 </div>
-                <MusicLibrary onPick={async f => { await onFile(f); onDone(); }}/>
+                <MusicLibrary onPick={async (f, track) => { await onLibrary(f, track); onDone(); }}/>
                 <p className="ts-h">Sound effects</p>
                 <div className="ts-list">{SFX.map(s => <Chip key={s.id} onClick={() => { onSfx(s.id); onDone(); }}>♪ {s.name}</Chip>)}</div>
             </>}

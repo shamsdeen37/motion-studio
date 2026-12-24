@@ -5,6 +5,7 @@ import { labelOf } from '../templates/meta';
 import { resetCatalog, setDraftBody } from '../templates/catalog';
 import { API, DKEY, KEY, UKEY, call, clearSession, getUser, setSession } from './adminApi';
 import TeamPanel from './TeamPanel';
+import MusicAdmin from './MusicAdmin';
 import TemplateLibrary from './TemplateLibrary';
 import CreatorBoard from './CreatorBoard';
 import { Analytics, HomeOrder } from './AdminInsights';
@@ -295,7 +296,7 @@ export default function Admin() {
             <button className="btn ghost sm" title="Featured" aria-label="Featured" aria-pressed={!!t.featured} onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button>{chart}{copy}{del}
         </>;
     };
-    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ...(isCreator ? [['analytics', 'Analytics']] : []), ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(user?.role === 'admin' ? [['analytics', 'Analytics'], ['home', 'Home page'], ['creators', 'Creators'], ['team', 'Team'], ['filters', 'Categories']] : [])];
+    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ...(isCreator ? [['analytics', 'Analytics']] : []), ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(user?.role === 'admin' ? [['analytics', 'Analytics'], ['home', 'Home page'], ['creators', 'Creators'], ['team', 'Team'], ['music', 'Music'], ['filters', 'Categories']] : [])];
     const idCount = drafts.reduce((m, d) => (d.check?.ok ? (m[d.check.id] = (m[d.check.id] ?? 0) + 1, m) : m), {});
     const okCount = drafts.filter(d => d.check?.ok).length;
 
@@ -377,6 +378,7 @@ export default function Admin() {
       {tab === 'analytics' && data && <Analytics items={data.items} isAdmin={!isCreator} initial={stat} key={stat}/>}
       {tab === 'home' && !isCreator && data && <HomeOrder items={data.items} taxonomy={T} busy={busy} onSave={(taxonomy) => guard(async () => { await call('/admin/taxonomy', { method: 'PUT', body: { taxonomy } }); await wrote(); setTax(null); setNote('Home page order saved.'); })}/>}
       {tab === 'team' && user?.role === 'admin' && <TeamPanel meId={user.id}/>}
+      {tab === 'music' && user?.role === 'admin' && <MusicAdmin/>}
 
       {tab === 'filters' && !isCreator && <>
       <h3 style={{ marginTop: 28 }}>Categories, festivals &amp; languages</h3>

@@ -32,12 +32,42 @@ const categories = Object.entries(CATS).flatMap(([group, list]) => list.map(line
 const tags = ['trending', 'viral', 'reels', 'status', 'love', 'family', 'friends', 'mass', 'emotional', 'cute', 'funny', 'devotional', 'tamil', 'hindi', 'english', 'telugu', 'malayalam', 'kannada', 'slow motion', 'beat sync', 'cinematic', 'retro', 'neon', 'minimal', 'one photo', 'multi photo', 'wishes', 'invitation'];
 
 
+// ---- extended lists: add names to any line
+const more = (target, groups, make) => Object.entries(groups).forEach(([group, s]) => s.split(',').forEach(n => {
+  const en = n.trim(), key = id(en);
+  if (key && !target.some(x => x.id === key)) target.push({ id: key, group, label: { en, ta: en }, ...make() });
+}));
+
+more(festivals, {
+  'India: north and west': 'Hariyali Teej,Hartalika Teej,Ahoi Ashtami,Dhanteras,Naraka Chaturdasi,Govardhan Puja,Tulsi Vivah,Dev Deepawali,Sharad Purnima,Guru Purnima,Nag Panchami,Akshaya Tritiya,Hola Mohalla,Gurpurab,Kumbh Mela,Pushkar Fair,Gangaur,Sinjara,Phulera Dooj,Sheetala Ashtami,Sakat Chauth,Mauni Amavasya,Basoda,Navroz,Gujarati New Year,Maharashtra Day,Gujarat Day,Shigmo',
+  'India: south': 'Bhogi,Mattu Pongal,Kaanum Pongal,Panguni Uthiram,Chithirai Thiruvizha,Vaikasi Visakam,Aadi Amavasai,Aadi Krithigai,Skanda Sashti,Soorasamharam,Vaikunta Ekadasi,Maha Sivarathiri,Navarathiri Golu,Saraswati Puja,Vijayadasami,Thrissur Pooram,Attukal Pongala,Mysuru Dasara,Karaga,Bonalu,Bathukamma,Sammakka Jatara,Kambala',
+  'India: east and north east': 'Kali Puja,Jagaddhatri Puja,Lakshmi Puja,Poila Boishakh,Pana Sankranti,Raja Parba,Nuakhai,Hornbill Festival,Losar,Wangala,Ningol Chakouba,Yaoshang,Chapchar Kut,Kharchi Puja,Ambubachi Mela,Sarhul,Karam Puja',
+  'Islamic and Christian': 'Ramadan Iftar,Laylat al-Qadr,Hajj,Islamic New Year,Ashura,Isra and Miraj,Christmas Eve,Palm Sunday,Maundy Thursday,Ash Wednesday,Lent,Pentecost,Advent,St Antony Feast,St Thomas Day,Assumption Feast,Orthodox Christmas,New Years Eve',
+  'India observances': 'Army Day,Navy Day,Air Force Day,Police Commemoration Day,Constitution Day,National Unity Day,National Science Day,National Sports Day,Farmers Day,National Voters Day,Hindi Diwas,Kamarajar Jayanti,Bharathiyar Day,Netaji Jayanti,Shivaji Jayanti,Kalam Jayanti,Martyrs Day',
+  'World observances': 'World Cancer Day,World Water Day,World Health Day,World Book Day,World Poetry Day,World Theatre Day,World Dance Day,World Family Day,World Laughter Day,No Tobacco Day,Blood Donor Day,Population Day,Brothers Day,Siblings Day,Parents Day,Youth Day,Senior Citizens Day,Literacy Day,Peace Day,Tourism Day,Heart Day,Coffee Day,Animal Day,Post Day,Mental Health Day,Food Day,Students Day,Toilet Day,Television Day,AIDS Day,Disability Day,Volunteer Day,Human Rights Day,Girl Child Day,Kindness Day,Chocolate Day,Rose Day,Propose Day,Teddy Day,Promise Day,Hug Day,Kiss Day,April Fools Day,Sisters Day,Boyfriend Day,Girlfriend Day,Singles Day,Emoji Day,Pi Day,Star Wars Day',
+  'East and south east Asia': 'Lantern Festival,Qingming,Qixi,Double Ninth,Tanabata,Golden Week,Shichi-Go-San,Coming of Age Day,Sapporo Snow Festival,Gion Matsuri,Boryeong Mud Festival,Buddhas Birthday,Thingyan,Bun Pi Mai,Khmer New Year,Pchum Ben,Water Festival,Ati-Atihan,Sinulog,Ramadan Bazaar,Gawai Dayak,Kaamatan,Vesak Lantern,Ghost Festival,Naadam',
+  'South and west Asia': 'Esala Perahera,Sinhala New Year,Indra Jatra,Gai Jatra,Pahela Baishakh,Basant,Yalda Night,Chaharshanbe Suri,Sukkot,Shavuot,Tu BiShvat,Yom Kippur,Qatar National Day,Kuwait National Day,Oman National Day',
+  'Europe more': 'Carnival of Binche,Cologne Carnival,Fasching,Palio di Siena,Ferragosto,Las Fallas,Semana Santa,Feria de Abril,Fete de la Musique,Up Helly Aa,Burns Night,Notting Hill Carnival,Eisteddfod,Walpurgis Night,St Lucia Day,St Nicholas Day,Krampus Night,Maslenitsa,Vyshyvanka Day,Wianki,Tomorrowland,Sziget,Tulip Festival,Battle of the Oranges',
+  'Americas more': 'Groundhog Day,Super Bowl Sunday,Juneteenth,Memorial Day,Veterans Day,Labor Day,Coachella,Burning Man,Calgary Stampede,Barranquilla Carnival,Festa Junina,Oruro Carnival,Guelaguetza,Fiesta de la Candelaria,Crop Over,Trinidad Carnival,Mexican Independence Day,Brazil Independence Day',
+  'Africa and Oceania': 'Durbar Festival,Gerewol,Umhlanga,Reed Dance,Cape Town Carnival,Fes Music Festival,Lake of Stars,Odunde,New Yam Festival,Eyo Festival,Meskel,Marrakech Festival,Heritage Day,Freedom Day,Australia Day,Anzac Day,Waitangi Day,Matariki,Melbourne Cup,Vivid Sydney,Pasifika',
+}, () => ({ colors: ['#f59e0b', '#db2777'] }));
+
+more(categories, {
+  'Personal moments': 'First day at school,First job,Promotion,New home,New car,New bike,Engagement day,Proposal day,Pregnancy announcement,Gender reveal,Cradle ceremony,First step,Get well soon,Congratulations,Thank you,Sorry,Miss you,Best wishes,Welcome,Send off,Self love,Daily vlog,My journey,Year recap,Throwback',
+  'Functions': 'Ear boring ceremony,Upanayanam,Seemantham,Valaikappu,Manjal Neerattu,Sashtiapthapoorthi,Kumbabishekam,Bhoomi Puja,Grand opening,Silver jubilee,Golden jubilee,Annual day,Sports day,Freshers party,Alumni meet,Award ceremony,Flag hoisting,Blood donation camp',
+  'Business more': 'Textile shop,Jewellery,Mobile shop,Bakery,Restaurant offer,Gym offer,Beauty parlour,Bridal makeup,Photography studio,Travels,Tuition centre,Hospital,Electronics,Furniture,Supermarket,Flower shop,Event planner,Catering',
+  'Hobbies and interests': 'Gaming,Dance,Singing,Art,Craft,Reading,Gardening,Farming,Fishing,Cycling,Trekking,Camping,Tech,Science,Nature,Wildlife,Astrology,Comedy,News,Social awareness',
+}, () => ({ colors: ['#6366f1', '#0ea5e9'], subs: [] }));
+
+['birthday', 'wedding', 'anniversary', 'baby', 'mom', 'dad', 'amma', 'appa', 'brother', 'sister', 'husband', 'wife', 'bestie', 'couple', 'crush', 'breakup', 'sad', 'happy', 'attitude', 'swag', 'village', 'city', 'nature', 'beach', 'rain', 'sunset', 'travel', 'bike', 'car', 'gym', 'fitness', 'food', 'fashion', 'saree', 'traditional', 'school', 'college', 'office', 'farewell', 'business', 'offer', 'sale', 'opening', 'temple', 'murugan', 'sivan', 'amman', 'jesus', 'islam', 'patriotic', 'india', 'festival', 'quotes', 'motivation', 'success', 'memories', 'good morning', 'good night', 'vintage', 'glitch', 'bokeh', 'gold', 'floral', 'black and white', 'collage', 'split screen', 'typewriter', 'zoom', 'shake', 'flash', 'new', 'premium', 'simple', 'kids', 'women', 'men'].forEach(t => { if (!tags.includes(t)) tags.push(t); });
+
 const merge = (saved = [], built) => [
   ...saved.map(x => ({ ...built.find(b => b.id === x.id), ...x })),
   ...built.filter(b => !saved.some(x => x.id === b.id)),
 ];
 
 /** Saved (database) entries win; built-in ones fill in the rest. */
+export { tags as ALL_TAGS };
 export const withDefaults = (t) => t && ({
   ...t, categories: merge(t.categories, categories), festivals: merge(t.festivals, festivals),
   tags: [...new Set([...(t.tags ?? []), ...tags])],

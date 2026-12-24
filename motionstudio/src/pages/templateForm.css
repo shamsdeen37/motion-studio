@@ -10,3 +10,4 @@
 .tf-chip[aria-pressed=true]{background:var(--p);border-color:var(--p);color:#fff}
 .tf-bar{grid-column:1/-1;position:sticky;bottom:0;display:flex;gap:8px;flex-wrap:wrap;padding:12px 0;background:var(--bg,var(--card));border-top:1px solid var(--line)}
 @media(max-width:1000px){.tf{grid-template-columns:1fr}}
+.tf-all{max-height:240px;overflow:auto}

@@ -7,6 +7,7 @@ import { cutBuffer } from '../audio/cut';
 import Trimmer from './Trimmer';
 import './musicAdmin.css';
 import { TagInput } from './TaxonomyPicker';
+import { ALL_TAGS } from '../templates/taxonomyData';
 
 const MUSIC_TAGS = ['love', 'romantic', 'sad', 'happy', 'mass', 'attitude', 'birthday', 'wedding', 'friendship', 'family', 'devotional', 'diwali', 'pongal', 'christmas', 'new year', 'ramzan', 'holi', 'patriotic', 'tamil', 'hindi', 'telugu', 'malayalam', 'english', 'instrumental', 'bgm', 'trending', 'beat', 'calm'];
 
@@ -114,7 +115,7 @@ export default function MusicAdmin({ user }) {
     const remove = (s) => confirm(`Delete “${s.name}”? Templates using it will lose their sound.`) && run(async () => { setSongs(await saveList({ remove: [s.id] })); setOpen(null); });
 
     const moods = [...new Set(songs.map(s => s.mood).filter(Boolean))].sort();
-    const tagList = [...new Set([...MUSIC_TAGS, ...songs.flatMap(s => s.tags)])];
+    const tagList = [...new Set([...MUSIC_TAGS, ...ALL_TAGS, ...songs.flatMap(s => s.tags)])];
     const needle = q.trim().toLowerCase();
     const shown = songs.filter(s => (!filter || s.mood === filter) && (!needle || `${s.name} ${s.mood} ${s.tags.join(' ')}`.toLowerCase().includes(needle)));
     const used = songs.reduce((n, s) => n + s.size, 0);

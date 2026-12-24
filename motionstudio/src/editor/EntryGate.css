@@ -12,3 +12,9 @@
 .gate-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .gate-back{align-self:center;color:var(--m);font-size:13px;text-decoration:underline}
 .gate-x{align-self:flex-end;border:0;background:none;color:var(--t);font-size:24px;cursor:pointer}
+
+.gate-areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.gate-areas>div{display:grid;gap:6px;align-content:start}
+.gate-thumb{display:grid;place-items:center;aspect-ratio:1;border:1px dashed var(--line);border-radius:10px;overflow:hidden}
+.gate-thumb img{width:100%;height:100%;object-fit:cover}
+.gate-areas .btn{justify-content:center;cursor:pointer}

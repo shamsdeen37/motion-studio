@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Film, Music } from 'lucide-react';
 import { AUDIO_EXT, VIDEO_EXT } from '../audio/extract';
+import { IMAGE_ACCEPT, VIDEO_ACCEPT } from '../media/formats';
 import MusicLibrary from './MusicLibrary';
 import AddingImages, { FillRest } from '../components/AddingImages';
 import './EntryGate.css';
@@ -19,12 +20,12 @@ export function reelOf(reel) {
 }
 
 /** step 'photos' cannot be closed (only left, via the back link); step 'reel' can. */
-export default function EntryGate({ step, name, template, slots, adding, onFillRest, cutTotal, cutDone, cutLabel, reel, music, status, onPick, onImport, onClose }) {
+export default function EntryGate({ step, name, template, slots, adding, onFillRest, cutTotal, cutDone, cutLabel, reel, music, status, items, onPhoto, onVideo, onPick, onImport, onClose }) {
     const ref = useRef(null), audio = useRef(null), video = useRef(null);
     const [busy, setBusy] = useState(false);
     const open = () => { const d = ref.current; if (d && !d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); } };
     useEffect(open, []);
-    const filled = slots.filter(s => s && !s.demo).length, cutting = filled === slots.length && cutDone < cutTotal;
+    const filled = items.filter(s => s.filled).length, cutting = filled === slots.length && cutDone < cutTotal;
     const r = reelOf(reel);
     const pickMusic = async (e) => {
         const file = e.target.files[0]; e.target.value = '';
@@ -37,12 +38,23 @@ export default function EntryGate({ step, name, template, slots, adding, onFillR
         onCancel={e => { e.preventDefault(); if (step !== 'photos') onClose(); }}
         onClose={() => (step === 'photos' ? open() : onClose())}>
       {step === 'photos' ? <>
-        <h2>Add {slots.length} photo{slots.length > 1 ? 's' : ''}</h2>
-        <p>{name} needs {slots.length === 1 ? 'your photo' : 'your photos'} to play.</p>
-        <div className="gate-slots">{slots.map((s, i) => (
-          <button key={i} onClick={() => onPick(i)} disabled={cutting || !!adding} aria-label={`Photo ${i + 1}`}>
-            {s && !s.demo ? <img src={s.url} alt=""/> : i + 1}
-          </button>))}</div>
+        <h2>Add your photos and videos</h2>
+        <p>{name} has {items.length} spot{items.length > 1 ? 's' : ''} to fill.</p>
+        {['Video recommended', 'Video needed', ''].map(note => {
+            const group = items.map((s, i) => [s, i]).filter(([s]) => (s.note ?? '') === note);
+            if (!group.length) return null;
+            return (<div key={note}>
+                {note ? <h3>{note}{note === 'Video recommended' && <small> (you can upload a photo instead)</small>}</h3>
+                    : items.some(s => s.note) && <h3>Photos or videos</h3>}
+                <div className="gate-areas">{group.map(([s, i]) => (<div key={i}>
+                    <span className="gate-thumb">{s.filled && s.thumb ? <img src={s.thumb} alt=""/> : i + 1}</span>
+                    {[s.canVideo && ['Video', VIDEO_ACCEPT, onVideo], s.canPhoto && ['Photo', IMAGE_ACCEPT, onPhoto]].filter(Boolean)
+                        .sort((a, b) => (s.note ? 0 : a[0].localeCompare(b[0])))
+                        .map(([text, types, run]) => <label key={text} className="btn ghost sm">{text}
+                            <input type="file" hidden accept={types} disabled={cutting || !!adding} onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) run(i, f); }}/></label>)}
+                </div>))}</div>
+            </div>);
+        })}
         <AddingImages adding={adding}/>
         {!adding && <FillRest have={filled} missing={slots.length - filled} onFill={onFillRest}/>}
         {status && <p role="status">{status}</p>}

@@ -654,7 +654,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     // popups on opening a template: 1. photos + background removal (cannot be closed), 2. reel + music (can be closed)
     const [gate, setGate] = useState(() => (!admin && !studio && (saved_?.rec?.files?.images ?? []).filter(i => i.slot < base.requiredImages).length < base.requiredImages ? 'photos' : null));
     const cutDone = cutNeeded.filter((k) => { const p = slots[k]; return p?.file && !cutJobs[k] && (declined.current.get(k) === p.file || (autoMade.current.get(k) === p.file && slots[sm.cutOf(k)] && !slots[sm.cutOf(k)].demo)); }).length;
-    useEffect(() => { if (gate === 'photos' && base.requiredImages > 0 && filled === base.requiredImages && cutDone === cutTotal) setGate('reel'); }, [gate, filled, cutDone, cutTotal, base.requiredImages]);
+    useEffect(() => { if (gate === 'photos' && base.requiredImages > 0 && slots.slice(0, base.requiredImages).every((p, n) => tpl.imageLayers.some(l => l.swap && l.slot === n) || (p && !p.demo && !tpl.imageLayers.some(l => l.slot === n && l.accept === 'video'))) && cutDone === cutTotal) setGate('reel'); }, [gate, tpl, slots, filled, cutDone, cutTotal, base.requiredImages]);
     const drop = (i) => (e) => { e.preventDefault(); setOver(-1); loadMany([...e.dataTransfer.files], i); };
     // "use these 6 for the other 14": repeat the chosen photos, in order, in every place that is still empty
     const hasVideo = (n) => tpl.imageLayers.some(l => l.swap && l.slot === n);
@@ -939,6 +939,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         {gate && base.requiredImages > 0 && <EntryGate step={gate} name={base.name} template={base} adding={adding} onFillRest={fillRest} slots={slots.slice(0, base.requiredImages)} cutTotal={cutTotal} cutDone={cutDone}
             cutLabel={busyCount ? cutLabel(Object.values(cutJobs).find(j => j.phase !== 'queued') ?? Object.values(cutJobs)[0]) : ''}
             reel={base.reel} music={tpl.audio || tpl.audioClips?.length} status={err ?? msg} onImport={importAudio} onClose={closeGate}
+            items={items} onPhoto={onPhoto} onVideo={onVideo}
             onPick={(i) => { target.current = i; pick.current?.click(); }}/>}
         <input ref={pick} type="file" hidden multiple accept={IMAGE_ACCEPT} onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
         <TemplatePage template={base} adding={adding} onFillRest={fillRest} name={base.name} templateId={base.id} recordId={saved_.rid} recordName={saved_.name}

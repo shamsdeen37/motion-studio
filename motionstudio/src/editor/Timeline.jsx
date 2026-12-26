@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDown, Image as ImageIcon, Minus, Shapes, Sparkles, Sticker, Type, Video, ChevronLeft, ChevronRight, Copy, Diamond, Eye, EyeOff, Magnet, Maximize2, MousePointerClick, Redo2, Scissors, Trash2, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronDown, Image as ImageIcon, Minus, Shapes, Sparkles, Sticker, Type, Video, ChevronLeft, ChevronRight, Copy, Diamond, Eye, EyeOff, Magnet, Maximize2, MousePointerClick, Redo2, Scissors, Trash2, Undo2, ZoomIn, ZoomOut, PictureInPicture2 } from 'lucide-react';
 import { KINDS, SCENE_TRACKS } from './schema';
 import { buildLanes, getLayer } from './ops';
 import { patchKey } from './tracks';
@@ -311,10 +311,11 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                     const tracks = selClip ? (selClip.kind === 'scene' ? SCENE_TRACKS : KINDS[selClip.kind].tracks) : [];
                     const off = selClip && selClip.kind !== 'scene' ? selClip.start : 0;
                     const keysOf = (k) => layer?.[k] ?? [];
+                    const RowIcon = r.key.startsWith('image:o') ? PictureInPicture2 : Icon;
                     const h = !mini ? ROW : r.key === 'image:0' || recent.includes(r.key) ? 50 : 18;
                     return (<div key={r.key} className={'ed-row' + (selClip ? ' sel' : '') + (h < 30 ? ' thin' : '')} style={{ height: h }}>
-                        <div className="ed-label" style={{ width: LABEL }} title={r.label}>{r.kind === 'scene' ? <Icon size={14} color={colorOf(r.kind)} aria-label={r.label} />
-                                : <button className="ed-more" title={`Add ${r.kind}`} aria-label={`Add ${r.kind}`} onClick={() => onAddKind(r.kind)}><Icon size={14} color={colorOf(r.kind)} /><b>+</b></button>}
+                        <div className="ed-label" style={{ width: LABEL }} title={r.label}>{r.kind === 'scene' ? <RowIcon size={14} color={colorOf(r.kind)} aria-label={r.label} />
+                                : <button className="ed-more" title={`Add ${r.kind}`} aria-label={`Add ${r.kind}`} onClick={() => onAddKind(r.kind)}><RowIcon size={14} color={colorOf(r.kind)} /><b>+</b></button>}
                             {extra > 0 && <button className="ed-more" aria-expanded={!!open[r.kind]} aria-label={`${open[r.kind] ? 'Collapse' : 'Expand'} ${r.kind} rows`} onClick={() => setOpen(o => ({ ...o, [r.kind]: !o[r.kind] }))}>{open[r.kind] ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}
                             {r.clips.every(c => c.kind !== 'scene' && !c.beat) && <button className={'ed-eye' + (rowHidden(r) ? ' off' : '')} title={rowHidden(r) ? 'Show this track' : 'Hide this track'} aria-label={(rowHidden(r) ? 'Show ' : 'Hide ') + r.label} onClick={() => toggleRow(r)}>{rowHidden(r) ? <EyeOff size={13} /> : <Eye size={13} />}</button>}</div>
                         <div className="ed-lane" style={{ width }} onPointerDownCapture={() => touch(r.key)} onPointerDown={pressEmpty}>

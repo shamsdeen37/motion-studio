@@ -34,14 +34,27 @@ export default function ImageFocus({ mode, src, sel, layer, commit, onDone }) {
     };
     const move = (e) => {
         if (!drag.current) return;
-        const [u, v] = point(e), [h, w] = drag.current;
+        // h is 'm' (move the whole box) or the sides being dragged: 'l', 'rt', ...
+        const [u, v] = point(e), { h, u0, v0, from } = drag.current, MIN = 0.1;
+        const clamp = (x, hi) => +Math.min(hi, Math.max(0, x)).toFixed(4);
         set(l => {
-            const n = { l: 0, t: 0, r: 0, b: 0, ...l.crop };
-            if (h === 'l') n.l = Math.min(u, 0.9 - n.r); else n.r = Math.min(1 - u, 0.9 - n.l);
-            if (w === 't') n.t = Math.min(v, 0.9 - n.b); else n.b = Math.min(1 - v, 0.9 - n.t);
+            const n = { ...from };
+            if (h === 'm') {
+                const dx = Math.min(from.r, Math.max(-from.l, u - u0)), dy = Math.min(from.b, Math.max(-from.t, v - v0));
+                Object.assign(n, { l: clamp(from.l + dx, 1), r: clamp(from.r - dx, 1), t: clamp(from.t + dy, 1), b: clamp(from.b - dy, 1) });
+            } else {
+                if (h.includes('l')) n.l = clamp(u, 1 - MIN - n.r);
+                if (h.includes('r')) n.r = clamp(1 - u, 1 - MIN - n.l);
+                if (h.includes('t')) n.t = clamp(v, 1 - MIN - n.b);
+                if (h.includes('b')) n.b = clamp(1 - v, 1 - MIN - n.t);
+            }
             l.crop = n;
         }, 'crop-drag');
     };
+    const grab = (h) => ({
+        onPointerDown: (e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); const [u0, v0] = point(e); drag.current = { h, u0, v0, from: c }; },
+        onPointerMove: move, onPointerUp: () => { drag.current = null; }, onPointerCancel: () => { drag.current = null; },
+    });
     const pick = (e) => {
         if (e.type === 'pointerdown') e.currentTarget.setPointerCapture(e.pointerId); else if (!e.buttons) return;
         const [u, v] = point(e), [x, y, w, h] = region(), t = document.createElement('canvas');
@@ -69,10 +82,8 @@ export default function ImageFocus({ mode, src, sel, layer, commit, onDone }) {
             <div className="ed-focus-pic" style={{ transform: `scale(${fx},${fy}) rotate(${turn}deg)` }}>
                 <canvas ref={canvas} onPointerDown={touch} onPointerMove={touch}
                     style={turn % 180 ? { maxWidth: '100cqh', maxHeight: '100cqw' } : undefined}/>
-                {mode === 'crop' && <div className="ed-focus-crop" style={{ left: pct(c.l), top: pct(c.t), right: pct(c.r), bottom: pct(c.b) }}>
-                    {['lt', 'rt', 'lb', 'rb'].map(h => <span key={h} className={h} aria-label="Drag to crop"
-                        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = h; }}
-                        onPointerMove={move} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}/>)}
+                {mode === 'crop' && <div className="ed-focus-crop" aria-label="Move the crop" style={{ left: pct(c.l), top: pct(c.t), right: pct(c.r), bottom: pct(c.b) }} {...grab('m')}>
+                    {['l', 'r', 't', 'b', 'lt', 'rt', 'lb', 'rb'].map(h => <span key={h} className={h} aria-label="Drag to crop" {...grab(h)}/>)}
                 </div>}
             </div>
         </div>

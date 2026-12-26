@@ -4,7 +4,7 @@ import { stopPreview } from '../audio/preview';
 import useBack from '../hooks/useBack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Sticker, ChevronLeft, ChevronRight, MoreHorizontal, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard, PictureInPicture2 } from 'lucide-react';
+import { Sticker, ChevronLeft, ChevronRight, MoreHorizontal, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard, PictureInPicture2, ArrowDownToLine } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
 import { DKEY, call, getUser, hasToken, ownOnly } from './adminApi';
@@ -1297,7 +1297,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {['text', 'image', 'sound', 'audio'].includes(sel?.kind) && tool('Add', Plus, addMore)}
           {sel?.kind === 'image' && selLayer && tool('Replace', RefreshCw, () => document.getElementById('ed-replace')?.click())}
           {sel?.kind === 'text' ? tool('Edit', TypeIcon, () => setSheet(v => (v === 'text' ? null : 'text')), sheet === 'text') : sel?.kind === 'sound' || sel?.kind === 'audio' ? tool('Edit', SlidersHorizontal, () => { setTab('audio'); setSheet(v => (v === 'left' ? null : 'left')); }, sheet === 'left') : editTool('Edit')}
-          {sel.kind === 'image' && selLayer && tool(selLayer.row ? 'Main track' : 'Overlay', Layers, toggleOverlay)}
+          {sel.kind === 'image' && selLayer && tool(selLayer.row ? 'Main track' : 'Overlay', selLayer.row ? ArrowDownToLine : PictureInPicture2, toggleOverlay)}
           {sel.kind === 'image' && tool('Animate', Sparkles, () => setSheet(v => (v === 'anim' ? null : 'anim')), sheet === 'anim')}
           {sel.kind === 'image' && tool('Filter', Blend, () => setSheet(v => (v === 'filt' ? null : 'filt')), sheet === 'filt')}
           {sel.kind === 'image' && tool('Crop', Crop, () => setSheet(v => (v === 'img' ? null : 'img')), sheet === 'img')}

@@ -7,3 +7,9 @@
 .ed-focus-crop span{position:absolute;width:24px;height:24px;margin:-12px;background:#fff;border-radius:50%;touch-action:none}
 .ed-focus-crop .lt{left:0;top:0}.ed-focus-crop .rt{right:0;top:0}.ed-focus-crop .lb{left:0;bottom:0}.ed-focus-crop .rb{right:0;bottom:0}
 .ed-focus canvas{touch-action:none}.ed-focus-sw{display:inline-block;width:18px;height:18px;margin-right:8px;vertical-align:middle;border:2px solid #fff;border-radius:50%}
+
+.ed-focus-crop{cursor:move;touch-action:none}
+.ed-focus-crop .l,.ed-focus-crop .r{top:50%;width:10px;height:32px;margin:-16px -5px;border-radius:5px}
+.ed-focus-crop .t,.ed-focus-crop .b{left:50%;width:32px;height:10px;margin:-5px -16px;border-radius:5px}
+.ed-focus-crop .l{left:0}.ed-focus-crop .r{right:0}.ed-focus-crop .t{top:0}.ed-focus-crop .b{bottom:0}
+.ed-focus-crop span::after{content:'';position:absolute;inset:-8px}

@@ -4,11 +4,10 @@ import { ArrowRight, ChevronLeft, ChevronRight, Download, Film, Flame, Image as 
 import { DEFAULT_COLORS, labelOf } from '../templates/meta';
 import { useMeta, usePage } from '../hooks/useCatalog';
 import TemplateCard from '../components/TemplateCard';
-import TemplatePreview from '../components/TemplatePreview';
+import Banner3D from '../components/Banner3D';
 import { AdSlot } from '../components/Layout';
 import '../styles/home.css';
 
-const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function Row({ icon: Icon, title, to, linkText = 'View all', children }) {
     return (<section className="sec"><h2><span className="h-t">{Icon && <Icon size={20}/>} {title}</span><Link to={to}>{linkText} <ArrowRight size={14}/></Link></h2>{children}</section>);
@@ -55,7 +54,6 @@ export default function Home() {
     const fresh = usePage({ sort: 'new', page: 1, size: 4 });            // no extra server requests
     const tamil = usePage({ lang: 'ta', sort: 'trending', page: 1, size: 4 });
     const tax = meta?.taxonomy, counts = meta?.counts;
-    const hero = trending.data?.items[0];
     const fests = tax ? tax.festivals.filter(f => counts.festival[f.id]) : [];
     const cats = tax ? tax.categories.filter(c => c.id !== 'trending' && counts.category[c.id]) : [];
     const go = (e) => { e.preventDefault(); nav(q.trim() ? `/explore?q=${encodeURIComponent(q.trim())}` : '/explore'); };
@@ -83,11 +81,7 @@ export default function Home() {
         </div>
       </div>
       <div className="hero2-demo">
-        {hero ? (<Link to={`/editor/${hero.id}`} className="phone" style={{ aspectRatio: `${hero.width}/${hero.height}` }} aria-label={`Use template ${hero.name}`}>
-          {!reduced() && <TemplatePreview id={hero.id} width={380} maxLoop={15}/>}
-          <span className="phone-tag"><Flame size={12}/> {hero.name}</span>
-          <span className="phone-cta">Use this template <ArrowRight size={14}/></span>
-        </Link>) : <div className="phone skel"/>}
+        <Banner3D/>
       </div>
     </div></section>
 

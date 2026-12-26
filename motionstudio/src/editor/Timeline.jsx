@@ -30,7 +30,7 @@ function Tool({ icon: Icon, label, title, onClick, disabled, on }) {
  *  - one drag = one undo step
  */
 export default function Timeline({ onAddMusic, onAddText, project, time, setTime, sel, setSel, trackKey, setTrackKey, selKey, setSelKey, commit, begin, end, pps, setPps, thumbs = [], tools, audioBuffer, peaks, picked = [], selectItems, onAlign, onRipple, activeCut, onCut, onDropFx, magnetOn, onMagnet, buffers = {}, onDropFiles, onHeight, onAddKind, showBar }) {
-    const scroller = useRef(null), ruler = useRef(null), frozen = useRef(null), pending = useRef(null), ppsRef = useRef(pps), timeRef = useRef(time);
+    const scroller = useRef(null), ruler = useRef(null), frozen = useRef(null), pending = useRef(null), ppsRef = useRef(pps), timeRef = useRef(time), hands = useRef(0), auto = useRef(false);
     const [snapAt, setSnapAt] = useState(null), [, force] = useState(0);
     const content = useRef(null), [box, setBox] = useState(null), [multiMode, setMultiMode] = useState(false); // multiMode = touch screens have no Ctrl key
     ppsRef.current = pps; timeRef.current = time;
@@ -87,7 +87,8 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
     // keep the playhead on screen while playing / scrubbing
     useEffect(() => {
         const el = scroller.current, x = LABEL + time * ppsRef.current;
-        if (x > el.scrollLeft + el.clientWidth - 24 || x < el.scrollLeft + LABEL) el.scrollLeft = Math.max(0, x - LABEL - 48);
+        if (Date.now() - hands.current < 2500) return;
+        if (x > el.scrollLeft + el.clientWidth - 24 || x < el.scrollLeft + LABEL) { auto.current = true; el.scrollLeft = Math.max(0, x - LABEL - 48); }
     }, [time]);
     const fit = () => { const el = scroller.current; setPps(clamp((el.clientWidth - LABEL - 28) / dur, MIN_PPS, MAX_PPS)); el.scrollLeft = 0; };
     // phone: show the whole video on open and whenever new media changes its length
@@ -115,11 +116,12 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
     function seek(e) {
         if (e.button !== 0) return;
         e.preventDefault();
+        hands.current = 0;
         const left = ruler.current.getBoundingClientRect().left;
         const at = (ev) => setTime(clamp((ev.clientX - left) / ppsRef.current, 0, lastT));
         at(e);
-        const up = () => { window.removeEventListener('pointermove', at); window.removeEventListener('pointerup', up); };
-        window.addEventListener('pointermove', at); window.addEventListener('pointerup', up);
+        const up = () => { window.removeEventListener('pointermove', at); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+        window.addEventListener('pointermove', at); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     }
 
     // ---- clips
@@ -139,8 +141,14 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
     // press on a clip (or the music): select it, or add to / remove from the selection, then drag everything selected
     function pressClip(e, item) {
         if (e.button !== 0) return;
-        e.stopPropagation(); e.preventDefault();
         const additive = multiMode || e.ctrlKey || e.metaKey || e.shiftKey, already = has(picked, item);
+        if (e.pointerType === 'touch' && !already) { // first tap selects; dragging works once selected
+            e.stopPropagation();
+            const x = e.clientX, y = e.clientY;
+            listen(() => { }, (ev) => { if (ev.type === 'pointerup' && Math.hypot(ev.clientX - x, ev.clientY - y) < 8) { if (additive) selectItems([...picked, item]); else setSel(item); } });
+            return;
+        }
+        e.stopPropagation(); e.preventDefault();
         if (additive && !already) { selectItems([...picked, item]); return; }
         const group = already ? picked : [item];
         if (!already) setSel(item);
@@ -163,9 +171,8 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
     function pressEmpty(e) {
         if (e.button !== 0) return;
         if (e.pointerType === 'touch') { // a tap outside a clip also drops the selection; a swipe only scrolls
-            const x = e.clientX, y = e.clientY;
-            seek(e);
-            listen(() => { }, (ev) => { if (ev.type === 'pointerup' && Math.hypot(ev.clientX - x, ev.clientY - y) < 8) setSel(null); });
+            const x = e.clientX, y = e.clientY, left = ruler.current.getBoundingClientRect().left;
+            listen(() => { }, (ev) => { if (ev.type === 'pointerup' && Math.hypot(ev.clientX - x, ev.clientY - y) < 8) { setTime(clamp((x - left) / ppsRef.current, 0, lastT)); setSel(null); } });
             return;
         }
         e.preventDefault();
@@ -287,7 +294,7 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
             <button className="ed-ib" title="Delete and close the gap (Shift+Delete)" onClick={onRipple}>Ripple delete</button>
             <button className="ed-ib" title="Deselect (Esc)" onClick={() => setSel(null)}>Deselect</button>
         </div>}
-        <div className="ed-tl-scroll" ref={scroller}>
+        <div className="ed-tl-scroll" ref={scroller} onScroll={() => { if (auto.current) auto.current = false; else hands.current = Date.now(); }}>
             <div ref={content} onDragOver={dragOver} onDrop={dropFx} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDrop(null); }} style={{ width: LABEL + Math.max(width, ...(project.audioClips ?? []).map(c => c.end * pps)) + 40, position: 'relative', minHeight: '100%' }}>
                 <div className="ed-row ed-ruler" style={{ height: 26 }}>
                     <div className="ed-label" style={{ width: LABEL }} />
@@ -313,17 +320,17 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                         <div className="ed-lane" style={{ width }} onPointerDownCapture={() => touch(r.key)} onPointerDown={pressEmpty}>
                             {r.clips.map(c => {
                                 const on = has(picked, c) || (sel && sel.kind === c.kind && sel.i === c.i), col = colorOf(c.kind);
-                                if (c.beat) return (project.beats ?? []).map(b => <span key={c.i + '-' + b} className={'ed-beat' + (on ? ' on' : '')} style={{ left: b * pps, background: col }} onPointerDown={e => dragClip(e, c, 'move')} />);
+                                if (c.beat) return (project.beats ?? []).map(b => <span key={c.i + '-' + b} className={'ed-beat' + (on ? ' on' : '') + (time >= b ? ' hit' : '')} style={{ left: b * pps, background: col }} onPointerDown={e => dragClip(e, c, 'move')} />);
                                 const thumb = c.kind === 'image' ? thumbs[c.slot] : null;
                                 return (<div key={c.kind + c.i} data-item={c.kind === 'scene' ? undefined : `${c.kind}:${c.i}`} className={'ed-clip' + (on ? ' sel' : '') + (c.hidden ? ' hid' : '')} title={c.label}
                                     style={{ left: c.start * pps, width: Math.max(10, (c.end - c.start) * pps), '--c': col, cursor: c.kind === 'scene' ? 'pointer' : 'grab' }}
                                     onPointerDown={e => dragClip(e, c, 'move')} onDoubleClick={() => setTime(clamp(c.start, 0, lastT))}>
                                     {thumb && <span className="ed-clip-img" style={{ backgroundImage: `url(${thumb})` }} />}
                                     <span className="ed-clip-t">{c.label}</span>
-                                    {c.kind !== 'scene' && <><b className="ed-h l" onPointerDown={e => dragClip(e, c, 'l')} /><b className="ed-h r" onPointerDown={e => dragClip(e, c, 'r')} /></>}
+                                    {c.kind !== 'scene' && <><b className="ed-h l" onPointerDown={e => dragClip(e, c, 'l')} /><b className="ed-h r" onPointerDown={e => dragClip(e, c, 'r')} /><em className="ed-dur">{(c.end - c.start).toFixed(1)}s</em></>}
                                 </div>);
                             })}
-                            {r.kind === 'image' && cuts.filter(c => r.clips.some(x => x.i === c.a)).map(c => <button key={`cut${c.a}-${c.b}`} data-cut={`${c.a}-${c.b}`}
+                            {r.kind === 'image' && cuts.filter(c => r.clips.some(x => x.i === c.a) && !(sel?.kind === 'image' && (sel.i === c.a || sel.i === c.b))).map(c => <button key={`cut${c.a}-${c.b}`} data-cut={`${c.a}-${c.b}`}
                                 className={'ed-cut' + (c.id ? ' has' : '') + ((activeCut && activeCut.a === c.a && activeCut.b === c.b) || (drop?.cut?.a === c.a && drop.cut.b === c.b) ? ' on' : '')}
                                 style={{ left: c.t * pps }} title={c.id ? `Transition: ${c.id}` : 'Add a transition'} aria-label={c.id ? `Transition ${c.id}` : 'Add a transition'}
                                 onPointerDown={e => e.stopPropagation()} onClick={() => onCut(c)} />)}

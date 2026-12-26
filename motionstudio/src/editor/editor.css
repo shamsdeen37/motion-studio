@@ -390,3 +390,18 @@ label.ts-ic{background:var(--card)}
 .ed-row.slim .ed-clip,.ed-row[data-slim] .ed-clip{top:3px;bottom:3px;border-radius:3px}
 .ed-row.slim .ed-clip canvas,.ed-row.slim .ed-clip-t,.ed-row.slim .ed-fade,.ed-row[data-slim] .ed-clip canvas{display:none}
 .ed-row.slim .ed-label .ed-more svg,.ed-row[data-slim] .ed-label .ed-more svg{width:12px;height:12px}
+
+/* playhead: big grab handle that stays at the top while the tracks scroll */
+.ed-playhead b{position:sticky;top:0;left:auto;display:block;width:36px;height:28px;margin-left:-17px;background:none;clip-path:none;pointer-events:all;touch-action:none;cursor:grab}
+.ed-playhead b::before{content:'';position:absolute;top:0;left:9px;width:18px;height:22px;background:#fff;clip-path:polygon(0 0,100% 0,100% 60%,50% 100%,0 60%)}
+.ed-ruler .ed-lane{touch-action:none}
+/* clips scroll under a swipe until selected */
+.ed-clip:not(.sel){touch-action:pan-x pan-y}
+.ed-clip.sel .ed-h{width:16px}
+.ed-dur{display:none;position:absolute;right:20px;bottom:2px;padding:0 4px;border-radius:4px;background:#000b;color:#fff;font:600 10px/14px system-ui,sans-serif;pointer-events:none}
+.ed-clip.sel .ed-dur{display:block}
+/* beats: small dots that light up as they play */
+.ed-beat{top:auto;bottom:4px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;opacity:.4}
+.ed-beat::after{content:'';position:absolute;inset:-8px}
+.ed-beat.hit,.ed-beat.on{opacity:1}
+.ed-beatm{width:2px;height:8px}

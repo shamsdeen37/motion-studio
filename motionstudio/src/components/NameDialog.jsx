@@ -1,3 +1,4 @@
+import useBack from '../hooks/useBack';
 import { useEffect, useRef, useState } from 'react';
 import './projects.css';
 
@@ -5,6 +6,7 @@ import './projects.css';
 export default function NameDialog({ title, initial = '', action = 'Create', onSubmit, onCancel, children }) {
     const ref = useRef(null), input = useRef(null);
     const [name, setName] = useState(initial);
+    useBack(true, onCancel);
     useEffect(() => {
         const d = ref.current;
         if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }

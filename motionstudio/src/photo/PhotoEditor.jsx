@@ -1,3 +1,4 @@
+import useBack from '../hooks/useBack';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { loadAudio as loadFile, saveAudio as saveFile } from '../audio/store';
@@ -48,6 +49,8 @@ function Inner({ rec, project, bmp, file, start }) {
     const s = h.present, cur = useRef(h), cv = useRef(null), drag = useRef(null), merging = useRef(false);
     const [tab, setTab] = useState('Templates'), [compare, setCompare] = useState(false), [split, setSplit] = useState(50), old = useRef(null), [sel, setSel] = useState(null), [text, setText] = useState(''), [saved, setSaved] = useState('Saved on this device');
     const [style, setStyle] = useState('Natural'), copy = useRef(null);
+    useBack(!!sel, () => setSel(null));
+    useBack(compare, () => setCompare(false));
     const slide = (label, value, apply, min = -100, max = 100) => <label key={label}>{label}<input type="range" min={min} max={max} value={value} onPointerDown={() => { merging.current = 'armed'; }} onPointerUp={end} onChange={e => commit(d => apply(d, +e.target.value))}/></label>;
     const [band, setBand] = useState('red');
     const cropping = tab === 'Crop', t = s.texts.find(x => x.id === sel);

@@ -1,3 +1,4 @@
+import useBack from '../hooks/useBack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard } from 'lucide-react';
@@ -475,7 +476,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
 
     // ---- layer + keyframe actions (toolbar buttons AND keyboard shortcuts share these)
     const live = useRef({});
-    live.current = { tpl, items, sel: selOk, selKey: selKeyOk, time, trackKey, autoKey: layout.autoKey, removeAudio, liftMusic };
+    live.current = { under: () => { const i = tpl.imageLayers.findIndex(l => canSplit(l, live.current.time)); return i < 0 ? [] : [{ kind: 'image', i }]; }, tpl, items, sel: selOk, selKey: selKeyOk, time, trackKey, autoKey: layout.autoKey, removeAudio, liftMusic };
     const act = useMemo(() => {
         const cur = () => { const { tpl: p, sel: s } = live.current; return s && s.kind !== 'scene' && s.kind !== 'audio' ? { s, layer: p[KINDS[s.kind].list][s.i] } : null; };
         const stepFrame = () => 1 / live.current.tpl.fps;
@@ -483,13 +484,13 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             // music is a single special clip; Split / Duplicate first turn it into a normal sound clip, then work like on any clip
             split() {
                 const L = live.current, t = +L.time.toFixed(3), m = L.tpl.audio;
-                let many = L.items;
+                let many = L.items.length ? L.items : L.under();
                 const musicCut = !!m && many.some(it => it.kind === 'audio') && t > (m.start ?? 0) + 0.05 && t < (m.start ?? 0) + clipLen(m) - 0.05;
                 many = many.filter(it => it.kind !== 'audio' || musicCut);
                 if (!many.length) return;
                 const lift = musicCut ? L.liftMusic() : null;
                 if (musicCut && !lift) return;
-                if (many.length > 1 || musicCut) { let out = []; commitM(d => { const idx = lift ? lift(d) : -1; out = splitMany(d, many.map(it => (it.kind === 'audio' ? { kind: 'sound', i: idx } : it)), t); }); selectItems(out); return; }
+                if (many.length > 1 || musicCut || !L.items.length) { let out = []; commitM(d => { const idx = lift ? lift(d) : -1; out = splitMany(d, many.map(it => (it.kind === 'audio' ? { kind: 'sound', i: idx } : it)), t); }); selectItems(out); return; }
                 const c = cur(); if (!c || c.s.kind === 'effect' || !canSplit(c.layer, t)) return;
                 let ni = -1; commitM(d => { ni = splitLayer(d, c.s.kind, c.s.i, t); });
                 setSel({ kind: c.s.kind, i: ni });
@@ -505,7 +506,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             },
             del() { const many = live.current.items; if (many.length > 1) { commitM(d => deleteMany(d, many)); setSel(null); return; } if (live.current.sel?.kind === 'audio') { live.current.removeAudio(); return; } const c = cur(); if (!c) return; commitM(d => removeLayer(d, c.s.kind, c.s.i)); setSelRaw(null); setSelKey(null); },
             ripple() { const many = live.current.items; if (!many.length) return; commitM(d => rippleDelete(d, many)); setSel(null); },
-            trim(side) { const { items: many, time: t } = live.current; if (many.length) commitM(d => trimTo(d, many, +t.toFixed(3), side)); },
+            trim(side) { const L = live.current, t = L.time, many = L.items.length ? L.items : L.under(); if (many.length) commitM(d => trimTo(d, many, +t.toFixed(3), side)); },
             selectAll() { const p = live.current.tpl; selectItems([...Object.entries(KINDS).flatMap(([kind, k]) => (p[k.list] ?? []).map((_, i) => ({ kind, i }))), ...(p.audio ? [{ kind: 'audio' }] : [])]); },
             hide() { const many = live.current.items; if (many.length > 1) { commitM(d => hideMany(d, many)); return; } const c = cur(); if (!c) return; commitM(d => { const l = d[KINDS[c.s.kind].list][c.s.i]; if (l.hidden) delete l.hidden; else l.hidden = true; }); },
             copy() {
@@ -845,6 +846,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const selLayer = isLayer ? getLayer(tpl, selOk) : null;
     const previewPhoto = (slots[selLayer?.slot] ?? slots.find(x => x?.bitmap))?.bitmap; // thumbnails for filters and effects use the selected photo, else the first one
     const [fs, setFs] = useState(false); // full-screen preview (works everywhere; also asks the browser for real full screen)
+    useBack(mobile && !!sel, () => { setSel(null); setSheet(null); });
+    useBack(mobile && !!sheet, () => setSheet(null));
+    useBack(fs, () => goFs(false));
     // crop, green screen and cutout show the picture on its own
     const PHONE = { img: 'crop', chroma: 'chroma', cutout: 'cutout', filt: 'filter', bg: 'bg', mask: 'mask' };
     const TABS = { 'Crop and turn': 'crop', 'Green screen': 'chroma', 'Remove background': 'cutout', Background: 'bg', Mask: 'mask' };
@@ -863,7 +867,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const trackDef = selOk && selOk.kind !== 'audio' ? tracksOf(selOk.kind).find(t => t.k === trackKey) : null;
     const tools = {
         undo, redo, canUndo, canRedo, split: act.split, dup: act.dup, del: act.del, hide: act.hide, hasLayer: !!selLayer || items.length > 1, canDup: !!selLayer || items.length > 1 || selOk?.kind === 'audio', hidden: !!selLayer?.hidden,
-        canSplit: items.some(it => it.kind !== 'effect' && (it.kind === 'audio' ? !!tpl.audio && canSplit({ start: tpl.audio.start ?? 0, end: (tpl.audio.start ?? 0) + clipLen(tpl.audio) }, time) : canSplit(getLayer(tpl, it), time))),
+        trim: act.trim, canCut: items.length > 0 || tpl.imageLayers.some(l => canSplit(l, time)),
+        canSplit: (!items.length && tpl.imageLayers.some(l => canSplit(l, time))) || items.some(it => it.kind !== 'effect' && (it.kind === 'audio' ? !!tpl.audio && canSplit({ start: tpl.audio.start ?? 0, end: (tpl.audio.start ?? 0) + clipLen(tpl.audio) }, time) : canSplit(getLayer(tpl, it), time))),
         key: {
             enabled: !!trackDef && (selOk.kind === 'scene' || !!selLayer), trackLabel: trackDef?.l ?? '', toggle: act.keyToggle, jump: act.keyJump, del: act.keyDel, delAt: act.keyDelAt,
             here: !!trackDef && !!keyHolder && keyAtTime(keyHolder, selOk.kind, trackKey, time) >= 0, canDelete: !!selKeyOk,

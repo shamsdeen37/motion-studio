@@ -1,8 +1,10 @@
+import useBack from '../hooks/useBack';
 import { useState } from 'react';
 
 /** Asked every time a creator sends a template to review: a reference reel link, or an explicit "none". */
 export default function ReelDialog({ name, initial = '', onSubmit, onCancel }) {
     const [url, setUrl] = useState(initial);
+    useBack(true, onCancel);
     const ok = /^https:\/\/\S+\.\S+/.test(url.trim());
     return (<div className="modal" onKeyDown={e => e.key === 'Escape' && onCancel()}>
         <form role="dialog" aria-modal="true" aria-label="Reference reel" onSubmit={e => { e.preventDefault(); if (ok) onSubmit(url.trim()); }}>

@@ -1,3 +1,4 @@
+import useBack from '../hooks/useBack';
 import { useState } from 'react';
 import { labelOf } from '../templates/meta';
 import './admin.css';
@@ -14,6 +15,7 @@ const src = (u) => (/^(https?:|data:|\/)/.test(u) ? u : `${import.meta.env.BASE_
 /** Two main actions stay visible; the rest sit behind "More". */
 function Actions({ children }) {
     const [open, setOpen] = useState(false);
+    useBack(open, () => setOpen(false));
     return (<div className={open ? 'lib-actions open' : 'lib-actions'}>{children}
         <button className="btn ghost sm more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Less' : 'More'}</button></div>);
 }

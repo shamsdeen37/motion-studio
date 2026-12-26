@@ -10,7 +10,7 @@ import SoundRows from './SoundRows';
 import { groupDelta, moveGroup } from './groupDrag';
 import AudioRows from './AudioRow';
 
-const LABEL = 92, ROW = 42, MIN_PPS = 8, MAX_PPS = 400, MIN_CLIP = 0.05;
+const ROW = 42, MIN_PPS = 2, MAX_PPS = 400, MIN_CLIP = 0.05;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const colorOf = (kind) => (kind === 'scene' ? '#64748b' : KINDS[kind].color);
 const near = (v, pts, th) => pts.reduce((b, p) => (Math.abs(p - v) < th && (b == null || Math.abs(p - v) < Math.abs(b - v)) ? p : b), null);
@@ -33,6 +33,8 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
     const [snapAt, setSnapAt] = useState(null), [, force] = useState(0);
     const content = useRef(null), [box, setBox] = useState(null), [multiMode, setMultiMode] = useState(false); // multiMode = touch screens have no Ctrl key
     ppsRef.current = pps; timeRef.current = time;
+    const [mini] = useState(() => !!window.matchMedia?.('(max-width:900px),(max-height:500px) and (pointer:coarse)').matches), [more, setMore] = useState(false);
+    const LABEL = mini ? 28 : 92;
     const dur = project.duration, fps = project.fps, width = dur * pps;
     const rows = buildLanes(project, frozen.current);
     const cuts = cutsOf(project), [drop, setDrop] = useState(null);
@@ -75,6 +77,9 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
         if (x > el.scrollLeft + el.clientWidth - 24 || x < el.scrollLeft + LABEL) el.scrollLeft = Math.max(0, x - LABEL - 48);
     }, [time]);
     const fit = () => { const el = scroller.current; setPps(clamp((el.clientWidth - LABEL - 28) / dur, MIN_PPS, MAX_PPS)); el.scrollLeft = 0; };
+    // phone: show the whole video on open and whenever new media changes its length
+    const media = new Set(project.imageLayers.map(l => l.vid ?? l.slot)).size;
+    useEffect(() => { if (!mini) return; const id = requestAnimationFrame(fit); return () => cancelAnimationFrame(id); }, [mini, dur, media]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // ---- dragging a transition / effect / filter from the panel
     function target(e) {
@@ -229,9 +234,17 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
     const majors = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120], major = majors.find(m => m * pps >= 70) ?? 120, minor = major / (major <= 0.5 ? 5 : major === 1 || major === 2 ? 4 : 5);
     const ticks = []; for (let t = 0, n = 0; t <= dur + 1e-6; n++, t = +(n * minor).toFixed(4)) ticks.push({ t, big: Math.abs(t / major - Math.round(t / major)) < 1e-6 });
 
-    return (<div className="ed-tl">
+    return (<div className={'ed-tl' + (mini ? ' mini' : '')}>
         <div className="ed-tl-bar">
-            <div className="ed-tbs">
+            {mini && !more ? <div className="ed-tbs">
+                <Tool icon={Scissors} label="Split" title="Split at playhead" disabled={!tools.canSplit} onClick={tools.split} />
+                <Tool icon={ChevronLeft} label="Cut left" title="Remove everything before the playhead" disabled={!tools.canCut} onClick={() => tools.trim('start')} />
+                <Tool icon={ChevronRight} label="Cut right" title="Remove everything after the playhead" disabled={!tools.canCut} onClick={() => tools.trim('end')} />
+                <Tool icon={Trash2} label="Delete" title="Delete" disabled={!tools.canDup} onClick={tools.del} />
+                <Tool icon={Maximize2} label="Fit all" title="Show the whole video" onClick={fit} />
+                <Tool icon={ZoomIn} label="More" title="All timeline tools" onClick={() => setMore(true)} />
+            </div> : <div className="ed-tbs">
+                {mini && <Tool icon={ChevronLeft} label="Less" title="Simple tools" onClick={() => setMore(false)} />}
                 <Tool icon={Undo2} label="Undo" title="Undo (Ctrl+Z)" disabled={!tools.canUndo} onClick={tools.undo} />
                 <Tool icon={Redo2} label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!tools.canRedo} onClick={tools.redo} />
                 <i className="sep" />
@@ -246,7 +259,7 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                 <Tool icon={Diamond} label={tools.key.here ? 'Remove key' : 'Add key'} title={`${tools.key.here ? 'Remove the keyframe at the playhead' : 'Add a keyframe at the playhead'} for “${tools.key.trackLabel}” (K)`} on={tools.key.here} disabled={!tools.key.enabled} onClick={tools.key.toggle} />
                 <button className="ed-tb" title="Next keyframe (E)" disabled={!tools.key.enabled} onClick={() => tools.key.jump(1)}><ChevronRight size={15} /></button>
                 <Tool icon={Trash2} label="Delete key" title="Delete the selected keyframe (Del)" disabled={!tools.key.canDelete} onClick={tools.key.del} />
-            </div>
+            </div>}
             <div className="ed-zoom">
                 <span className="time">{fmtTime(time)}</span>
                 <button className="ed-tb" title="Zoom out" onClick={() => setPps(clamp(pps / 1.4, MIN_PPS, MAX_PPS))}><ZoomOut size={15} /></button>
@@ -277,7 +290,8 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                     const tracks = selClip ? (selClip.kind === 'scene' ? SCENE_TRACKS : KINDS[selClip.kind].tracks) : [];
                     const off = selClip && selClip.kind !== 'scene' ? selClip.start : 0;
                     const keysOf = (k) => layer?.[k] ?? [];
-                    return (<div key={r.key} className={'ed-row' + (selClip ? ' sel' : '')} style={{ height: ROW }}>
+                    const h = !mini ? ROW : r.kind === 'image' ? 52 : selClip ? 40 : 18;
+                    return (<div key={r.key} className={'ed-row' + (selClip ? ' sel' : '') + (h < 30 ? ' thin' : '')} style={{ height: h }}>
                         <div className="ed-label" style={{ width: LABEL }} title={r.label}><i style={{ background: colorOf(r.kind) }} />{r.label}
                             {r.clips.every(c => c.kind !== 'scene' && !c.beat) && <button className={'ed-eye' + (rowHidden(r) ? ' off' : '')} title={rowHidden(r) ? 'Show this track' : 'Hide this track'} aria-label={(rowHidden(r) ? 'Show ' : 'Hide ') + r.label} onClick={() => toggleRow(r)}>{rowHidden(r) ? <EyeOff size={13} /> : <Eye size={13} />}</button>}</div>
                         <div className="ed-lane" style={{ width }} onPointerDown={pressEmpty}>

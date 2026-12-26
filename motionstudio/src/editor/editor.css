@@ -355,3 +355,12 @@ label.ts-ic{background:var(--card)}
 .sz small{color:var(--m);font-size:10px;white-space:nowrap}
 
 .ed-maskh{position:absolute;z-index:6;width:36px;height:36px;margin:-18px 0 0 -18px;display:grid;place-items:center;border-radius:50%;background:#000a;border:2px solid #fff;color:#fff;cursor:move;touch-action:none}
+
+/* phone timeline: thin layer bars, the selected one grows; no zoom row */
+.ed-tl.mini .ed-zoom{display:none}
+.ed-tl.mini .ed-tbs{flex:1;justify-content:space-around}
+.ed-tl.mini .ed-label{font-size:0;justify-content:center;padding:0}
+.ed-tl.mini .ed-eye{display:none}
+.ed-tl.mini .ed-row.thin .ed-clip{top:2px;bottom:2px;border-radius:3px}
+.ed-tl.mini .ed-row.thin .ed-clip-t{display:none}
+.ed-tl.mini .ed-h{width:18px}

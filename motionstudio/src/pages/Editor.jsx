@@ -207,21 +207,25 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const { restored, saved } = useAutosave({ meta, project: tpl, mediaId: base.id, slots, load, cutOf: sm.cutOf, autoMade, declined, edited });
     const minLength = Math.max(1, ...[...tpl.imageLayers, ...tpl.textLayers, ...(tpl.stickerLayers ?? []), ...(tpl.shapeLayers ?? []), ...(tpl.lineLayers ?? [])].map(l => l.end));
 
+    const magnetOn = layout.magnet ?? !!studio; // on by default in the video editor; templates keep their timing
+    // InShot-style insert: before or after the clip under the playhead, whichever side is nearer
+    const slotAt = (d, t) => { const c = d.imageLayers.find(l => t >= l.start && t < l.end); return c ? (t < (c.start + c.end) / 2 ? c.start : c.end) : Math.min(t, Math.max(0, ...d.imageLayers.map(l => l.end))); };
+    const makeRoom = (d, at, len) => d.imageLayers.forEach(l => { if (l.start >= at - 0.001) { l.start = +(l.start + len).toFixed(3); l.end = +(l.end + len).toFixed(3); } });
     // ---- magnetic main track: every edit (or finished drag) re-packs the photos as part of the same undo step
     const gestureFrom = useRef(null), tplNow = useRef(tpl);
     tplNow.current = tpl;
     const commitM = useCallback((fn, mergeKey) => {
-        if (!layout.magnet) return commit(fn, mergeKey);
+        if (!magnetOn) return commit(fn, mergeKey);
         commit(d => { ensureIds(d); const before = JSON.parse(JSON.stringify(d)); fn(d); ensureIds(d); magnet(d, before); }, mergeKey);
-    }, [commit, layout.magnet]);
+    }, [commit, magnetOn]);
     const beginM = () => { gestureFrom.current = JSON.parse(JSON.stringify(tplNow.current)); begin(); };
     const endM = () => {
         const from = gestureFrom.current;
-        if (layout.magnet && from) commit(d => { ensureIds(from); ensureIds(d); magnet(d, from); });
+        if (magnetOn && from) commit(d => { ensureIds(from); ensureIds(d); magnet(d, from); });
         gestureFrom.current = null; end();
     };
     function toggleMagnet() {
-        if (layout.magnet) return L({ magnet: false });
+        if (magnetOn) return L({ magnet: false });
         if (isStacked(tpl)) return setMsg('This template layers photos on top of each other, so the main track stays off.');
         L({ magnet: true });
         commit(d => { ensureIds(d); magnet(d, JSON.parse(JSON.stringify(d))); });
@@ -234,8 +238,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             ni = addLayer(d, 'image', 0);
             const l = d.imageLayers[ni], len = 2;
             l.slot = slot;
-            l.start = +(layout.magnet ? at - len / 2 : clamp(at, 0, Math.max(0, d.duration - len))).toFixed(3); // magnet: the middle decides the order
-            l.end = +(l.start + (layout.magnet ? len : Math.min(len, d.duration - l.start))).toFixed(3);
+            l.start = +(magnetOn ? at - len / 2 : clamp(at, 0, Math.max(0, d.duration - len))).toFixed(3); // magnet: the middle decides the order
+            l.end = +(l.start + (magnetOn ? len : Math.min(len, d.duration - l.start))).toFixed(3);
         });
         setSel({ kind: 'image', i: ni });
     }
@@ -332,7 +336,10 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             setMsg(`Loading “${file.name}”…`);
             const info = await videos.add(file, uid('video'));
             let ni = -1;
-            commitM(d => { ni = addVideoLayer(d, info, at, uid('vclip')); });
+            commitM(d => {
+                if (magnetOn) { at = slotAt(d, at); makeRoom(d, at, info.duration); }
+                ni = addVideoLayer(d, info, at, uid('vclip'));
+            });
             setSel({ kind: 'image', i: ni }); setMsg(null);
             return at + info.duration;
         } catch (e) {
@@ -344,27 +351,30 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     async function addVideos(files, at) { // several videos at once: each starts where the previous one ends
         let t = at;
         for (const f of files) t = await addVideo(f, t);
+        return t;
     }
     const mainEnd = () => Math.max(0, ...tpl.imageLayers.map(l => l.end));
     async function addMedia(files) { // videos first, so the pictures land after them
         const vids = files.filter(f => !isImageFile(f)), pics = files.filter(isImageFile);
-        if (vids.length) await addVideos(vids, mainEnd());
-        if (pics.length) await addMoreImages(pics);
+        const after = vids.length ? await addVideos(vids, magnetOn ? time : mainEnd()) : time;
+        if (pics.length) await addMoreImages(pics, after);
     }
-    async function addMoreImages(files) {
+    async function addMoreImages(files, from = time) {
         const n = files.filter(isImageFile).length;
         if (!n) return setMsg('Choose pictures.');
         const used = await addExtras(files);
         // straight onto the main track, one after another, after the last clip
         if (used.length) commitM(d => {
-            let at = Math.max(0, ...d.imageLayers.map(l => l.end));
+            let at = magnetOn ? slotAt(d, from) : Math.max(0, ...d.imageLayers.map(l => l.end));
+            if (magnetOn) makeRoom(d, at, 2 * used.length);
             for (const slot of used) {
                 const l = d.imageLayers[addLayer(d, 'image', 0)];
                 Object.assign(l, { slot, start: +at.toFixed(3), end: +(at + 2).toFixed(3) });
                 at += 2;
             }
             const only = d.imageLayers.length === used.length && !d.textLayers?.length && !d.audioClips?.length && !d.audio; // a new project is as long as its photos
-            d.duration = only ? +at.toFixed(3) : Math.max(d.duration, +at.toFixed(3));
+            const end = Math.max(...d.imageLayers.map(l => l.end));
+            d.duration = only ? end : Math.max(d.duration, end);
         });
         setMsg(used.length < n ? `Added ${used.length} of ${n} pictures: the limit is ${EXTRA_MAX} extra images.` : `Added ${used.length} extra ${used.length === 1 ? 'image' : 'images'}. They are on the timeline.`);
     }
@@ -1016,7 +1026,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
               <select className="in" value={tpl.imageLayers.find(l => l.slot === slot).accept ?? 'either'} onChange={e => { const v = e.target.value; commitM(d => { for (const l of d.imageLayers) if (l.slot === slot) l.accept = v; }); }}>
                 <option value="either">Photo or video</option><option value="recommend">Video recommended (photo allowed)</option><option value="photo">Photo only</option><option value="video">Video only</option></select></label>)}
           </div>}
-          <div className="ed-addtiles">{[['Add photos', ImageIcon, IMAGE_ACCEPT, addMoreImages], ['Add videos', Play, VIDEO_ACCEPT, (f) => addVideos(f, mainEnd())]].map(([n, Icon, accept, run]) => <label key={n}><Icon size={22}/>{n}<input type="file" hidden multiple accept={accept} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) run(f); e.target.value = ''; }}/></label>)}</div>
+          <div className="ed-addtiles">{[['Add photos', ImageIcon, IMAGE_ACCEPT, addMoreImages], ['Add videos', Play, VIDEO_ACCEPT, (f) => addVideos(f, magnetOn ? time : mainEnd())]].map(([n, Icon, accept, run]) => <label key={n}><Icon size={22}/>{n}<input type="file" hidden multiple accept={accept} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) run(f); e.target.value = ''; }}/></label>)}</div>
           {studio && <>
             <p className="ed-hint"><Link to="/studio">← My projects</Link> · {saved}</p>
             <label className="ed-field">Video length (seconds)<input key={tpl.duration} className="in" type="number" min={Math.ceil(minLength)} step={1} defaultValue={tpl.duration}
@@ -1148,7 +1158,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </div>
       </main>
 
-      <Timeline showBar={showBar} onAddKind={(k) => (k === 'image' ? document.getElementById('ed-media')?.click() : k === 'text' ? addText() : openTab(k === 'effect' ? 'effects' : 'layers'))} onHeight={v => L({ th: v })} onAddText={addText} onAddMusic={() => { setPlaying(false); if (mobile) { setBig(false); setSheet('snd-add'); } else openTab('audio'); }} buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (isVideoFile(f) ? addVideo(f, at) : importSound(f, at)))} magnetOn={!!layout.magnet} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} sel={selOk} setSel={(v) => { setPlaying(false); setSel(v); }} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
+      <Timeline showBar={showBar} onAddKind={(k) => (k === 'image' ? document.getElementById('ed-media')?.click() : k === 'text' ? addText() : openTab(k === 'effect' ? 'effects' : 'layers'))} onHeight={v => L({ th: v })} onAddText={addText} onAddMusic={() => { setPlaying(false); if (mobile) { setBig(false); setSheet('snd-add'); } else openTab('audio'); }} buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (isVideoFile(f) ? addVideo(f, at) : importSound(f, at)))} magnetOn={magnetOn} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} sel={selOk} setSel={(v) => { setPlaying(false); setSel(v); }} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
 
       <aside className={'ed-right' + (layout.right ? '' : ' off') + (sheet === 'right' ? ' sheet' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('right')} title="Close this panel"><Check size={18}/> Done</button>

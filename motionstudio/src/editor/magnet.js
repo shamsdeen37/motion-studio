@@ -15,10 +15,21 @@ export function isStacked(d) {
     return L.some((l, n) => n && L[n - 1].end - l.start > (l.txInBak?.dur ?? 0) + 0.1);
 }
 
+/** The main track: the back-to-back chain of clips. Anything layered over it (cutouts, collage pieces, moved rows) is not part of it. */
+export function mainOf(layers = []) {
+    let end = -Infinity;
+    return layers.filter(l => !l.row).sort((a, b) => a.start - b.start).filter(l => {
+        if (l.start < end - (l.txInBak?.dur ?? 0) - 0.1) return false;
+        end = l.end; return true;
+    });
+}
+
 /** Re-packs `d` after an edit; `before` is the project as it was before that edit. */
 export function magnet(d, before) {
-    if (isStacked(before)) return;
-    const L = (d.imageLayers ?? []).filter(l => !l.row), old = new Map((before.imageLayers ?? []).map((l, i) => [l.id, { l, i }]));
+    // a collage that nobody edited stays exactly as designed
+    if (isStacked(before) && JSON.stringify(d.imageLayers) === JSON.stringify(before.imageLayers)) return;
+    const old = new Map((before.imageLayers ?? []).map((l, i) => [l.id, { l, i }])), main = new Set(mainOf(before.imageLayers).map(l => l.id));
+    const L = (d.imageLayers ?? []).filter(l => !l.row && (main.has(l.id) || !old.has(l.id)));
     // A dragged photo swaps once its leading edge passes the middle of its neighbour (so a long clip can still reach the end).
     const key = (l) => {
         const o = old.get(l.id)?.l;

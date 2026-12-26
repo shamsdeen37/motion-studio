@@ -1,3 +1,4 @@
+import { mainOf } from './magnet';
 import { KINDS } from './schema';
 import { uid } from './useProject';
 import { sample, zOf, OVERLAY_Z } from '../engine/animation';
@@ -164,14 +165,18 @@ export function buildLanes(p, frozen) {
         const all = clipsOf(p, kind); if (!all.length) continue;
         // photos / videos dragged off the main track keep their own row: negative = above it, positive = below
         const rowOf = (c) => (kind === 'image' ? p.imageLayers[c.i]?.row ?? 0 : 0);
-        const clips = all.filter(c => !rowOf(c));
+        // the whole main track stays on one row, even where a transition makes two clips overlap
+        const main = new Set(kind === 'image' ? mainOf(p.imageLayers) : []);
+        const onMain = all.filter(c => main.has(p.imageLayers?.[c.i]));
+        if (onMain.length) rows.push(...[...new Set(all.map(rowOf))].filter(n => n < 0).sort((a, b) => a - b).map(n => ({ key: `image:o${n}`, kind, label: 'Overlay', clips: all.filter(c => rowOf(c) === n) })), { key: 'image:0', kind, label: TRACK_LABEL[kind], clips: onMain });
+        const clips = all.filter(c => !rowOf(c) && !onMain.includes(c)), first = onMain.length ? 1 : 0;
         const extra = (n) => ({ key: `image:o${n}`, kind, label: 'Overlay', clips: all.filter(c => rowOf(c) === n) });
         const nums = [...new Set(all.map(rowOf))].filter(Boolean).sort((a, b) => a - b);
-        rows.push(...nums.filter(n => n < 0).map(extra));
+        if (!onMain.length) rows.push(...nums.filter(n => n < 0).map(extra));
         const n = packLanes(clips, frozen);
         for (let lane = 0; lane < n; lane++) {
             const mine = clips.filter(c => c.lane === lane);
-            if (mine.length) rows.push({ key: `${kind}:${lane}`, kind, label: TRACK_LABEL[kind] + (n > 1 ? ` ${lane + 1}` : ''), clips: mine });
+            if (mine.length) rows.push({ key: `${kind}:${lane + first}`, kind, label: TRACK_LABEL[kind] + (n + first > 1 ? ` ${lane + 1 + first}` : ''), clips: mine });
         }
         rows.push(...nums.filter(n => n > 0).map(extra));
     }

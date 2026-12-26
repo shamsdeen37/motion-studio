@@ -50,7 +50,7 @@ import FilterSheet from '../editor/FilterSheet';
 import LookPicker from '../editor/LookPicker';
 import { applyLook } from '../editor/filters';
 import { LayerList, PresetPanel, QuickBar } from '../editor/Library';
-import { ensureIds, isStacked, magnet } from '../editor/magnet';
+import { ensureIds, magnet, mainOf } from '../editor/magnet';
 import { Mixer, SFX, makeSfx, mixTracks, tracksFor } from '../audio/sounds';
 import SoundPanel from '../editor/SoundPanel';
 import SoundTools, { SOUND_TOOLS } from '../editor/SoundTools';
@@ -207,10 +207,10 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const { restored, saved } = useAutosave({ meta, project: tpl, mediaId: base.id, slots, load, cutOf: sm.cutOf, autoMade, declined, edited });
     const minLength = Math.max(1, ...[...tpl.imageLayers, ...tpl.textLayers, ...(tpl.stickerLayers ?? []), ...(tpl.shapeLayers ?? []), ...(tpl.lineLayers ?? [])].map(l => l.end));
 
-    const magnetOn = layout.magnet ?? !!studio; // on by default in the video editor; templates keep their timing
+    const magnetOn = !admin && layout.mainTrack !== false; // InShot-style main track, unless switched off under More
     // InShot-style insert: new media attaches right after the clip under the playhead (on a cut it goes into the cut)
-    const slotAt = (d, t) => { const main = d.imageLayers.filter(l => !l.row), c = main.find(l => t >= l.start && t < l.end - 0.001 && (t > l.start + 0.05 || l.start < 0.05)); return c ? c.end : Math.min(t, Math.max(0, ...main.map(l => l.end))); };
-    const makeRoom = (d, at, len) => d.imageLayers.forEach(l => { if (!l.row && l.start >= at - 0.001) { l.start = +(l.start + len).toFixed(3); l.end = +(l.end + len).toFixed(3); } });
+    const slotAt = (d, t) => { const main = mainOf(d.imageLayers), c = main.find(l => t >= l.start && t < l.end - 0.001 && (t > l.start + 0.05 || l.start < 0.05)); return c ? c.end : Math.min(t, Math.max(0, ...main.map(l => l.end))); };
+    const makeRoom = (d, at, len) => mainOf(d.imageLayers).forEach(l => { if ((l.start + l.end) / 2 >= at) { l.start = +(l.start + len).toFixed(3); l.end = +(l.end + len).toFixed(3); } });
     // ---- magnetic main track: every edit (or finished drag) re-packs the photos as part of the same undo step
     const gestureFrom = useRef(null), tplNow = useRef(tpl);
     tplNow.current = tpl;
@@ -225,9 +225,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         gestureFrom.current = null; end();
     };
     function toggleMagnet() {
-        if (magnetOn) return L({ magnet: false });
-        if (isStacked(tpl)) return setMsg('This template layers photos on top of each other, so the main track stays off.');
-        L({ magnet: true });
+        if (magnetOn) return L({ mainTrack: false });
+        L({ mainTrack: true });
         commit(d => { ensureIds(d); magnet(d, JSON.parse(JSON.stringify(d))); });
     }
 
@@ -235,8 +234,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     function addPhoto(slot, at) {
         let ni = -1;
         commitM(d => {
-            const len = 5, stacked = isStacked(d), start = stacked ? at : slotAt(d, at);
-            if (!stacked) makeRoom(d, start, len);
+            const len = 5, start = slotAt(d, at);
+            makeRoom(d, start, len);
             ni = addLayer(d, 'image', 0);
             Object.assign(d.imageLayers[ni], { slot, start: +start.toFixed(3), end: +(start + len).toFixed(3) });
             d.duration = Math.max(d.duration, ...d.imageLayers.map(l => l.end));
@@ -337,7 +336,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             const info = await videos.add(file, uid('video'));
             let ni = -1;
             commitM(d => {
-                if (!isStacked(d)) { at = slotAt(d, at); makeRoom(d, at, info.duration); }
+                at = slotAt(d, at);
+                makeRoom(d, at, info.duration);
                 ni = addVideoLayer(d, info, at, uid('vclip'));
             });
             setSel({ kind: 'image', i: ni }); setMsg(null);
@@ -364,9 +364,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const used = await addExtras(files);
         // straight onto the main track, one after another, after the last clip
         if (used.length) commitM(d => {
-            const stacked = isStacked(d);
-            let at = stacked ? Math.max(0, ...d.imageLayers.map(l => l.end)) : slotAt(d, from);
-            if (!stacked) makeRoom(d, at, 5 * used.length);
+            let at = slotAt(d, from);
+            makeRoom(d, at, 5 * used.length);
             for (const slot of used) {
                 const l = d.imageLayers[addLayer(d, 'image', 0)];
                 Object.assign(l, { slot, start: +at.toFixed(3), end: +(at + 5).toFixed(3) });

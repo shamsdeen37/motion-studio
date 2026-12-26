@@ -11,14 +11,14 @@ export const ensureIds = (d) => (d.imageLayers ?? []).forEach((l, i) => { l.id ?
 
 /** True when photos are layered on top of each other on purpose (collages, strips). Those are left alone. */
 export function isStacked(d) {
-    const L = [...(d.imageLayers ?? [])].sort((a, b) => a.start - b.start);
+    const L = (d.imageLayers ?? []).filter(l => !l.row).sort((a, b) => a.start - b.start);
     return L.some((l, n) => n && L[n - 1].end - l.start > (l.txInBak?.dur ?? 0) + 0.1);
 }
 
 /** Re-packs `d` after an edit; `before` is the project as it was before that edit. */
 export function magnet(d, before) {
     if (isStacked(before)) return;
-    const L = d.imageLayers ?? [], old = new Map((before.imageLayers ?? []).map((l, i) => [l.id, { l, i }]));
+    const L = (d.imageLayers ?? []).filter(l => !l.row), old = new Map((before.imageLayers ?? []).map((l, i) => [l.id, { l, i }]));
     // A dragged photo swaps once its leading edge passes the middle of its neighbour (so a long clip can still reach the end).
     const key = (l) => {
         const o = old.get(l.id)?.l;

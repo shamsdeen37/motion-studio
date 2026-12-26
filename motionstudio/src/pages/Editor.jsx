@@ -209,8 +209,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
 
     const magnetOn = layout.magnet ?? !!studio; // on by default in the video editor; templates keep their timing
     // InShot-style insert: new media attaches right after the clip under the playhead (on a cut it goes into the cut)
-    const slotAt = (d, t) => { const c = d.imageLayers.find(l => t >= l.start && t < l.end - 0.001 && (t > l.start + 0.05 || l.start < 0.05)); return c ? c.end : Math.min(t, Math.max(0, ...d.imageLayers.map(l => l.end))); };
-    const makeRoom = (d, at, len) => d.imageLayers.forEach(l => { if (l.start >= at - 0.001) { l.start = +(l.start + len).toFixed(3); l.end = +(l.end + len).toFixed(3); } });
+    const slotAt = (d, t) => { const main = d.imageLayers.filter(l => !l.row), c = main.find(l => t >= l.start && t < l.end - 0.001 && (t > l.start + 0.05 || l.start < 0.05)); return c ? c.end : Math.min(t, Math.max(0, ...main.map(l => l.end))); };
+    const makeRoom = (d, at, len) => d.imageLayers.forEach(l => { if (!l.row && l.start >= at - 0.001) { l.start = +(l.start + len).toFixed(3); l.end = +(l.end + len).toFixed(3); } });
     // ---- magnetic main track: every edit (or finished drag) re-packs the photos as part of the same undo step
     const gestureFrom = useRef(null), tplNow = useRef(tpl);
     tplNow.current = tpl;
@@ -235,7 +235,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     function addPhoto(slot, at) {
         let ni = -1;
         commitM(d => {
-            const len = 2, stacked = isStacked(d), start = stacked ? at : slotAt(d, at);
+            const len = 5, stacked = isStacked(d), start = stacked ? at : slotAt(d, at);
             if (!stacked) makeRoom(d, start, len);
             ni = addLayer(d, 'image', 0);
             Object.assign(d.imageLayers[ni], { slot, start: +start.toFixed(3), end: +(start + len).toFixed(3) });
@@ -366,11 +366,11 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         if (used.length) commitM(d => {
             const stacked = isStacked(d);
             let at = stacked ? Math.max(0, ...d.imageLayers.map(l => l.end)) : slotAt(d, from);
-            if (!stacked) makeRoom(d, at, 2 * used.length);
+            if (!stacked) makeRoom(d, at, 5 * used.length);
             for (const slot of used) {
                 const l = d.imageLayers[addLayer(d, 'image', 0)];
-                Object.assign(l, { slot, start: +at.toFixed(3), end: +(at + 2).toFixed(3) });
-                at += 2;
+                Object.assign(l, { slot, start: +at.toFixed(3), end: +(at + 5).toFixed(3) });
+                at += 5;
             }
             const only = d.imageLayers.length === used.length && !d.textLayers?.length && !d.audioClips?.length && !d.audio; // a new project is as long as its photos
             const end = Math.max(...d.imageLayers.map(l => l.end));
@@ -503,7 +503,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
 
     // ---- layer + keyframe actions (toolbar buttons AND keyboard shortcuts share these)
     const live = useRef({});
-    live.current = { under: () => { const i = tpl.imageLayers.findIndex(l => canSplit(l, live.current.time)); return i < 0 ? [] : [{ kind: 'image', i }]; }, tpl, items, sel: selOk, selKey: selKeyOk, time, trackKey, autoKey: layout.autoKey, removeAudio, liftMusic };
+    live.current = { under: () => { const t = live.current.time, m = tpl.imageLayers.findIndex(l => !l.row && canSplit(l, t)), i = m < 0 ? tpl.imageLayers.findIndex(l => canSplit(l, t)) : m; return i < 0 ? [] : [{ kind: 'image', i }]; }, tpl, items, sel: selOk, selKey: selKeyOk, time, trackKey, autoKey: layout.autoKey, removeAudio, liftMusic };
     const act = useMemo(() => {
         const cur = () => { const { tpl: p, sel: s } = live.current; return s && s.kind !== 'scene' && s.kind !== 'audio' ? { s, layer: p[KINDS[s.kind].list][s.i] } : null; };
         const stepFrame = () => 1 / live.current.tpl.fps;
@@ -511,13 +511,14 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             // music is a single special clip; Split / Duplicate first turn it into a normal sound clip, then work like on any clip
             split() {
                 const L = live.current, t = +L.time.toFixed(3), m = L.tpl.audio;
-                let many = L.items.length ? L.items : L.under();
+                const hit = L.items.some(it => it.kind === 'audio' || canSplit(getLayer(L.tpl, it), t)), here = hit ? [] : L.under();
+                let many = hit || !here.length ? L.items : here;
                 const musicCut = !!m && many.some(it => it.kind === 'audio') && t > (m.start ?? 0) + 0.05 && t < (m.start ?? 0) + clipLen(m) - 0.05;
                 many = many.filter(it => it.kind !== 'audio' || musicCut);
                 if (!many.length) return;
                 const lift = musicCut ? L.liftMusic() : null;
                 if (musicCut && !lift) return;
-                if (many.length > 1 || musicCut || !L.items.length) { let out = []; commitM(d => { const idx = lift ? lift(d) : -1; out = splitMany(d, many.map(it => (it.kind === 'audio' ? { kind: 'sound', i: idx } : it)), t); }); selectItems(out); return; }
+                if (many.length > 1 || musicCut || many !== L.items) { let out = []; commitM(d => { const idx = lift ? lift(d) : -1; out = splitMany(d, many.map(it => (it.kind === 'audio' ? { kind: 'sound', i: idx } : it)), t); }); selectItems(out); return; }
                 const c = cur(); if (!c || c.s.kind === 'effect' || !canSplit(c.layer, t)) return;
                 let ni = -1; commitM(d => { ni = splitLayer(d, c.s.kind, c.s.i, t); });
                 setSel({ kind: c.s.kind, i: ni });
@@ -533,7 +534,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             },
             del() { const many = live.current.items; if (many.length > 1) { commitM(d => deleteMany(d, many)); setSel(null); return; } if (live.current.sel?.kind === 'audio') { live.current.removeAudio(); return; } const c = cur(); if (!c) return; commitM(d => removeLayer(d, c.s.kind, c.s.i)); setSelRaw(null); setSelKey(null); },
             ripple() { const many = live.current.items; if (!many.length) return; commitM(d => rippleDelete(d, many)); setSel(null); },
-            trim(side) { const L = live.current, t = L.time, many = L.items.length ? L.items : L.under(); if (many.length) commitM(d => trimTo(d, many, +t.toFixed(3), side)); },
+            trim(side) { const L = live.current, t = L.time, hit = L.items.some(it => it.kind === 'audio' || canSplit(getLayer(L.tpl, it), t)), here = hit ? [] : L.under(), many = hit || !here.length ? L.items : here; if (many.length) commitM(d => trimTo(d, many, +t.toFixed(3), side)); },
             selectAll() { const p = live.current.tpl; selectItems([...Object.entries(KINDS).flatMap(([kind, k]) => (p[k.list] ?? []).map((_, i) => ({ kind, i }))), ...(p.audio ? [{ kind: 'audio' }] : [])]); },
             hide() { const many = live.current.items; if (many.length > 1) { commitM(d => hideMany(d, many)); return; } const c = cur(); if (!c) return; commitM(d => { const l = d[KINDS[c.s.kind].list][c.s.i]; if (l.hidden) delete l.hidden; else l.hidden = true; }); },
             copy() {
@@ -895,7 +896,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const tools = {
         undo, redo, canUndo, canRedo, split: act.split, dup: act.dup, del: act.del, hide: act.hide, hasLayer: !!selLayer || items.length > 1, canDup: !!selLayer || items.length > 1 || selOk?.kind === 'audio', hidden: !!selLayer?.hidden,
         trim: act.trim, canCut: items.length > 0 || tpl.imageLayers.some(l => canSplit(l, time)),
-        canSplit: (!items.length && tpl.imageLayers.some(l => canSplit(l, time))) || items.some(it => it.kind !== 'effect' && (it.kind === 'audio' ? !!tpl.audio && canSplit({ start: tpl.audio.start ?? 0, end: (tpl.audio.start ?? 0) + clipLen(tpl.audio) }, time) : canSplit(getLayer(tpl, it), time))),
+        canSplit: tpl.imageLayers.some(l => canSplit(l, time)) || items.some(it => it.kind !== 'effect' && (it.kind === 'audio' ? !!tpl.audio && canSplit({ start: tpl.audio.start ?? 0, end: (tpl.audio.start ?? 0) + clipLen(tpl.audio) }, time) : canSplit(getLayer(tpl, it), time))),
         key: {
             enabled: !!trackDef && (selOk.kind === 'scene' || !!selLayer), trackLabel: trackDef?.l ?? '', toggle: act.keyToggle, jump: act.keyJump, del: act.keyDel, delAt: act.keyDelAt,
             here: !!trackDef && !!keyHolder && keyAtTime(keyHolder, selOk.kind, trackKey, time) >= 0, canDelete: !!selKeyOk,
@@ -1120,7 +1121,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </>}
       </aside>
 
-      <main className={'ed-stage' + (fs ? ' fs' : '')}>
+      <main className={'ed-stage' + (fs ? ' fs' : '')} onPointerDown={e => { if (e.target === e.currentTarget) { setSel(null); setSheet(null); } }}>
         <div className="ed-tools">
           <Link to={admin ? (ownOnly(getUser()) ? '/creator' : '/admin') : studio ? '/studio' : `/editor/${base.id}${saved_?.p ? `?p=${saved_.p}` : ''}`} className="btn sm ghost" title={admin ? 'Back to admin' : 'Back to templates'}><ChevronLeft size={14}/></Link>
           <button className={'btn sm ghost ed-desk' + (layout.left ? ' lit' : '')} onClick={() => L({ left: !layout.left })} title="Show / hide the media panel"><PanelLeft size={14}/></button>

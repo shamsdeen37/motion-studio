@@ -144,15 +144,21 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
         if (additive && !already) { selectItems([...picked, item]); return; }
         const group = already ? picked : [item];
         if (!already) setSel(item);
-        const x0 = e.clientX, origin = project, pts = snapPoints(group);
+        const x0 = e.clientX, y0 = e.clientY, origin = project, pts = snapPoints(group);
         let moved = false;
         const move = (ev) => {
-            if (!moved) { if (Math.abs(ev.clientX - x0) < 4) return; moved = true; freeze(); begin(); }
+            if (!moved) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return; moved = true; freeze(); begin(); }
             const r = groupDelta(origin, group, (ev.clientX - x0) / ppsRef.current, { points: ev.altKey ? [] : pts, threshold: 8 / ppsRef.current, fps });
             setSnapAt(r.snapAt);
             commit(d => moveGroup(origin, d, group, r.dt));
         };
-        listen(move, () => {
+        listen(move, (ev) => {
+            const dy = ev.clientY - y0;
+            if (moved && item.kind === 'image' && group.length === 1 && Math.abs(dy) > 28) commit(d => { // up / down = another row
+                const l = d.imageLayers[item.i], row = (l.row ?? 0) + Math.sign(dy);
+                if (row) l.row = row; else delete l.row;
+                for (const k of ['txIn', 'txOut', 'txInBak', 'txOutBak']) delete l[k];
+            });
             if (moved) { end(); frozen.current = null; setSnapAt(null); force(n => n + 1); }
             else if (additive) selectItems(toggle(picked, item));
             else if (group.length > 1) setSel(item); // a plain click on one of many keeps only that one
@@ -162,7 +168,12 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
     // drag across empty timeline space = box select; a plain click moves the playhead
     function pressEmpty(e) {
         if (e.button !== 0) return;
-        if (e.pointerType === 'touch') { seek(e); return; }
+        if (e.pointerType === 'touch') { // a tap outside a clip also drops the selection; a swipe only scrolls
+            const x = e.clientX, y = e.clientY;
+            seek(e);
+            listen(() => { }, (ev) => { if (ev.type === 'pointerup' && Math.hypot(ev.clientX - x, ev.clientY - y) < 8) setSel(null); });
+            return;
+        }
         e.preventDefault();
         const host = content.current, x0 = e.clientX, y0 = e.clientY, additive = multiMode || e.ctrlKey || e.metaKey || e.shiftKey;
         const base = additive ? picked : [], at = (x0 - ruler.current.getBoundingClientRect().left) / ppsRef.current;
@@ -292,8 +303,8 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                 </div>
                 <AudioRows onAdd={onAddMusic} project={project} buffer={audioBuffer} peaks={peaks} pps={pps} label={LABEL} setTime={setTime} sel={sel} setSel={setSel} commit={commit} begin={begin} end={end} edges={() => snapPoints([{ kind: 'audio' }])} seek={pressEmpty} picked={picked} pressClip={pressClip} />
                 <SoundRows onAdd={onAddMusic} project={project} buffers={buffers} pps={pps} label={LABEL} picked={picked} setSel={setSel} commit={commit} begin={begin} end={end} edges={(i) => snapPoints([{ kind: 'sound', i }])} seek={pressEmpty} pressClip={pressClip} />
-                {rows.filter(r => open[r.kind] || rows.find(x => x.kind === r.kind) === r || r.clips.some(c => has(picked, c) || (sel?.kind === c.kind && sel.i === c.i))).map(r => {
-                    const Icon = ICONS[r.kind] ?? Shapes, extra = rows.find(x => x.kind === r.kind) === r ? rows.filter(x => x.kind === r.kind).length - 1 : 0;
+                {rows.filter(r => open[r.kind] || r.kind === 'image' || rows.find(x => x.kind === r.kind) === r || r.clips.some(c => has(picked, c) || (sel?.kind === c.kind && sel.i === c.i))).map(r => {
+                    const Icon = ICONS[r.kind] ?? Shapes, extra = r.kind !== 'image' && rows.find(x => x.kind === r.kind) === r ? rows.filter(x => x.kind === r.kind).length - 1 : 0;
                     const selClip = r.clips.find(c => sel && sel.kind === c.kind && sel.i === c.i);
                     const layer = selClip ? (selClip.kind === 'scene' ? project.scene : getLayer(project, selClip)) : null;
                     const tracks = selClip ? (selClip.kind === 'scene' ? SCENE_TRACKS : KINDS[selClip.kind].tracks) : [];

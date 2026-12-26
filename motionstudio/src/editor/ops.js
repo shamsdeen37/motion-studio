@@ -161,12 +161,19 @@ export function packLanes(clips, frozen) {
 export function buildLanes(p, frozen) {
     const rows = [];
     for (const kind of TRACK_ORDER) {
-        const clips = clipsOf(p, kind); if (!clips.length) continue;
+        const all = clipsOf(p, kind); if (!all.length) continue;
+        // photos / videos dragged off the main track keep their own row: negative = above it, positive = below
+        const rowOf = (c) => (kind === 'image' ? p.imageLayers[c.i]?.row ?? 0 : 0);
+        const clips = all.filter(c => !rowOf(c));
+        const extra = (n) => ({ key: `image:o${n}`, kind, label: 'Overlay', clips: all.filter(c => rowOf(c) === n) });
+        const nums = [...new Set(all.map(rowOf))].filter(Boolean).sort((a, b) => a - b);
+        rows.push(...nums.filter(n => n < 0).map(extra));
         const n = packLanes(clips, frozen);
         for (let lane = 0; lane < n; lane++) {
             const mine = clips.filter(c => c.lane === lane);
             if (mine.length) rows.push({ key: `${kind}:${lane}`, kind, label: TRACK_LABEL[kind] + (n > 1 ? ` ${lane + 1}` : ''), clips: mine });
         }
+        rows.push(...nums.filter(n => n > 0).map(extra));
     }
     rows.push({ key: 'scene', kind: 'scene', label: 'Camera', clips: [{ kind: 'scene', i: 0, start: 0, end: p.duration, label: 'Zoom / pan' }] });
     return rows;

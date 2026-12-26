@@ -376,3 +376,12 @@ label.ts-ic{background:var(--card)}
 .ed-adds .ed-addrow{position:static}
 .ed-tl.mini .ed-tbs .ed-tb{flex-direction:column;gap:2px}
 .ed .ed-tl.mini .ed-tbs .ed-tb span{display:block;font-size:10px}
+.ed-label .ed-more b{font-size:11px;line-height:1}
+.ed-tl.mini .ed-label .ed-more b{font-size:11px}
+.ed-tl.mini .ed-row.thin .ed-label .ed-more svg{width:12px;height:12px}
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){
+  .ed .ed-transport{padding:0 6px;gap:6px}
+  .ed .ed-transport button{padding:4px 10px}
+  .ed .ed-transport button[title="Reset playhead"]{display:none}
+}
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){.ed .ed-quick{display:none}}

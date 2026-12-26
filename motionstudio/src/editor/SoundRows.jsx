@@ -9,7 +9,7 @@ const cache = new WeakMap();
 const peaksOf = (b) => (b ? cache.get(b) ?? cache.set(b, makePeaks(b)).get(b) : null);
 const r3 = (n) => +n.toFixed(3);
 
-export default function SoundRows({ project, buffers, pps, label, picked, setSel, commit, begin, end, edges, seek, pressClip }) {
+export default function SoundRows({ project, buffers, pps, label, picked, setSel, commit, begin, end, edges, seek, pressClip, onAdd }) {
     const [open, setOpen] = useState(false);
     const clips = (project.audioClips ?? []).map((c, i) => ({ c, i, kind: 'sound', start: c.start, end: c.end }));
     if (!clips.length) return null;
@@ -34,7 +34,7 @@ export default function SoundRows({ project, buffers, pps, label, picked, setSel
     }
 
     return Array.from({ length: lanes }, (_, n) => n > 0 && !open && !clips.some(x => x.lane === n && picked.some(p => p.kind === 'sound' && p.i === x.i)) ? null : <div key={n} className="ed-row" style={{ height: 40 }}>
-        <div className="ed-label" style={{ width: label }}><Music size={14} color="#38bdf8" aria-label={`Sound row ${n + 1}`} />
+        <div className="ed-label" style={{ width: label }}><button className="ed-more" aria-label="Add music" onClick={onAdd}><Music size={14} color="#38bdf8" /><b>+</b></button>
             {n === 0 && lanes > 1 && <button className="ed-more" aria-expanded={open} aria-label={open ? 'Collapse sound rows' : 'Expand sound rows'} onClick={() => setOpen(!open)}>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}</div>
         <div className="ed-lane" style={{ width: project.duration * pps }} onPointerDown={seek}>
             {clips.filter(x => x.lane === n).map(({ c, i }) => {

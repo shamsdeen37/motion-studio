@@ -29,14 +29,17 @@ function Tool({ icon: Icon, label, title, onClick, disabled, on }) {
  *  - click/drag the ruler or any empty space to move the playhead; Ctrl+wheel (or the slider) zooms
  *  - one drag = one undo step
  */
-export default function Timeline({ onAddMusic, onAddText, project, time, setTime, sel, setSel, trackKey, setTrackKey, selKey, setSelKey, commit, begin, end, pps, setPps, thumbs = [], tools, audioBuffer, peaks, picked = [], selectItems, onAlign, onRipple, activeCut, onCut, onDropFx, magnetOn, onMagnet, buffers = {}, onDropFiles, onHeight, onAddMedia }) {
+export default function Timeline({ onAddMusic, onAddText, project, time, setTime, sel, setSel, trackKey, setTrackKey, selKey, setSelKey, commit, begin, end, pps, setPps, thumbs = [], tools, audioBuffer, peaks, picked = [], selectItems, onAlign, onRipple, activeCut, onCut, onDropFx, magnetOn, onMagnet, buffers = {}, onDropFiles, onHeight, onAddKind, showBar }) {
     const scroller = useRef(null), ruler = useRef(null), frozen = useRef(null), pending = useRef(null), ppsRef = useRef(pps), timeRef = useRef(time);
     const [snapAt, setSnapAt] = useState(null), [, force] = useState(0);
     const content = useRef(null), [box, setBox] = useState(null), [multiMode, setMultiMode] = useState(false); // multiMode = touch screens have no Ctrl key
     ppsRef.current = pps; timeRef.current = time;
-    const [mini] = useState(() => !!window.matchMedia?.('(max-width:900px),(max-height:500px) and (pointer:coarse)').matches), [more, setMore] = useState(false);
+    const [mini] = useState(() => !!window.matchMedia?.('(max-width:900px),(max-height:500px) and (pointer:coarse)').matches);
     const LABEL = mini ? 40 : 56;
     const [open, setOpen] = useState({}); // which kinds show all their rows
+    const [recent, setRecent] = useState(['image:0']); // phone: the last two rows touched are tall
+    const touch = (key) => setRecent(a => (a[0] === key ? a : [key, ...a.filter(k => k !== key)].slice(0, 2)));
+    const selKind = sel?.kind, selI = sel?.i;
     // phone: drag the grip to make the timeline taller or shorter
     const grip = (e) => {
         e.preventDefault();
@@ -240,22 +243,16 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
     }
 
+    useEffect(() => { const r = rows.find(x => x.clips.some(c => c.kind === selKind && c.i === selI)); if (r) touch(r.key); }, [selKind, selI]); // eslint-disable-line react-hooks/exhaustive-deps
+
     // ---- ruler ticks
     const majors = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120], major = majors.find(m => m * pps >= 70) ?? 120, minor = major / (major <= 0.5 ? 5 : major === 1 || major === 2 ? 4 : 5);
     const ticks = []; for (let t = 0, n = 0; t <= dur + 1e-6; n++, t = +(n * minor).toFixed(4)) ticks.push({ t, big: Math.abs(t / major - Math.round(t / major)) < 1e-6 });
 
     return (<div className={'ed-tl' + (mini ? ' mini' : '')}>
         {mini && <div className="ed-grip" role="separator" aria-label="Drag to resize the timeline" onPointerDown={grip} />}
-        <div className="ed-tl-bar">
-            {mini && !more ? <div className="ed-tbs">
-                <Tool icon={Scissors} label="Split" title="Split at playhead" disabled={!tools.canSplit} onClick={tools.split} />
-                <Tool icon={ChevronLeft} label="Cut left" title="Remove everything before the playhead" disabled={!tools.canCut} onClick={() => tools.trim('start')} />
-                <Tool icon={ChevronRight} label="Cut right" title="Remove everything after the playhead" disabled={!tools.canCut} onClick={() => tools.trim('end')} />
-                <Tool icon={Trash2} label="Delete" title="Delete" disabled={!tools.canDup} onClick={tools.del} />
-                <Tool icon={Maximize2} label="Fit all" title="Show the whole video" onClick={fit} />
-                <Tool icon={ZoomIn} label="More" title="All timeline tools" onClick={() => setMore(true)} />
-            </div> : <div className="ed-tbs">
-                {mini && <Tool icon={ChevronLeft} label="Less" title="Simple tools" onClick={() => setMore(false)} />}
+        {(!mini || showBar) && <div className="ed-tl-bar">
+            <div className="ed-tbs">
                 <Tool icon={Undo2} label="Undo" title="Undo (Ctrl+Z)" disabled={!tools.canUndo} onClick={tools.undo} />
                 <Tool icon={Redo2} label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!tools.canRedo} onClick={tools.redo} />
                 <i className="sep" />
@@ -270,7 +267,7 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                 <Tool icon={Diamond} label={tools.key.here ? 'Remove key' : 'Add key'} title={`${tools.key.here ? 'Remove the keyframe at the playhead' : 'Add a keyframe at the playhead'} for “${tools.key.trackLabel}” (K)`} on={tools.key.here} disabled={!tools.key.enabled} onClick={tools.key.toggle} />
                 <button className="ed-tb" title="Next keyframe (E)" disabled={!tools.key.enabled} onClick={() => tools.key.jump(1)}><ChevronRight size={15} /></button>
                 <Tool icon={Trash2} label="Delete key" title="Delete the selected keyframe (Del)" disabled={!tools.key.canDelete} onClick={tools.key.del} />
-            </div>}
+            </div>
             <div className="ed-zoom">
                 <span className="time">{fmtTime(time)}</span>
                 <button className="ed-tb" title="Zoom out" onClick={() => setPps(clamp(pps / 1.4, MIN_PPS, MAX_PPS))}><ZoomOut size={15} /></button>
@@ -278,7 +275,7 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                 <button className="ed-tb" title="Zoom in" onClick={() => setPps(clamp(pps * 1.4, MIN_PPS, MAX_PPS))}><ZoomIn size={15} /></button>
                 <button className="ed-tb" title="Fit the whole video" onClick={fit}><Maximize2 size={14} /></button>
             </div>
-        </div>
+        </div>}
         {picked.length > 1 && <div className="ed-selbar" role="toolbar" aria-label="Selected clips">
             <b>{picked.length} selected</b>
             {ALIGN.map(([mode, name, tip]) => <button key={mode} className="ed-ib" title={tip} onClick={() => onAlign(mode)}>{name}</button>)}
@@ -293,8 +290,8 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                         {ticks.map(({ t, big }) => <span key={t} className={'ed-tick' + (big ? ' big' : '')} style={{ left: t * pps }}>{big ? tickLabel(t) : ''}</span>)}
                     </div>
                 </div>
-                <AudioRows project={project} buffer={audioBuffer} peaks={peaks} pps={pps} label={LABEL} setTime={setTime} sel={sel} setSel={setSel} commit={commit} begin={begin} end={end} edges={() => snapPoints([{ kind: 'audio' }])} seek={pressEmpty} picked={picked} pressClip={pressClip} />
-                <SoundRows project={project} buffers={buffers} pps={pps} label={LABEL} picked={picked} setSel={setSel} commit={commit} begin={begin} end={end} edges={(i) => snapPoints([{ kind: 'sound', i }])} seek={pressEmpty} pressClip={pressClip} />
+                <AudioRows onAdd={onAddMusic} project={project} buffer={audioBuffer} peaks={peaks} pps={pps} label={LABEL} setTime={setTime} sel={sel} setSel={setSel} commit={commit} begin={begin} end={end} edges={() => snapPoints([{ kind: 'audio' }])} seek={pressEmpty} picked={picked} pressClip={pressClip} />
+                <SoundRows onAdd={onAddMusic} project={project} buffers={buffers} pps={pps} label={LABEL} picked={picked} setSel={setSel} commit={commit} begin={begin} end={end} edges={(i) => snapPoints([{ kind: 'sound', i }])} seek={pressEmpty} pressClip={pressClip} />
                 {rows.filter(r => open[r.kind] || rows.find(x => x.kind === r.kind) === r || r.clips.some(c => has(picked, c) || (sel?.kind === c.kind && sel.i === c.i))).map(r => {
                     const Icon = ICONS[r.kind] ?? Shapes, extra = rows.find(x => x.kind === r.kind) === r ? rows.filter(x => x.kind === r.kind).length - 1 : 0;
                     const selClip = r.clips.find(c => sel && sel.kind === c.kind && sel.i === c.i);
@@ -302,12 +299,13 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                     const tracks = selClip ? (selClip.kind === 'scene' ? SCENE_TRACKS : KINDS[selClip.kind].tracks) : [];
                     const off = selClip && selClip.kind !== 'scene' ? selClip.start : 0;
                     const keysOf = (k) => layer?.[k] ?? [];
-                    const h = !mini ? ROW : r.kind === 'image' ? 52 : selClip ? 40 : extra ? 28 : 20;
+                    const h = !mini ? ROW : recent.includes(r.key) ? 50 : 18;
                     return (<div key={r.key} className={'ed-row' + (selClip ? ' sel' : '') + (h < 30 ? ' thin' : '')} style={{ height: h }}>
-                        <div className="ed-label" style={{ width: LABEL }} title={r.label}><Icon size={14} color={colorOf(r.kind)} aria-label={r.label} />
+                        <div className="ed-label" style={{ width: LABEL }} title={r.label}>{r.kind === 'scene' ? <Icon size={14} color={colorOf(r.kind)} aria-label={r.label} />
+                                : <button className="ed-more" title={`Add ${r.kind}`} aria-label={`Add ${r.kind}`} onClick={() => onAddKind(r.kind)}><Icon size={14} color={colorOf(r.kind)} /><b>+</b></button>}
                             {extra > 0 && <button className="ed-more" aria-expanded={!!open[r.kind]} aria-label={`${open[r.kind] ? 'Collapse' : 'Expand'} ${r.kind} rows`} onClick={() => setOpen(o => ({ ...o, [r.kind]: !o[r.kind] }))}>{open[r.kind] ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}
                             {r.clips.every(c => c.kind !== 'scene' && !c.beat) && <button className={'ed-eye' + (rowHidden(r) ? ' off' : '')} title={rowHidden(r) ? 'Show this track' : 'Hide this track'} aria-label={(rowHidden(r) ? 'Show ' : 'Hide ') + r.label} onClick={() => toggleRow(r)}>{rowHidden(r) ? <EyeOff size={13} /> : <Eye size={13} />}</button>}</div>
-                        <div className="ed-lane" style={{ width }} onPointerDown={pressEmpty}>
+                        <div className="ed-lane" style={{ width }} onPointerDownCapture={() => touch(r.key)} onPointerDown={pressEmpty}>
                             {r.clips.map(c => {
                                 const on = has(picked, c) || (sel && sel.kind === c.kind && sel.i === c.i), col = colorOf(c.kind);
                                 if (c.beat) return (project.beats ?? []).map(b => <span key={c.i + '-' + b} className={'ed-beat' + (on ? ' on' : '')} style={{ left: b * pps, background: col }} onPointerDown={e => dragClip(e, c, 'move')} />);
@@ -334,7 +332,6 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                         </div>
                     </div>);
                 })}
-                <div className="ed-adds">{[['Add media', onAddMedia], ['Add music', onAddMusic], ['Add text', onAddText]].map(([n, f]) => f && <div key={n} className="ed-addrow"><button onClick={f}>+ {n}</button></div>)}</div>
                 <div className="ed-tl-end" style={{ left: LABEL + width }} />
                 {snapAt != null && <div className="ed-snap" style={{ left: LABEL + snapAt * pps }} />}
                 {box && <div className="ed-marquee" style={box} />}

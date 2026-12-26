@@ -26,7 +26,7 @@ export function Wave({ peaks, cfg, buffer, w }) {
 }
 
 /** Music clip with waveform (drag to move, drag the edges to trim) and the beat-marker lane. One drag = one undo step. */
-export default function AudioRows({ project, buffer, peaks, pps, label, setTime, sel, setSel, commit, begin, end, edges, seek, picked = [], pressClip }) {
+export default function AudioRows({ project, buffer, peaks, pps, label, setTime, sel, setSel, commit, begin, end, edges, seek, picked = [], pressClip, onAdd }) {
     const a = project.audio, beats = project.beats ?? [];
     if (!a && !beats.length) return null;
     const width = project.duration * pps, len = a ? clipLen(a) : 0, selected = sel?.kind === 'audio' || picked.some(p => p.kind === 'audio');
@@ -54,7 +54,7 @@ export default function AudioRows({ project, buffer, peaks, pps, label, setTime,
     }
     return (<>
         {a && <div className={'ed-row' + (selected ? ' sel' : '')} style={{ height: ROW }}>
-            <div className="ed-label" style={{ width: label }} title={a.name} onClick={() => setSel({ kind: 'audio' })}><Music size={14} color="#10b981" aria-label={a.name} /></div>
+            <div className="ed-label" style={{ width: label }} title={a.name} onClick={() => setSel({ kind: 'audio' })}><button className="ed-more" aria-label="Add music" onClick={(e) => { e.stopPropagation(); onAdd(); }}><Music size={14} color="#10b981" /><b>+</b></button></div>
             <div className="ed-lane" style={{ width }} onPointerDown={seek}>
                 <div data-item="audio:0" className={'ed-clip ed-audio' + (selected ? ' sel' : '')} style={{ left: a.start * pps, width: Math.max(10, len * pps), '--c': '#10b981', cursor: 'grab' }} onPointerDown={e => drag(e, 'move')}>
                     <Wave peaks={peaks} cfg={a} buffer={buffer} w={Math.max(10, len * pps)} />

@@ -76,7 +76,7 @@ export function applyTransition(d, a, b, id, dur = 0.6) {
 
 /** Which photo pairs a click should affect: all cuts, the cuts between the selected photos, or the cut after one selected photo. */
 export function pairsFor(d, items, all = false) {
-    const imgs = (d.imageLayers ?? []).map((l, i) => ({ i, s: l.start })).sort((x, y) => x.s - y.s || x.i - y.i);
+    const imgs = (d.imageLayers ?? []).map((l, i) => ({ i, s: l.start, row: l.row })).filter(x => !x.row).sort((x, y) => x.s - y.s || x.i - y.i);
     const chain = (list) => list.slice(1).map((x, n) => [list[n].i, x.i]);
     if (all) return chain(imgs);
     const sel = items.filter(it => it.kind === 'image').map(it => it.i), pick = imgs.filter(x => sel.includes(x.i));

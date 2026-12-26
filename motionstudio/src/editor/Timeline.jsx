@@ -304,7 +304,7 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                     const tracks = selClip ? (selClip.kind === 'scene' ? SCENE_TRACKS : KINDS[selClip.kind].tracks) : [];
                     const off = selClip && selClip.kind !== 'scene' ? selClip.start : 0;
                     const keysOf = (k) => layer?.[k] ?? [];
-                    const h = !mini ? ROW : recent.includes(r.key) ? 50 : 18;
+                    const h = !mini ? ROW : r.key === 'image:0' || recent.includes(r.key) ? 50 : 18;
                     return (<div key={r.key} className={'ed-row' + (selClip ? ' sel' : '') + (h < 30 ? ' thin' : '')} style={{ height: h }}>
                         <div className="ed-label" style={{ width: LABEL }} title={r.label}>{r.kind === 'scene' ? <Icon size={14} color={colorOf(r.kind)} aria-label={r.label} />
                                 : <button className="ed-more" title={`Add ${r.kind}`} aria-label={`Add ${r.kind}`} onClick={() => onAddKind(r.kind)}><Icon size={14} color={colorOf(r.kind)} /><b>+</b></button>}

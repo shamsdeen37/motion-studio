@@ -16,8 +16,7 @@ export function cutsOf(d) {
     });
 }
 
-/** Takes the transition off a cut: the clips meet in the middle again and get their own animation back. */
-export function removeTransition(d, a, b) {
+function detach(d, a, b) {
     const A = d.imageLayers?.[a], B = d.imageLayers?.[b];
     if (!A?.txOut || !B?.txIn) return false;
     const cut = r3((A.end + B.start) / 2), tr = transitionById(B.txIn), W = d.width, H = d.height;
@@ -32,13 +31,37 @@ export function removeTransition(d, a, b) {
     return true;
 }
 
-/** Puts transition `id` on a cut, replacing whatever was there. */
-export function setTransition(d, a, b, id, dur = 0.6) {
-    removeTransition(d, a, b);
+/** Takes every transition off and returns them, so they can be put back with restoreTransitions. */
+export function stripTransitions(d) {
+    const list = cutsOf(d).filter(c => c.id).map(c => ({ a: c.a, b: c.b, id: c.id, dur: d.imageLayers[c.b].txInBak?.dur || 0.6 }));
+    for (let n = list.length - 1; n >= 0; n--) detach(d, list[n].a, list[n].b); // newest first, so no keyframes are left behind
+    return list;
+}
+
+function attach(d, a, b, id, dur) {
     const A = d.imageLayers?.[a], B = d.imageLayers?.[b];
     if (!A || !B) return false;
     const outBak = { tracks: tracksOf(A) }, inBak = { tracks: tracksOf(B) };
     if (!applyTransition(d, a, b, id, dur)) return false;
     A.txOutBak = outBak; B.txInBak = { ...inBak, dur: r3(Math.max(0, A.end - B.start)) };
     return true;
+}
+export const restoreTransitions = (d, list) => list.forEach(c => attach(d, c.a, c.b, c.id, c.dur));
+
+/** Takes the transition off a cut: the clips meet in the middle again and get their own animation back. */
+export function removeTransition(d, a, b) {
+    if (!d.imageLayers?.[a]?.txOut || !d.imageLayers?.[b]?.txIn) return false;
+    const list = stripTransitions(d);
+    restoreTransitions(d, list.filter(c => c.a !== a || c.b !== b));
+    return true;
+}
+
+/** Puts transition `id` on a cut, replacing whatever was there. */
+export function setTransition(d, a, b, id, dur = 0.6) {
+    const list = stripTransitions(d), at = list.findIndex(c => c.a === a && c.b === b), next = { a, b, id, dur };
+    if (at < 0) list.push(next); else list[at] = next;
+    list.sort((x, y) => d.imageLayers[x.a].start - d.imageLayers[y.a].start);
+    let ok = false;
+    for (const c of list) { const done = attach(d, c.a, c.b, c.id, c.dur); if (c === next) ok = done; }
+    return ok;
 }

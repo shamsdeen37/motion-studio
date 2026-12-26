@@ -4,7 +4,7 @@ import TransitionThumb from './TransitionThumb';
 /** Phone sheet: pick how the selected photo changes into the next one. */
 export default function TransitionSheet({ cut, hasCut, dur, setDur, all, setAll, onPick, onRemove, onDone, from, to }) {
     return (<div className="ed-tsheet" role="dialog" aria-label="Transition">
-        <div className="ts-head"><div className="ts-tabs"><button className={'ts-chip' + (all ? ' on' : '')} onClick={() => { setAll(!all); if (!all && cut?.id) onPick(cut.id, true); }}>Apply to all</button></div><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
+        <div className="ts-head"><div className="ts-tabs"><button className={'ts-chip' + (all ? ' on' : '')} onClick={() => { setAll(!all); if (!all && cut?.id) onPick(cut.id, true); }}>{all ? '✓ ' : ''}Transition on all cuts</button></div><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
         <div className="ts-body">
             {!hasCut && !all ? <p className="ts-h">There is no photo after this one. Select a photo that has another photo right after it.</p> : <>
                 <p className="ts-h">{cut?.id ? `Current transition: ${transitionById(cut.id)?.name ?? cut.id}` : 'No transition yet. Pick one below.'}</p>

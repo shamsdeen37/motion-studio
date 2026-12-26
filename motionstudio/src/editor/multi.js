@@ -1,3 +1,4 @@
+import { dropTransitions } from './cuts';
 // Multi-selection + group editing helpers for the timeline (pure functions: they mutate the draft they are given).
 // An "item" is { kind, i } like the editor's selection; { kind: 'audio' } is the music clip.
 import { KINDS } from './schema';
@@ -46,12 +47,14 @@ function setLen(d, it, len) {
 const byKind = (items) => { const m = {}; for (const it of items) if (isTimed(it) && it.kind !== 'audio') (m[it.kind] ??= []).push(it.i); return m; };
 
 export function deleteMany(d, items) {
+    dropTransitions(d, items.filter(it => it.kind === 'image').map(it => it.i));
     for (const [kind, idx] of Object.entries(byKind(items))) for (const i of [...new Set(idx)].sort((a, b) => b - a)) listOf(d, kind).splice(i, 1);
     if (items.some(it => it.kind === 'audio')) delete d.audio;
 }
 /** Delete and close the gap they leave on their own track kind (CapCut "ripple delete"). */
 export function rippleDelete(d, items) {
     const gone = {};
+    dropTransitions(d, items.filter(it => it.kind === 'image').map(it => it.i));
     for (const [kind, idx] of Object.entries(byKind(items))) {
         const list = listOf(d, kind), hit = new Set(idx);
         gone[kind] = [...hit].map(i => { const l = list[i]; return l ? (kind === 'effect' ? { s: l.start ?? 0, e: (l.start ?? 0) + l.duration } : { s: l.start, e: l.end }) : null; }).filter(Boolean);

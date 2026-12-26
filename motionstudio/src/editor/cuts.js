@@ -1,4 +1,5 @@
 // Cuts between photo clips, and replacing / removing the transition on a cut.
+import { KINDS } from './schema';
 import { applyTransition, pairsFor, transitionById } from './transitions';
 
 const TRACKS = ['x', 'y', 'scale', 'rotation', 'opacity', 'blur', 'echo', 'bx', 'by', 'bw', 'bh'];
@@ -54,6 +55,17 @@ export function removeTransition(d, a, b) {
     const list = stripTransitions(d);
     restoreTransitions(d, list.filter(c => c.a !== a || c.b !== b));
     return true;
+}
+
+/** Before clips are deleted: give their neighbours back the animation a transition changed. */
+export function dropTransitions(d, indices) {
+    for (const c of cutsOf(d)) if (c.id && (indices.includes(c.a) || indices.includes(c.b))) removeTransition(d, c.a, c.b);
+}
+/** A layer as it would be without any transition: what copy and duplicate should take. */
+export function cleanLayer(d, kind, i) {
+    const c = copy(d);
+    if (kind === 'image') stripTransitions(c);
+    return c[KINDS[kind].list][i];
 }
 
 /** Puts transition `id` on a cut, replacing whatever was there. */

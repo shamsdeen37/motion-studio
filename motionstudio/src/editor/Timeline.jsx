@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDown, Image as ImageIcon, Minus, Shapes, Sparkles, Sticker, Type, Video, ChevronLeft, ChevronRight, Copy, Diamond, Eye, EyeOff, Magnet, Maximize2, MousePointerClick, Redo2, Scissors, Trash2, Undo2, ZoomIn, ZoomOut, PictureInPicture2 } from 'lucide-react';
+import { ChevronDown, Image as ImageIcon, Minus, Shapes, Sparkles, Sticker, Type, Video, ChevronLeft, ChevronRight, Copy, Diamond, Eye, EyeOff, Magnet, Maximize2, MousePointerClick, Redo2, Scissors, Trash2, Undo2, ZoomIn, ZoomOut, PictureInPicture2, CopyPlus, ClipboardPaste } from 'lucide-react';
 import { KINDS, SCENE_TRACKS } from './schema';
 import { buildLanes, getLayer } from './ops';
 import { patchKey } from './tracks';
@@ -269,7 +269,9 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                 <Tool icon={Redo2} label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!tools.canRedo} onClick={tools.redo} />
                 <i className="sep" />
                 <Tool icon={Scissors} label="Split" title="Split at playhead (S)" disabled={!tools.canSplit} onClick={tools.split} />
-                <Tool icon={Copy} label="Duplicate" title="Duplicate (Ctrl+D)" disabled={!tools.canDup} onClick={tools.dup} />
+                <Tool icon={Copy} label="Copy" title="Copy (Ctrl+C)" disabled={!tools.canDup} onClick={tools.copy} />
+                <Tool icon={ClipboardPaste} label="Paste" title="Paste at playhead (Ctrl+V)" disabled={!tools.hasClip} onClick={tools.paste} />
+                <Tool icon={CopyPlus} label="Duplicate" title="Duplicate (Ctrl+D)" disabled={!tools.canDup} onClick={tools.dup} />
                 <Tool icon={tools.hidden ? EyeOff : Eye} label={tools.hidden ? 'Show' : 'Hide'} title="Show / hide the selected layer" disabled={!tools.hasLayer} on={tools.hidden} onClick={tools.hide} />
                 <Tool icon={Trash2} label="Delete" title="Delete (Del)" disabled={!tools.canDup} onClick={tools.del} />
                 <Tool icon={Magnet} label="Main track" title="Magnetic photo track: no gaps, drag a photo past another to reorder" on={magnetOn} onClick={onMagnet} />

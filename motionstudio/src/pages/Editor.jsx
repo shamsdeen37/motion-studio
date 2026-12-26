@@ -4,7 +4,7 @@ import { stopPreview } from '../audio/preview';
 import useBack from '../hooks/useBack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Sticker, ChevronLeft, ChevronRight, MoreHorizontal, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard, PictureInPicture2, ArrowDownToLine } from 'lucide-react';
+import { Sticker, ChevronLeft, ChevronRight, MoreHorizontal, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard, PictureInPicture2, ArrowDownToLine, CopyPlus, ClipboardPaste } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
 import { DKEY, call, getUser, hasToken, ownOnly } from './adminApi';
@@ -63,6 +63,7 @@ import { cutToBeats } from '../editor/beatCut';
 import { uid } from '../editor/useProject';
 import { useVideos } from '../video/useVideos';
 import { IMAGE_ACCEPT, VIDEO_ACCEPT, isImageFile } from '../media/formats';
+import { cleanLayer } from '../editor/cuts';
 import { addVideoLayer, freezeAt } from '../video/videoClips';
 import { Upload as ExportIcon, Wand2 as PresetIcon, Maximize as BigIcon, Minimize as SmallIcon } from 'lucide-react';
 import { loadSaved, putProject, templateRecordId } from '../editor/projects';
@@ -210,7 +211,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const [prog, setProg] = useState(null), [url, setUrl] = useState(null), [err, setErr] = useState(CRASH_MESSAGE), [msg, setMsg] = useState(null);
     const [userPresets, setUserPresetsState] = useState(loadUserPresets);
     const [fontTick, setFontTick] = useState(0);
-    const abort = useRef(null), pick = useRef(null), target = useRef(0), openRef = useRef(null), clipboard = useRef(null);
+    const abort = useRef(null), pick = useRef(null), target = useRef(0), openRef = useRef(null), clipboard = useRef(null), [hasClip, setHasClip] = useState(false);
     const cutPick = useRef(null), cutTarget = useRef(0);
     const [cutJobs, setCutJobs] = useState({}); // cutout index -> { phase, pct } while its background is being removed
     const running = useRef(new Set()), slotsRef = useRef(null), autoMade = useRef(new Map()), declined = useRef(new Map()); // autoMade: cutout k -> the photo file its cutout was made from; declined: k -> photo file we must not auto-process again
@@ -589,9 +590,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             selectAll() { const p = live.current.tpl; selectItems([...Object.entries(KINDS).flatMap(([kind, k]) => (p[k.list] ?? []).map((_, i) => ({ kind, i }))), ...(p.audio ? [{ kind: 'audio' }] : [])]); },
             hide() { const many = live.current.items; if (many.length > 1) { commitM(d => hideMany(d, many)); return; } const c = cur(); if (!c) return; commitM(d => { const l = d[KINDS[c.s.kind].list][c.s.i]; if (l.hidden) delete l.hidden; else l.hidden = true; }); },
             copy() {
-                const { tpl: p, items: many } = live.current, list = many.filter(it => it.kind !== 'audio').map(it => ({ kind: it.kind, layer: JSON.parse(JSON.stringify(getLayer(p, it))) }));
+                const { tpl: p, items: many } = live.current, list = many.filter(it => it.kind !== 'audio').map(it => ({ kind: it.kind, layer: JSON.parse(JSON.stringify(cleanLayer(p, it.kind, it.i))) }));
                 if (!list.length) return false;
-                clipboard.current = list; return true;
+                clipboard.current = list; setHasClip(true); setMsg('Copied. Move the playhead, then tap Paste.'); return true;
             },
             paste() {
                 const cb = clipboard.current; if (!cb) return false;
@@ -948,7 +949,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const keyHolder = selOk && selOk.kind !== 'audio' && selOk.kind !== 'effect' ? (selOk.kind === 'scene' ? tpl.scene : selLayer) : null;
     const trackDef = selOk && selOk.kind !== 'audio' ? tracksOf(selOk.kind).find(t => t.k === trackKey) : null;
     const tools = {
-        undo, redo, canUndo, canRedo, split: act.split, dup: act.dup, del: act.del, hide: act.hide, hasLayer: !!selLayer || items.length > 1, canDup: !!selLayer || items.length > 1 || selOk?.kind === 'audio', hidden: !!selLayer?.hidden,
+        undo, redo, canUndo, canRedo, split: act.split, copy: act.copy, paste: act.paste, hasClip, dup: act.dup, del: act.del, hide: act.hide, hasLayer: !!selLayer || items.length > 1, canDup: !!selLayer || items.length > 1 || selOk?.kind === 'audio', hidden: !!selLayer?.hidden,
         trim: act.trim, canCut: items.length > 0 || tpl.imageLayers.some(l => canSplit(l, time)),
         canSplit: tpl.imageLayers.some(l => canSplit(l, time)) || items.some(it => it.kind !== 'effect' && (it.kind === 'audio' ? !!tpl.audio && canSplit({ start: tpl.audio.start ?? 0, end: (tpl.audio.start ?? 0) + clipLen(tpl.audio) }, time) : canSplit(getLayer(tpl, it), time))),
         key: {
@@ -1281,7 +1282,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
           {SOUND_TOOLS.map(([id, label, Icon]) => tool(label, Icon, () => setSheet(v => (v === `snd-${id}` ? null : `snd-${id}`)), sheet === `snd-${id}`))}
           {tool('Split', Scissors, act.split)}
-          {tool('Copy', Copy, act.dup)}
+          {tool('Duplicate', CopyPlus, act.dup)}{tool('Copy', Copy, act.copy)}{hasClip && tool('Paste', ClipboardPaste, act.paste)}
           {tool('Delete', Trash2, () => { act.del(); setSheet(null); })}
           {tool('Add', Plus, () => setSheet('snd-add'))}
           {tool('Clean', AudioWaveform, cleanSound)}
@@ -1291,7 +1292,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {tool('Cut left', ChevronLeft, () => act.trim('start'))}
           {tool('Cut right', ChevronRight, () => act.trim('end'))}
           {['image', 'text', 'sticker', 'shape', 'line'].includes(sel.kind) && tool('Opacity', Contrast, () => setSheet(v => (v === 'opacity' ? null : 'opacity')), sheet === 'opacity')}
-          {tool('Copy', Copy, act.dup)}
+          {tool('Duplicate', CopyPlus, act.dup)}{tool('Copy', Copy, act.copy)}{hasClip && tool('Paste', ClipboardPaste, act.paste)}
           {tool('Delete', Trash2, () => { act.del(); setSheet(null); })}
           {sel?.kind === 'image' && clipTools()}
           {['text', 'image', 'sound', 'audio'].includes(sel?.kind) && tool('Add', Plus, addMore)}
@@ -1306,7 +1307,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </> : !mobile ? <>
           {tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tool('Canvas', Maximize, () => setSheet(v => (v === 'canvas' ? null : 'canvas')), sheet === 'canvas')}
         </> : <>
-          {tabTool('media', 'Media', ImageIcon)}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Sticker', Sticker, openStickers, sheet === 'stickers')}{tool('Overlay', PictureInPicture2, () => document.getElementById('ed-overlay')?.click())}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tool('Edit', SlidersHorizontal, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Split', Scissors, act.split)}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{hasReel && tabTool('reel', 'Reference', Clapperboard)}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}
+          {tabTool('media', 'Media', ImageIcon)}{hasClip && tool('Paste', ClipboardPaste, act.paste)}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Sticker', Sticker, openStickers, sheet === 'stickers')}{tool('Overlay', PictureInPicture2, () => document.getElementById('ed-overlay')?.click())}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tool('Edit', SlidersHorizontal, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Split', Scissors, act.split)}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{hasReel && tabTool('reel', 'Reference', Clapperboard)}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}
         </>}{mobile && tool('More', MoreHorizontal, () => setShowBar(v => !v), showBar)}</div></nav>}
     </div></>);
 }

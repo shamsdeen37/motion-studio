@@ -1,4 +1,6 @@
 import { mainOf } from './magnet';
+import { cleanLayer, dropTransitions } from './cuts';
+import { sourceTime } from '../video/videoClips';
 import { KINDS } from './schema';
 import { uid } from './useProject';
 import { sample, zOf, OVERLAY_Z } from '../engine/animation';
@@ -53,9 +55,9 @@ export function moveZ(d, kind, i, dir) {
 }
 export function setZ(d, kind, i, z) { const l = d[KINDS[kind].list]?.[i]; if (l && Number.isFinite(z)) { l.z = z; delete l.behind; } }
 export function addLayer(d, kind, t) { const l = defaultLayer(kind, t, d.width, d.height); listOf(d, kind).push(l); return listOf(d, kind).length - 1; }
-export const removeLayer = (d, kind, i) => { listOf(d, kind).splice(i, 1); };
+export const removeLayer = (d, kind, i) => { if (kind === 'image') dropTransitions(d, [i]); listOf(d, kind).splice(i, 1); };
 export function duplicateLayer(d, kind, i) {
-    const c = JSON.parse(JSON.stringify(listOf(d, kind)[i]));
+    const c = JSON.parse(JSON.stringify(cleanLayer(d, kind, i)));
     c.id = uid(kind); delete c.key; // a duplicate must not stay linked to the original's text
     delete c.txIn; delete c.txOut; delete c.txInBak; delete c.txOutBak;
     if (kind === 'effect') c.start = (c.start ?? 0) + 0.2; else { c.start += 0.2; c.end += 0.2; }
@@ -98,6 +100,12 @@ export const canSplit = (l, t) => !!l && l.start != null && l.end != null && t >
  */
 export function splitLayer(d, kind, i, t) {
     const list = listOf(d, kind), a = list[i], b = clone(a), off = t - a.start;
+    // a speed curve cannot be cut in two: each half gets the steady speed that shows the same footage
+    let curved = null;
+    if (a.vid && a.curve) {
+        const at = sourceTime(a, t), from = a.offset ?? 0, to = sourceTime(a, a.end);
+        curved = { at, a: (at - from) / off, b: (to - at) / (a.end - t) };
+    }
     b.id = uid(kind); // `key` (linked text) is kept on purpose: both halves are the same text
     for (const { k } of KINDS[kind].tracks) {
         const keys = a[k];
@@ -111,6 +119,10 @@ export function splitLayer(d, kind, i, t) {
     a.end = +t.toFixed(3); b.start = +t.toFixed(3);
     if (kind === 'sound' || a.vid) { const fo = off * (a.speed ?? 1); b.offset = r4(a.loop ? fileTimeAt({ trimStart: a.offset ?? 0, loop: true, fileDuration: a.fileDuration, loopStart: a.loopFrom ?? a.offset ?? 0 }, fo) : (a.offset ?? 0) + fo); if (a.loop) b.loopFrom = r4(a.loopFrom ?? a.offset ?? 0); a.fadeOut = 0; b.fadeIn = 0; } // carry on where the left half stopped
     delete a.txOut; delete a.txOutBak; delete b.txIn; delete b.txInBak; // the new cut has no transition
+    if (curved) {
+        b.offset = r4(curved.at); a.speed = r4(curved.a); b.speed = r4(curved.b);
+        for (const l of [a, b]) { l.volume = l.volumeBefore ?? 1; delete l.volumeBefore; delete l.curve; }
+    }
     list.splice(i + 1, 0, b);
     return i + 1;
 }

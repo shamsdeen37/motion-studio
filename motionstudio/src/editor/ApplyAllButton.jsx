@@ -25,8 +25,7 @@ export default function ApplyAllButton({ sel, project, commit }) {
     const show = src && canApplyAll(project, sel);
     return (<div ref={anchor}>{createPortal(show ? <div className="apply-bar" role="toolbar" aria-label="Apply to all">
         {changed.length > 0 && <button className="on" onClick={() => setAsk({ key, keys: changed, what: names.join(', ') })}>Apply {names.join(', ')} to all</button>}
-        <button onClick={() => setAsk({ key, what: 'all style' })}>All style to all</button>
-        <button aria-expanded={more} onClick={() => setMore(m => !m)}>{more ? 'Less' : 'Choose'}</button>
+        <button aria-expanded={more} onClick={() => setMore(m => !m)}>{more ? 'Close' : changed.length ? 'More' : 'Apply to all…'}</button>
         {more && groups.map(([name, keys]) => <button key={name} onClick={() => setAsk({ key, keys, what: name.toLowerCase() })}>{name}</button>)}
     </div> : null, host)}
     {show && ask?.key === key && createPortal(<div className="apply-ask" onClick={() => setAsk(null)}>

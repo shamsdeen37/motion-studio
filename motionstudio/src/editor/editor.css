@@ -405,3 +405,28 @@ label.ts-ic{background:var(--card)}
 .ed-beat::after{content:'';position:absolute;inset:-8px}
 .ed-beat.hit,.ed-beat.on{opacity:1}
 .ed-beatm{width:2px;height:8px}
+
+/* ---- polish: one spacing scale (4/8/12/16), one radius family */
+.ed button{-webkit-tap-highlight-color:transparent;transition:background-color .15s,border-color .15s,color .15s,transform .1s}
+.ed button:active:not(:disabled){transform:scale(.96)}
+.ed button:focus-visible,.ed .in:focus-visible{outline:2px solid var(--p);outline-offset:2px}
+.ed input[type=range]{accent-color:var(--p)}
+.ed .in{border-radius:10px;padding:8px 12px;box-sizing:border-box}
+.ed .ed-tsheet{border-radius:18px 18px 0 0;overflow:hidden}
+.ed .ed-tsheet .ts-head{gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.ed .ts-done{width:36px;height:36px;font-size:17px;font-weight:700}
+.ed .ed-tsheet .ts-body{flex:1;min-height:0;padding:12px 16px calc(16px + env(safe-area-inset-bottom,0px));scrollbar-width:none;overflow-x:hidden}
+.ed .ts-body::-webkit-scrollbar,.ed .apply-bar::-webkit-scrollbar{display:none}
+.ed .ts-h{margin:12px 0 8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.ed .ts-h:first-child{margin-top:0}
+.ed .ts-chip{min-height:36px;border-radius:10px;font-size:13px;font-weight:500}
+.ed .ts-r{margin:8px 0 12px}
+.ed .apply-bar{overflow-y:hidden;padding:8px 12px;gap:8px}
+.ed .apply-bar button{min-height:32px;padding:0 12px;border-radius:16px;font-weight:600}
+.ed .apply-bar button.on{color:#fff}
+/* phone sheets: rows swipe sideways instead of stacking into a tall scroll */
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){
+  .ed .ed-tsheet :is(.ts-list,.ts-sw){flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px;touch-action:pan-x pan-y;flex-shrink:0}
+  .ed .ed-tsheet .ts-sw>*{flex:none}
+  .ed .ed-tsheet :is(.mt-grid,.ed-fxgrid){grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:84px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 6px;touch-action:pan-x pan-y}
+}

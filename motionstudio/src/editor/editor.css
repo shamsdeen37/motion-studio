@@ -364,3 +364,10 @@ label.ts-ic{background:var(--card)}
 .ed-tl.mini .ed-row.thin .ed-clip{top:2px;bottom:2px;border-radius:3px}
 .ed-tl.mini .ed-row.thin .ed-clip-t{display:none}
 .ed-tl.mini .ed-h{width:18px}
+
+.ed-grip{flex:none;height:18px;display:grid;place-items:center;cursor:row-resize;touch-action:none}
+.ed-grip::after{content:"";width:44px;height:5px;border-radius:3px;background:#ffffff59}
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){
+  .ed:not(.big) .ed-tl.mini{flex-basis:min(var(--th,230px),60dvh);height:min(var(--th,230px),60dvh)}
+  .ed .ed-split.y{display:none}
+}

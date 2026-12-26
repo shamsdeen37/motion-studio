@@ -28,13 +28,21 @@ function Tool({ icon: Icon, label, title, onClick, disabled, on }) {
  *  - click/drag the ruler or any empty space to move the playhead; Ctrl+wheel (or the slider) zooms
  *  - one drag = one undo step
  */
-export default function Timeline({ onAddMusic, onAddText, project, time, setTime, sel, setSel, trackKey, setTrackKey, selKey, setSelKey, commit, begin, end, pps, setPps, thumbs = [], tools, audioBuffer, peaks, picked = [], selectItems, onAlign, onRipple, activeCut, onCut, onDropFx, magnetOn, onMagnet, buffers = {}, onDropFiles }) {
+export default function Timeline({ onAddMusic, onAddText, project, time, setTime, sel, setSel, trackKey, setTrackKey, selKey, setSelKey, commit, begin, end, pps, setPps, thumbs = [], tools, audioBuffer, peaks, picked = [], selectItems, onAlign, onRipple, activeCut, onCut, onDropFx, magnetOn, onMagnet, buffers = {}, onDropFiles, onHeight }) {
     const scroller = useRef(null), ruler = useRef(null), frozen = useRef(null), pending = useRef(null), ppsRef = useRef(pps), timeRef = useRef(time);
     const [snapAt, setSnapAt] = useState(null), [, force] = useState(0);
     const content = useRef(null), [box, setBox] = useState(null), [multiMode, setMultiMode] = useState(false); // multiMode = touch screens have no Ctrl key
     ppsRef.current = pps; timeRef.current = time;
     const [mini] = useState(() => !!window.matchMedia?.('(max-width:900px),(max-height:500px) and (pointer:coarse)').matches), [more, setMore] = useState(false);
     const LABEL = mini ? 28 : 92;
+    // phone: drag the grip to make the timeline taller or shorter
+    const grip = (e) => {
+        e.preventDefault();
+        const y0 = e.clientY, h0 = e.currentTarget.parentElement.offsetHeight;
+        const move = (ev) => onHeight(Math.round(clamp(h0 + y0 - ev.clientY, 120, window.innerHeight * 0.6)));
+        const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+        window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    };
     const dur = project.duration, fps = project.fps, width = dur * pps;
     const rows = buildLanes(project, frozen.current);
     const cuts = cutsOf(project), [drop, setDrop] = useState(null);
@@ -235,6 +243,7 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
     const ticks = []; for (let t = 0, n = 0; t <= dur + 1e-6; n++, t = +(n * minor).toFixed(4)) ticks.push({ t, big: Math.abs(t / major - Math.round(t / major)) < 1e-6 });
 
     return (<div className={'ed-tl' + (mini ? ' mini' : '')}>
+        {mini && <div className="ed-grip" role="separator" aria-label="Drag to resize the timeline" onPointerDown={grip} />}
         <div className="ed-tl-bar">
             {mini && !more ? <div className="ed-tbs">
                 <Tool icon={Scissors} label="Split" title="Split at playhead" disabled={!tools.canSplit} onClick={tools.split} />

@@ -13,7 +13,11 @@
  * If a faster mode fails on a device, it quietly falls back to the next, safer one.
  */
 
-const MAX_SIDE = 1536;
+import { isIOS } from '../media/device';
+import { guarded } from '../cache/crashGuard';
+
+const MAX_SIDE = isIOS ? 1024 : 1536;
+const MODEL = isIOS ? 'isnet_quint8' : 'isnet_fp16'; // the smaller model: Safari kills the tab on the bigger one
 
 const jobs = new WeakMap();      // File -> Promise<File> (de-duplicates repeat requests)
 let chain = Promise.resolve();   // serial queue
@@ -60,7 +64,7 @@ async function work(file, onProgress) {
     const { removeBackground } = await import('@imgly/background-removal');
     const input = await shrink(file);
 
-    const gpu = typeof navigator !== 'undefined' && !!navigator.gpu;
+    const gpu = !isIOS && typeof navigator !== 'undefined' && !!navigator.gpu;
     const attempts = [
         ...(gpu ? [{ device: 'gpu', proxyToWorker: true }] : []),
         { device: 'cpu', proxyToWorker: true },
@@ -69,7 +73,7 @@ async function work(file, onProgress) {
     let lastErr;
     for (const a of attempts) {
         try {
-            const blob = await removeBackground(input, { model: 'isnet_fp16', output: { format: 'image/png' }, progress: tracker(onProgress), ...a });
+            const blob = await removeBackground(input, { model: MODEL, output: { format: 'image/png' }, progress: tracker(onProgress), ...a });
             onProgress({ phase: 'process', pct: 100 });
             return new File([blob], file.name.replace(/\.[^.]+$/, '') + '-cutout.png', { type: 'image/png' });
         } catch (e) { lastErr = e; }
@@ -81,7 +85,7 @@ async function work(file, onProgress) {
 export function removeBg(file, onProgress = () => { }) {
     let job = jobs.get(file);
     if (!job) {
-        job = chain.then(() => work(file, onProgress));
+        job = chain.then(() => guarded('cutout', () => work(file, onProgress)));
         chain = job.catch(() => { });
         jobs.set(file, job);
         job.catch(() => jobs.delete(file));              // a failed job can be retried

@@ -45,6 +45,7 @@ import ImageFocus from '../editor/ImageFocus';
 import { denoise } from '../audio/denoise';
 import SizePanel from '../editor/SizePanel';
 import OpacitySlider from '../editor/OpacitySlider';
+import { CRASH_MESSAGE, crashedDuring } from '../cache/crashGuard';
 import CanvasSheet from '../editor/CanvasSheet';
 import FilterSheet from '../editor/FilterSheet';
 import LookPicker from '../editor/LookPicker';
@@ -115,6 +116,9 @@ function Splitter({ axis, dir, value, min, max, onChange, className, style, onRe
     };
     return <div className={`ed-split ${axis} ${className ?? ''}`} style={style} onPointerDown={down} onDoubleClick={onReset} title="Drag to resize · double-click to reset" />;
 }
+
+// taps on these belong to a control or panel; anywhere else in the editor is empty space
+const KEEP_SELECTION = 'button, input, select, textarea, label, a, summary, canvas, svg, dialog, [data-item], .ed-left, .ed-right, .ed-tsheet, .ed-dock, .ed-tl-bar, .ed-ruler, .ed-transport, .ed-split, .ed-grip, .ed-key, .ed-dot, .ed-kf';
 
 export default function Editor() {
     const { id } = useParams();
@@ -192,7 +196,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const [dtab, setDtab] = useState('Filter');
     const [sel, setSelRaw] = useState(null), [trackKey, setTrackKey] = useState('scale');
     const [time, setTime] = useState(0), [playing, setPlaying] = useState(false), [pps, setPps] = useState(80), [over, setOver] = useState(-1);
-    const [prog, setProg] = useState(null), [url, setUrl] = useState(null), [err, setErr] = useState(null), [msg, setMsg] = useState(null);
+    const [prog, setProg] = useState(null), [url, setUrl] = useState(null), [err, setErr] = useState(CRASH_MESSAGE), [msg, setMsg] = useState(null);
     const [userPresets, setUserPresetsState] = useState(loadUserPresets);
     const [fontTick, setFontTick] = useState(0);
     const abort = useRef(null), pick = useRef(null), target = useRef(0), openRef = useRef(null), clipboard = useRef(null);
@@ -224,6 +228,19 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         if (magnetOn && from) commit(d => { ensureIds(from); ensureIds(d); magnet(d, from); });
         gestureFrom.current = null; end();
     };
+    function toggleOverlay() {
+        const i = selOk.i;
+        commitM(d => {
+            const l = d.imageLayers[i];
+            if (l.row) {
+                delete l.row;
+                if (!magnetOn) { const len = l.end - l.start, at = Math.max(0, ...mainOf(d.imageLayers.filter(x => x !== l)).map(x => x.end)); l.start = +at.toFixed(3); l.end = +(at + len).toFixed(3); d.duration = Math.max(d.duration, l.end); }
+            } else {
+                if (!magnetOn) for (const c of cutsOf(d)) if (c.id && (c.a === i || c.b === i)) removeTransition(d, c.a, c.b);
+                l.row = -1;
+            }
+        });
+    }
     function toggleMagnet() {
         if (magnetOn) return L({ mainTrack: false });
         L({ mainTrack: true });
@@ -658,6 +675,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     async function autoRemove(k, manual = false) {
         const src = slots[k]; if (!src || src.demo || !src.file || running.current.has(k)) return;
         if (manual) declined.current.delete(k);
+        if (!manual && crashedDuring === 'cutout') { declined.current.set(k, src.file); setErr(CRASH_MESSAGE); return; } // don't crash again in a loop
         running.current.add(k); setErr(null);
         setCutJobs(j => ({ ...j, [k]: { phase: 'queued', pct: 0 } }));
         try {
@@ -930,6 +948,15 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const openTab = (id) => { setTab(id); setBig(false); if (mobile) setSheet('left'); else { setSheet(null); L({ left: true }); } }; // tabs open their sheet; tapping a clip or track on the timeline selects it for editing
     const addMore = () => { setTab(sel.kind === 'text' ? 'text' : sel.kind === 'image' ? 'media' : 'audio'); setSheet('left'); };
     // phone toolbar (InShot style): main tools, or actions for whatever is selected
+    const clearOnEmptyTap = (e) => {
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest(KEEP_SELECTION)) return;
+        const { clientX: x, clientY: y } = e;
+        const done = (ev) => {
+            window.removeEventListener('pointerup', done); window.removeEventListener('pointercancel', done);
+            if (ev.type === 'pointerup' && Math.hypot(ev.clientX - x, ev.clientY - y) < 8) { setSel(null); setSheet(null); }
+        };
+        window.addEventListener('pointerup', done); window.addEventListener('pointercancel', done);
+    };
     const tool = (label, Icon, onClick, on) => <button key={label} className={on ? 'on' : ''} onClick={onClick}><Icon size={22}/><span>{label}</span></button>;
     const tabTool = (id, label, Icon) => tool(label, Icon, () => { if (sheet === 'left' && tab === id) setSheet(null); else openTab(id); }, mobile ? sheet === 'left' && tab === id : !sheet && layout.left && tab === id);
     const editTool = (label) => tool(label, SlidersHorizontal, () => setSheet(v => (v === 'right' ? null : 'right')), sheet === 'right');
@@ -1017,7 +1044,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     <input id="ed-replace" type="file" hidden accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { if (e.target.files[0]) replaceClip(e.target.files[0]); e.target.value = ''; }}/>
     <input ref={cutPick} type="file" hidden accept={IMAGE_ACCEPT} onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
     <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>
-    <div className={'ed ' + (tall ? 'tall' : 'wide') + (layout.left ? '' : ' no-left') + (layout.right ? '' : ' no-right') + (big ? ' big' : '')} style={{ '--vw': videoW + 'px', '--lw': (layout.left ? lw : 0) + 'px', '--rw': (layout.right ? rw : 0) + 'px', '--th': (big ? 150 : th) + 'px' }}>
+    <div onPointerDown={clearOnEmptyTap} className={'ed ' + (tall ? 'tall' : 'wide') + (layout.left ? '' : ' no-left') + (layout.right ? '' : ' no-right') + (big ? ' big' : '')} style={{ '--vw': videoW + 'px', '--lw': (layout.left ? lw : 0) + 'px', '--rw': (layout.right ? rw : 0) + 'px', '--th': (big ? 150 : th) + 'px' }}>
       <aside className={'ed-left' + (layout.left ? '' : ' off') + (sheet === 'left' ? ' sheet' : '') + (!mobile && tab === 'export' && layout.left ? ' pop' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('left')} title="Close this panel"><Check size={18}/> Done</button>
         {!mobile && <b className="ed-lib-title">{tabs.find(t => t[0] === tab)?.[1]}</b>}
@@ -1242,6 +1269,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {['text', 'image', 'sound', 'audio'].includes(sel?.kind) && tool('Add', Plus, addMore)}
           {sel?.kind === 'image' && selLayer && tool('Replace', RefreshCw, () => document.getElementById('ed-replace')?.click())}
           {sel?.kind === 'text' ? tool('Edit', TypeIcon, () => setSheet(v => (v === 'text' ? null : 'text')), sheet === 'text') : sel?.kind === 'sound' || sel?.kind === 'audio' ? tool('Edit', SlidersHorizontal, () => { setTab('audio'); setSheet(v => (v === 'left' ? null : 'left')); }, sheet === 'left') : editTool('Edit')}
+          {sel.kind === 'image' && selLayer && tool(selLayer.row ? 'Main track' : 'Overlay', Layers, toggleOverlay)}
           {sel.kind === 'image' && tool('Animate', Sparkles, () => setSheet(v => (v === 'anim' ? null : 'anim')), sheet === 'anim')}
           {sel.kind === 'image' && tool('Filter', Blend, () => setSheet(v => (v === 'filt' ? null : 'filt')), sheet === 'filt')}
           {sel.kind === 'image' && tool('Crop', Crop, () => setSheet(v => (v === 'img' ? null : 'img')), sheet === 'img')}

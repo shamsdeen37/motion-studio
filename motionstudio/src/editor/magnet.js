@@ -29,7 +29,7 @@ export function magnet(d, before) {
     // a collage that nobody edited stays exactly as designed
     if (isStacked(before) && JSON.stringify(d.imageLayers) === JSON.stringify(before.imageLayers)) return;
     const old = new Map((before.imageLayers ?? []).map((l, i) => [l.id, { l, i }])), main = new Set(mainOf(before.imageLayers).map(l => l.id));
-    const L = (d.imageLayers ?? []).filter(l => !l.row && (main.has(l.id) || !old.has(l.id)));
+    const L = (d.imageLayers ?? []).filter(l => !l.row && (main.has(l.id) || !old.has(l.id) || old.get(l.id).l.row)); // includes an overlay sent back to the main track
     // A dragged photo swaps once its leading edge passes the middle of its neighbour (so a long clip can still reach the end).
     const key = (l) => {
         const o = old.get(l.id)?.l;

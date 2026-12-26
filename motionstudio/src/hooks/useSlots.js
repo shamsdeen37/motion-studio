@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { demoSlot } from '../demo/demoImages';
 import { isImageFile, toUsableImage } from '../media/formats';
+import { guarded } from '../cache/crashGuard';
 
 
 /**
@@ -39,8 +40,10 @@ export function useSlots(count, fillLimit = count, { demo = false, extra = null 
     async function load(i, f) {
         if (!isImageFile(f))
             return false;
-        f = await toUsableImage(f);
-        const bitmap = await createImageBitmap(f, { imageOrientation: 'from-image' });
+        const bitmap = await guarded('photo', async () => {
+            f = await toUsableImage(f);
+            return createImageBitmap(f, { imageOrientation: 'from-image' });
+        });
         setSlots(p => {
             const n = [...p];
             while (n.length <= i) n.push(demoFor(n.length)); // a slot past the end (extras): pad, never with demo images for extras

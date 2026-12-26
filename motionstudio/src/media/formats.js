@@ -1,6 +1,7 @@
 // One place for "what can the user pick": anything comes in, a browser-safe file comes out.
 // HEIC needs:  npm i heic-to
 import { VIDEO_EXT } from '../audio/extract';
+import { isPhone } from './device';
 
 const IMAGE_EXT = ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif', 'tif', 'tiff', 'svg', 'ico', 'dng'];
 export const IMAGE_ACCEPT = ['image/*', ...IMAGE_EXT.map(e => '.' + e)].join(',');
@@ -11,7 +12,7 @@ const ext = (f) => (String(f?.name ?? '').split('.').pop() || '').toLowerCase();
 export const isImageFile = (f) => !!f && (String(f.type).startsWith('image/') || IMAGE_EXT.includes(ext(f)));
 
 const SAFE = /^image\/(jpeg|png|webp)$/;
-const MAX_SIDE = 4096; // iOS canvas limit is about 16.7 megapixels
+const MAX_SIDE = isPhone ? 2560 : 4096; // a phone tab is killed if it keeps several full-size (12-48 MP) photos in memory
 const MIME = { svg: 'image/svg+xml' };
 
 async function viaImgTag(file) {
@@ -31,9 +32,23 @@ async function decode(file) {
     throw new Error('This browser cannot open that picture.');
 }
 
-/** JPG/PNG/WebP pass through untouched. Everything else becomes JPEG (photos) or PNG (may be transparent). */
+async function shrinkLarge(file) {
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { return file; }
+    const k = MAX_SIDE / Math.max(bmp.width, bmp.height);
+    if (k >= 1) { bmp.close(); return file; }
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    const blob = await new Promise(res => c.toBlob(res, file.type, 0.92));
+    c.width = c.height = 0; // iOS frees canvas memory only this way
+    if (!blob) throw new Error('Could not resize that picture.');
+    return new File([blob], file.name ?? 'photo', { type: blob.type });
+}
+
+/** JPG/PNG/WebP pass through (phones shrink very large ones). Everything else becomes JPEG (photos) or PNG (may be transparent). */
 export async function toUsableImage(file) {
-    if (SAFE.test(file.type)) return file;
+    if (SAFE.test(file.type)) return isPhone ? shrinkLarge(file) : file;
     const src = await decode(file);
     const w = src.naturalWidth || src.width || 1024, h = src.naturalHeight || src.height || 1024;
     const k = Math.min(1, MAX_SIDE / Math.max(w, h));
@@ -43,6 +58,7 @@ export async function toUsableImage(file) {
     const opaque = /hei[cf]|tiff?|bmp|dng/i.test(`${file.type} ${ext(file)}`);
     const type = opaque ? 'image/jpeg' : 'image/png';
     const blob = await new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Could not convert that picture.'))), type, 0.92));
+    c.width = c.height = 0;
     return new File([blob], `${String(file.name ?? 'photo').replace(/\.[^.]+$/, '')}.${opaque ? 'jpg' : 'png'}`, { type });
 }
 

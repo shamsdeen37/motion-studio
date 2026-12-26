@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { normalizeTracks } from './normalizeTracks';
 import { clone, initialState, pushState, redoState, undoState } from './history';
 
 /**
@@ -10,7 +11,7 @@ import { clone, initialState, pushState, redoState, undoState } from './history'
  *     (moving a clip, dragging a layer on the preview), however long the drag takes.
  */
 export function useProject(base, { saved = null } = {}) {
-    const init = () => initialState(clone(saved ?? base), !!saved && JSON.stringify(saved) !== JSON.stringify(base));
+    const init = () => initialState(normalizeTracks(clone(saved ?? base)), !!saved && JSON.stringify(saved) !== JSON.stringify(base));
     const [state, setState] = useState(init);
     const ref = useRef(state);
     const last = useRef({ k: null, t: 0 });
@@ -20,6 +21,7 @@ export function useProject(base, { saved = null } = {}) {
     const commit = useCallback((fn, mergeKey) => {
         const s = ref.current, draft = clone(s.present);
         fn(draft);
+        normalizeTracks(draft);
         const now = Date.now(), g = gesture.current;
         const merge = g ? g.pushed : !!(mergeKey && last.current.k === mergeKey && now - last.current.t < 700);
         if (g) g.pushed = true;
@@ -31,8 +33,8 @@ export function useProject(base, { saved = null } = {}) {
 
     const undo = useCallback(() => { last.current = { k: null, t: 0 }; set(undoState(ref.current)); }, []);
     const redo = useCallback(() => { last.current = { k: null, t: 0 }; set(redoState(ref.current)); }, []);
-    const reset = useCallback(() => set(pushState(ref.current, clone(base), false)), [base]);
-    const replaceAll = useCallback((p) => { set(pushState(ref.current, clone(p), false)); }, []);
+    const reset = useCallback(() => set(pushState(ref.current, normalizeTracks(clone(base)), false)), [base]);
+    const replaceAll = useCallback((p) => { set(pushState(ref.current, normalizeTracks(clone(p)), false)); }, []);
 
     return { project: state.present, commit, begin, end, undo, redo, reset, replaceAll, canUndo: state.past.length > 0, canRedo: state.future.length > 0, edited: state.edited };
 }

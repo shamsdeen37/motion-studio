@@ -153,12 +153,6 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
             commit(d => moveGroup(origin, d, group, r.dt));
         };
         listen(move, (ev) => {
-            const dy = ev.clientY - y0;
-            if (moved && item.kind === 'image' && group.length === 1 && Math.abs(dy) > 28) commit(d => { // up / down = another row
-                const l = d.imageLayers[item.i], row = (l.row ?? 0) + Math.sign(dy);
-                if (row) l.row = row; else delete l.row;
-                for (const k of ['txIn', 'txOut', 'txInBak', 'txOutBak']) delete l[k];
-            });
             if (moved) { end(); frozen.current = null; setSnapAt(null); force(n => n + 1); }
             else if (additive) selectItems(toggle(picked, item));
             else if (group.length > 1) setSel(item); // a plain click on one of many keeps only that one

@@ -13,7 +13,7 @@ export function defaultLayer(kind, t, W, H) {
         case 'text': return { id: uid('text'), text: 'New text', start: t, end: t + 2, x: W / 2, y: H / 2, size: Math.round(H * 0.12), fill: '#ffffff', stroke: '#000000', strokeW: 8, weight: 900, scale: pop() };
         case 'line': return { id: uid('line'), start: t, end: t + 1.5, path: [[0.1, 0.7], [0.5, 0.2], [0.9, 0.6]], width: 5, color: '#ffffff', head: [{ t: 0, v: 0 }, { t: 0.7, v: 1, ease: 'easeOut' }] };
         case 'sticker': return { id: uid('heart'), kind: 'heart', start: t, end: t + 1.7, x: W / 2, y: H / 2, size: Math.round(H * 0.16), angle: 0, arrow: [{ t: 0, v: 0 }, { t: 0.6, v: 1, ease: 'easeOut' }], heart: [{ t: 0, v: 0 }, { t: 0.6, v: 0 }, { t: 0.85, v: 1.15, ease: 'punch' }, { t: 1, v: 1 }] };
-        case 'image': return { id: uid('img'), slot: 0, start: t, end: t + 2, fit: 'cover', scale: [{ t: 0, v: 1.2 }, { t: 0.4, v: 1, ease: 'punch' }] };
+        case 'image': return { id: uid('img'), slot: 0, start: t, end: t + 2, fit: 'cover' };
         case 'shape': return { id: uid('shape'), shape: 'rect', start: t, end: t + 2, x: W / 2, y: H / 2, w: Math.round(W * 0.5), h: Math.round(H * 0.08), radius: 16, fill: '#8B5CF6', strokeW: 0, scale: pop() };
         case 'effect': return { type: 'flash', start: t, duration: 0.15, color: '#ffffff', intensity: 0.9 };
         default: return null;

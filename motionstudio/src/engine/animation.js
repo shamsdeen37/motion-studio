@@ -28,6 +28,7 @@ export const OVERLAY_Z = 100;
 export const DEFAULT_Z = { image: 0, line: 10, sticker: 20, shape: 30, text: OVERLAY_Z };
 export function zOf(layer, kind) {
     if (Number.isFinite(layer.z)) return layer.z;
+    if (kind === 'image' && layer.row < 0) return -layer.row; // overlay: above the main-track photos
     if (layer.behind) return kind === 'shape' ? -20 : kind === 'text' ? -10 : DEFAULT_Z[kind]; // legacy "behind" flag
     return DEFAULT_Z[kind];
 }

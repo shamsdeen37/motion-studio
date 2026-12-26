@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Image, Timer } from 'lucide-react';
+import { Image, Play, Square, Timer } from 'lucide-react';
 import { colorsOf, labelOf, ratioOf } from '../templates/meta';
 import TemplatePreview from './TemplatePreview';
 
@@ -14,11 +14,28 @@ function TemplateCard({ t, tax }) {
     // 250 ms hover-intent: sweeping the mouse across the grid starts nothing, so no template bodies are fetched for cards you only passed over
     const enter = (e) => { if (e.pointerType !== 'mouse') return; clearTimeout(timer.current); timer.current = setTimeout(() => setLive(true), 250); };
     const leave = () => { clearTimeout(timer.current); setLive(false); setReady(false); };
-    return (<Link to={`/editor/${t.id}`} className="card" onPointerEnter={enter} onPointerLeave={leave}>
+    // phones and tablets have no hover: a play button previews instead, one card at a time
+    const root = useRef(null);
+    useEffect(() => {
+        if (!live) return;
+        const stop = () => { setLive(false); setReady(false); };
+        const other = (e) => { if (e.detail !== t.id) stop(); };
+        window.addEventListener('card-preview', other);
+        const seen = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([e]) => { if (!e.isIntersecting) stop(); });
+        seen?.observe(root.current);
+        return () => { window.removeEventListener('card-preview', other); seen?.disconnect(); };
+    }, [live, t.id]);
+    const toggle = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (!live) window.dispatchEvent(new CustomEvent('card-preview', { detail: t.id }));
+        setLive(!live); setReady(false);
+    };
+    return (<Link ref={root} to={`/editor/${t.id}`} className="card" onPointerEnter={enter} onPointerLeave={leave}>
       <div className="thumb" style={{ background: `linear-gradient(160deg,${a},${b})` }}>
         {thumb && <img src={thumb} alt="" loading="lazy" decoding="async"/>}
         {live && <div className={'thumb-preview' + (ready ? ' on' : '')}><TemplatePreview id={t.id} onReady={() => setReady(true)}/></div>}
         <span>{t.hook}</span>
+        <button type="button" className="card-play" onClick={toggle} aria-label={`${live ? 'Stop' : 'Play'} preview of ${t.name}`} aria-pressed={live}>{live ? <Square size={14}/> : <Play size={16}/>}</button>
         {t.lang === 'ta' && <em className="langtag">தமிழ்</em>}
         {live && ready && <em className="livetag">PREVIEW</em>}
       </div>

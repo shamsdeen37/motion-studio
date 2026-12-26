@@ -85,7 +85,7 @@ export default function Home() {
       </div>
     </div></section>
 
-    <div className="wrap">
+    <div className="wrap home">
       <div className="hm-modes">
         {MODES.map(({ to, icon: Icon, title, text }) => <Link key={title} to={to} className="hm-mode"><Icon size={26}/><span><b>{title}</b><small>{text}</small></span><ArrowRight size={18}/></Link>)}
       </div>

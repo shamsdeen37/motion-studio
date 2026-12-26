@@ -58,3 +58,25 @@ a.hm-mode:hover,a.hm-mode:focus-visible{border-color:var(--p)}
 .hm-modes{margin-top:24px}
 /* phone + tablet: headline and search first, live preview under them */
 @media(max-width:860px){.hero2-demo{order:0}}
+
+/* touch preview button */
+.card-play{display:none;position:absolute;right:8px;bottom:8px;z-index:2;width:34px;height:34px;place-items:center;border-radius:50%;border:1px solid #ffffff55;background:#000a;color:#fff;cursor:pointer}
+@media(hover:none){.card-play{display:grid}}
+/* home layout: even columns (4 and 8 items fill their rows), safe spacing */
+.hero2-in>*{min-width:0}
+.home .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.home .sec{padding:28px 0}
+.home .hm-strip{scroll-padding-inline:2px;scrollbar-width:none}
+.home .card:hover{box-shadow:0 14px 34px #8b5cf655}
+/* drifting colour behind the headline */
+.hero2{position:relative;isolation:isolate;overflow:hidden}
+.hero2::before{content:'';position:absolute;inset:-30%;z-index:-1;pointer-events:none;background:radial-gradient(28% 34% at 30% 35%,#8b5cf640,transparent 70%),radial-gradient(24% 30% at 70% 60%,#ec489933,transparent 70%),radial-gradient(20% 26% at 55% 25%,#22d3ee26,transparent 70%);animation:aurora 16s ease-in-out infinite alternate}
+@keyframes aurora{to{transform:translate(8%,6%) rotate(8deg)}}
+@media(max-width:760px){
+  .home .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .home .sec{padding:22px 0}
+  .quick{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none}.quick>*{flex:none}
+  .home .tiles{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:44vw;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;gap:10px}
+  .home .tile{scroll-snap-align:start;min-height:104px}
+}
+@media(prefers-reduced-motion:reduce){.hero2::before{animation:none}}

@@ -385,3 +385,8 @@ label.ts-ic{background:var(--card)}
   .ed .ed-transport button[title="Reset playhead"]{display:none}
 }
 @media(max-width:900px),(max-height:500px) and (pointer:coarse){.ed .ed-quick{display:none}}
+
+/* music rows stay slim until selected */
+.ed-row.slim .ed-clip,.ed-row[data-slim] .ed-clip{top:3px;bottom:3px;border-radius:3px}
+.ed-row.slim .ed-clip canvas,.ed-row.slim .ed-clip-t,.ed-row.slim .ed-fade,.ed-row[data-slim] .ed-clip canvas{display:none}
+.ed-row.slim .ed-label .ed-more svg,.ed-row[data-slim] .ed-label .ed-more svg{width:12px;height:12px}

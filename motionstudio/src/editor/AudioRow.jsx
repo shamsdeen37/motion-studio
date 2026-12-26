@@ -53,7 +53,7 @@ export default function AudioRows({ project, buffer, peaks, pps, label, setTime,
         commit(d => { d.beats = [...new Set([...(d.beats ?? []), t])].sort((x, y) => x - y); });
     }
     return (<>
-        {a && <div className={'ed-row' + (selected ? ' sel' : '')} style={{ height: ROW }}>
+        {a && <div className={'ed-row' + (selected ? ' sel' : '')} style={{ height: selected ? ROW : 20 }} data-slim={selected ? undefined : ''}>
             <div className="ed-label" style={{ width: label }} title={a.name} onClick={() => setSel({ kind: 'audio' })}><button className="ed-more" aria-label="Add music" onClick={(e) => { e.stopPropagation(); onAdd(); }}><Music size={14} color="#10b981" /><b>+</b></button></div>
             <div className="ed-lane" style={{ width }} onPointerDown={seek}>
                 <div data-item="audio:0" className={'ed-clip ed-audio' + (selected ? ' sel' : '')} style={{ left: a.start * pps, width: Math.max(10, len * pps), '--c': '#10b981', cursor: 'grab' }} onPointerDown={e => drag(e, 'move')}>

@@ -14,6 +14,7 @@ export default function SoundRows({ project, buffers, pps, label, picked, setSel
     const clips = (project.audioClips ?? []).map((c, i) => ({ c, i, kind: 'sound', start: c.start, end: c.end }));
     if (!clips.length) return null;
     const lanes = packLanes(clips);
+    const editing = (n) => clips.some(x => x.lane === n && picked.some(p => p.kind === 'sound' && p.i === x.i));
 
     function trim(e, c, i, side) {
         if (e.button !== 0) return;
@@ -33,7 +34,7 @@ export default function SoundRows({ project, buffers, pps, label, picked, setSel
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
     }
 
-    return Array.from({ length: lanes }, (_, n) => n > 0 && !open && !clips.some(x => x.lane === n && picked.some(p => p.kind === 'sound' && p.i === x.i)) ? null : <div key={n} className="ed-row" style={{ height: 40 }}>
+    return Array.from({ length: lanes }, (_, n) => n > 0 && !open && !clips.some(x => x.lane === n && picked.some(p => p.kind === 'sound' && p.i === x.i)) ? null : <div key={n} className={'ed-row' + (editing(n) ? '' : ' slim')} style={{ height: editing(n) ? 40 : 20 }}>
         <div className="ed-label" style={{ width: label }}><button className="ed-more" aria-label="Add music" onClick={onAdd}><Music size={14} color="#38bdf8" /><b>+</b></button>
             {n === 0 && lanes > 1 && <button className="ed-more" aria-expanded={open} aria-label={open ? 'Collapse sound rows' : 'Expand sound rows'} onClick={() => setOpen(!open)}>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}</div>
         <div className="ed-lane" style={{ width: project.duration * pps }} onPointerDown={seek}>

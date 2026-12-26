@@ -887,12 +887,14 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         if (!run(JSON.parse(JSON.stringify(tpl)))) return setMsg('No cut to use. Select a photo, or drag the transition onto a ◇ between two photos.');
         commit(run);
         const c = cutsOf(tpl).find(x => x.a === pairs[0][0] && x.b === pairs[0][1]);
-        if (c) { setTime(Math.max(0, c.t - txDur)); setPlaying(true); } // show it straight away
+        if (c) loopStretch(Math.max(0, c.t - txDur / 2), txDur); // loops on the main screen until Pause
     }
     const pairsToUse = (all) => (all ? cutsOf(tpl).map(c => [c.a, c.b]) : activeCut ? [[activeCut.a, activeCut.b]] : pairsFor(tpl, items));
+    const txNext = () => { const b = pairsToUse(false)[0]?.[1], l = b == null ? null : tpl.imageLayers[b]; return l && !l.vid ? stageSources[l.slot] : undefined; }; // the photo a transition leads into
+    const txFrom = () => { const a = pairsToUse(false)[0]?.[0], l = a == null ? null : tpl.imageLayers[a]; return l && !l.vid ? stageSources[l.slot] : undefined; };
     const removeTx = (c) => commit(d => { (c ? [c] : cutsOf(d)).forEach(x => removeTransition(d, x.a, x.b)); });
     /** Starts playing a short stretch around [from, from+len] on a loop, so a new effect can be judged repeatedly. Pause (or touching the timeline) stops it. */
-    const loopStretch = (from, len) => { const a = Math.max(0, from - 0.4), b = Math.min(tpl.duration, from + len + 0.5); if (b - a < 0.3) return; loopRef.current = { a, b }; timeRef.current = a; setTime(a); setPlaying(true); setMsg('Looping the effect. Press Pause to stop.'); };
+    const loopStretch = (from, len) => { const a = Math.max(0, from - 0.4), b = Math.min(tpl.duration, from + len + 0.5); if (b - a < 0.3) return; loopRef.current = { a, b }; timeRef.current = a; setTime(a); setPlaying(true); setMsg('Looping the preview. Press Pause to stop.'); };
     /** After an animation is picked: plays the selected layer's start (or end) on a loop on the main screen, so the animation is seen straight away. */
     const previewAnim = (where) => {
         const l = selLayer; if (!l || l.end == null) return;
@@ -1163,7 +1165,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         {tab === 'presets' && <PresetPanel project={tpl} sel={visualSel} setSel={setSel} time={time} commit={commit} userPresets={userPresets} setUserPresets={setUserPresets} photo={previewPhoto} onPreview={previewAnim}/>}
 
         {tab === 'effects' && <FxPanel mode="effects" hasClip={sel?.kind === 'image' && !!selLayer} photo={previewPhoto} onEffect={(id, stack, where) => addEffect(id, time, stack, where)}/>}
-        {tab === 'fx' && <FxPanel cut={activeCut} dur={txDur} setDur={setTxDur} onTransition={(id, all) => transition(id, pairsToUse(all))} onAll={removeTx} onRemove={() => removeTx(activeCut)} onGrade={(n) => grade(n, items)} photo={previewPhoto} layer={sel?.kind === 'image' ? selLayer : undefined} onLook={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/>}
+        {tab === 'fx' && <FxPanel cut={activeCut} dur={txDur} setDur={setTxDur} onTransition={(id, all) => transition(id, pairsToUse(all))} onAll={removeTx} onRemove={() => removeTx(activeCut)} onGrade={(n) => grade(n, items)} photo={previewPhoto} nextPhoto={txNext()} layer={sel?.kind === 'image' ? selLayer : undefined} onLook={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/>}
 
         {tab === 'audio' && <VoiceTools onSpeech={addSpeech} onDenoise={cleanSound} {...voiceProps()}/>}
         {tab === 'audio' && <AudioPanel project={tpl} buffer={audioBuf} commit={commit} time={time} onImport={importAudio} onRemove={removeAudio} onUnlock={musicToClip} setMsg={setMsg}/>}
@@ -1236,7 +1238,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {dtab === 'Remove background' && <div className="ed-panel"><ClipSheet part="cutout" onVideoCutout={setVideoCutout} onAdd={addCutout} layer={selLayer} onCutout={setCutout} sm={sm}/></div>}
           {dtab === 'Mask' && <div className="ed-panel"><ClipSheet part="mask" photo={previewPhoto} sel={sel} layer={selLayer} commit={commitM}/></div>}
           {dtab === 'Background' && <div className="ed-panel"><BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => { }}/></div>}
-          {dtab === 'Transition to next photo' && <div className="ed-panel">{(() => { const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null; return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => { }}/>; })()}</div>}
+          {dtab === 'Transition to next photo' && <div className="ed-panel">{(() => { const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null; return <TransitionSheet from={txFrom()} to={txNext()} cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => { }}/>; })()}</div>}
         </>}
         {!mobile && selLayer && ['image', 'text', 'sticker', 'shape', 'line'].includes(selOk.kind) && <OpacitySlider sel={selOk} layer={selLayer} commit={commit}/>}
         <Inspector project={tpl} sel={visualSel} setSel={setSel} time={time} setTime={setTime} commit={commitM} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} slotCount={base.requiredImages + (tpl.cutouts ?? 0)} onSavePreset={savePreset}/>
@@ -1258,7 +1260,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
       {sheet === 'bg' && sel?.kind === 'image' && selLayer && <BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {sheet === 'tx' && sel?.kind === 'image' && (() => {
         const p = pairsFor(tpl, items)[0], cut = p ? cutsOf(tpl).find(c => c.a === p[0] && c.b === p[1]) : null;
-        return <TransitionSheet cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => setSheet(null)}/>;
+        return <TransitionSheet from={txFrom()} to={txNext()} cut={cut} hasCut={!!cut} dur={txDur} setDur={setTxDur} all={txAll} setAll={setTxAll} onPick={(id) => transition(id, pairsToUse(txAll))} onRemove={() => removeTx(txAll ? null : cut)} onDone={() => setSheet(null)}/>;
       })()}
       {['speed', 'mask', 'cutout', 'chroma', 'blend'].includes(sheet) && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1, textTransform: 'capitalize' }}>{sheet}</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><ClipSheet photo={previewPhoto} part={sheet} onVideoCutout={setVideoCutout} onAdd={addCutout} onCutout={setCutout} sm={sm} sel={sel} layer={selLayer} commit={commitM} time={time} setMsg={setMsg}/></div></div>}
       {sheet?.startsWith('snd-') && (sheet === 'snd-add' || selOk?.kind === 'sound') && <SoundTools part={sheet.slice(4)} clip={selOk?.kind === 'sound' ? tpl.audioClips[selOk.i] : null}

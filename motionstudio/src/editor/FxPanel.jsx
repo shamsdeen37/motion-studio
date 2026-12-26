@@ -3,6 +3,7 @@ import { GRADES } from './schema';
 import { TRANSITIONS } from './transitions';
 import LookPicker from './LookPicker';
 import FxThumb from './FxThumb';
+import TransitionThumb from './TransitionThumb';
 
 export const FX_MIME = 'application/x-motionstudio-fx';
 // E(id, icon, name, category, fx). `id` is unique (drag & drop and "add" look the effect up by id); `fx.type` is what the engine draws.
@@ -100,7 +101,7 @@ function Card({ type, id, icon, name, title, on, onClick, thumb }) {
 const WHERE = [['playhead', 'At the playhead'], ['starts', 'Start of clip'], ['ends', 'End of clip']];
 
 /** mode 'effects' = the Effects tab on its own; otherwise the Transitions tab (Transitions + Filters). hasClip: a clip is selected, so "start / end of clip" make sense. */
-export default function FxPanel({ mode, hasClip, cut, dur, setDur, onTransition, onAll, onRemove, onEffect, onGrade, photo, layer, onLook }) {
+export default function FxPanel({ mode, hasClip, cut, dur, setDur, onTransition, onAll, onRemove, onEffect, onGrade, photo, nextPhoto, layer, onLook }) {
     const effectsOnly = mode === 'effects';
     const [all, setAll] = useState(false), [view, setView] = useState('tx'), [cat, setCat] = useState('all');
     const [where, setWhere] = useState('playhead'), [stack, setStack] = useState(false);
@@ -110,7 +111,7 @@ export default function FxPanel({ mode, hasClip, cut, dur, setDur, onTransition,
         {!effectsOnly && <div className="ed-subtabs">{[['tx', 'Transitions'], ['grade', 'Filters']].map(([id, n]) => <button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)}>{n}</button>)}</div>}
         {!effectsOnly && view === 'tx' && <>
         <p className="ed-hint">{cut ? 'Cut selected. Pick a transition for it.' : 'Drag one onto a ◇ between two photos, or select a photo and click one.'}</p>
-        <div className="ed-fxgrid">{TRANSITIONS.map(t => <Card key={t.id} type="tx" id={t.id} icon={t.icon} name={t.name} title={t.desc} on={cut?.id === t.id} onClick={() => onTransition(t.id, all)} />)}</div>
+        <div className="ed-fxgrid">{TRANSITIONS.map(t => <Card key={t.id} type="tx" id={t.id} icon={t.icon} name={t.name} title={t.desc} on={cut?.id === t.id} thumb={<TransitionThumb id={t.id} from={photo} to={nextPhoto} />} onClick={() => onTransition(t.id, all)} />)}</div>
         <label className="ed-field">Length {dur.toFixed(1)}s<input type="range" min={0.2} max={1.5} step={0.1} value={dur} onChange={e => setDur(+e.target.value)} /></label>
         <label className="ed-hint"><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} /> Clicking applies to every cut</label>
         <div className="ed-kbar">

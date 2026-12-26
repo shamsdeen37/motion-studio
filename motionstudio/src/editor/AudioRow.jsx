@@ -1,3 +1,4 @@
+import { Activity, Music } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { clipLen, fileTimeAt } from '../audio/audio';
 
@@ -53,7 +54,7 @@ export default function AudioRows({ project, buffer, peaks, pps, label, setTime,
     }
     return (<>
         {a && <div className={'ed-row' + (selected ? ' sel' : '')} style={{ height: ROW }}>
-            <div className="ed-label" style={{ width: label }} title={a.name} onClick={() => setSel({ kind: 'audio' })}><i style={{ background: '#10b981' }} />♪ {a.name}</div>
+            <div className="ed-label" style={{ width: label }} title={a.name} onClick={() => setSel({ kind: 'audio' })}><Music size={14} color="#10b981" aria-label={a.name} /></div>
             <div className="ed-lane" style={{ width }} onPointerDown={seek}>
                 <div data-item="audio:0" className={'ed-clip ed-audio' + (selected ? ' sel' : '')} style={{ left: a.start * pps, width: Math.max(10, len * pps), '--c': '#10b981', cursor: 'grab' }} onPointerDown={e => drag(e, 'move')}>
                     <Wave peaks={peaks} cfg={a} buffer={buffer} w={Math.max(10, len * pps)} />
@@ -62,7 +63,7 @@ export default function AudioRows({ project, buffer, peaks, pps, label, setTime,
             </div>
         </div>}
         <div className="ed-row" style={{ height: 26 }}>
-            <div className="ed-label" style={{ width: label }}><i style={{ background: '#facc15' }} />Beats · {beats.length}</div>
+            <div className="ed-label" style={{ width: label }}><Activity size={14} color="#facc15" aria-label={`Beats: ${beats.length}`} /></div>
             <div className="ed-lane ed-beats" style={{ width }} onPointerDown={laneDown} title="Click to add a beat · Shift+click a marker to remove it">
                 {beats.map(b => <span key={b} className="ed-beatm" style={{ left: b * pps }} onPointerDown={e => { e.stopPropagation(); if (e.shiftKey) commit(d => { d.beats = d.beats.filter(x => x !== b); }); else setTime(b); }} />)}
             </div>

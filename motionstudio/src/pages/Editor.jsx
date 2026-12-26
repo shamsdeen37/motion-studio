@@ -186,7 +186,6 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const { slots, adding, load, loadInto, loadMany, addExtras, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio, extra: { base: sm.extraBase, max: EXTRA_MAX } }); // empty slots start with built-in demo images (preview only); extras never do
     const mobile = useMobile(), screen = useViewport();
     const [layout, setLayout] = useState(loadLayout), [sheet, setSheet] = useState(null);
-    useEffect(() => { if (mobile && studio) setSheet('filt'); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- video editor opens on the ready-made looks
     const [tab, setTab] = useState('media');
     const [out, setOut] = useState({});
     const [dtab, setDtab] = useState('Filter');
@@ -345,11 +344,28 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         let t = at;
         for (const f of files) t = await addVideo(f, t);
     }
+    const mainEnd = () => Math.max(0, ...tpl.imageLayers.map(l => l.end));
+    async function addMedia(files) { // videos first, so the pictures land after them
+        const vids = files.filter(f => !isImageFile(f)), pics = files.filter(isImageFile);
+        if (vids.length) await addVideos(vids, mainEnd());
+        if (pics.length) await addMoreImages(pics);
+    }
     async function addMoreImages(files) {
         const n = files.filter(isImageFile).length;
         if (!n) return setMsg('Choose pictures.');
         const used = await addExtras(files);
-        setMsg(used.length < n ? `Added ${used.length} of ${n} pictures: the limit is ${EXTRA_MAX} extra images.` : `Added ${used.length} extra ${used.length === 1 ? 'image' : 'images'}. Drag one onto the timeline or press its + button.`);
+        // straight onto the main track, one after another, after the last clip
+        if (used.length) commitM(d => {
+            let at = Math.max(0, ...d.imageLayers.map(l => l.end));
+            for (const slot of used) {
+                const l = d.imageLayers[addLayer(d, 'image', 0)];
+                Object.assign(l, { slot, start: +at.toFixed(3), end: +(at + 2).toFixed(3) });
+                at += 2;
+            }
+            const only = d.imageLayers.length === used.length && !d.textLayers?.length && !d.audioClips?.length && !d.audio; // a new project is as long as its photos
+            d.duration = only ? +at.toFixed(3) : Math.max(d.duration, +at.toFixed(3));
+        });
+        setMsg(used.length < n ? `Added ${used.length} of ${n} pictures: the limit is ${EXTRA_MAX} extra images.` : `Added ${used.length} extra ${used.length === 1 ? 'image' : 'images'}. They are on the timeline.`);
     }
     /** Turns the sound of a video clip already on the timeline into a music clip (or downloads it). */
     function clipSoundAsMusic(l) {
@@ -975,6 +991,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     return (<>
             <input ref={pick} type="file" hidden multiple accept={IMAGE_ACCEPT} onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
     <AddingImages adding={adding} floating/>
+    <input id="ed-media" type="file" hidden multiple accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) addMedia(f); e.target.value = ''; }}/>
     <input id="ed-replace" type="file" hidden accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { if (e.target.files[0]) replaceClip(e.target.files[0]); e.target.value = ''; }}/>
     <input ref={cutPick} type="file" hidden accept={IMAGE_ACCEPT} onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
     <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>
@@ -998,7 +1015,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
               <select className="in" value={tpl.imageLayers.find(l => l.slot === slot).accept ?? 'either'} onChange={e => { const v = e.target.value; commitM(d => { for (const l of d.imageLayers) if (l.slot === slot) l.accept = v; }); }}>
                 <option value="either">Photo or video</option><option value="recommend">Video recommended (photo allowed)</option><option value="photo">Photo only</option><option value="video">Video only</option></select></label>)}
           </div>}
-          <div className="ed-addtiles">{[['Add photos', ImageIcon, IMAGE_ACCEPT, addMoreImages], ['Add videos', Play, VIDEO_ACCEPT, (f) => addVideos(f, time)]].map(([n, Icon, accept, run]) => <label key={n}><Icon size={22}/>{n}<input type="file" hidden multiple accept={accept} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) run(f); e.target.value = ''; }}/></label>)}</div>
+          <div className="ed-addtiles">{[['Add photos', ImageIcon, IMAGE_ACCEPT, addMoreImages], ['Add videos', Play, VIDEO_ACCEPT, (f) => addVideos(f, mainEnd())]].map(([n, Icon, accept, run]) => <label key={n}><Icon size={22}/>{n}<input type="file" hidden multiple accept={accept} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) run(f); e.target.value = ''; }}/></label>)}</div>
           {studio && <>
             <p className="ed-hint"><Link to="/studio">← My projects</Link> · {saved}</p>
             <label className="ed-field">Video length (seconds)<input key={tpl.duration} className="in" type="number" min={Math.ceil(minLength)} step={1} defaultValue={tpl.duration}
@@ -1130,7 +1147,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </div>
       </main>
 
-      <Timeline onHeight={v => L({ th: v })} onAddText={addText} onAddMusic={() => { setPlaying(false); if (mobile) { setBig(false); setSheet('snd-add'); } else openTab('audio'); }} buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (isVideoFile(f) ? addVideo(f, at) : importSound(f, at)))} magnetOn={!!layout.magnet} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} sel={selOk} setSel={(v) => { setPlaying(false); setSel(v); }} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
+      <Timeline onAddMedia={() => document.getElementById('ed-media')?.click()} onHeight={v => L({ th: v })} onAddText={addText} onAddMusic={() => { setPlaying(false); if (mobile) { setBig(false); setSheet('snd-add'); } else openTab('audio'); }} buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (isVideoFile(f) ? addVideo(f, at) : importSound(f, at)))} magnetOn={!!layout.magnet} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} sel={selOk} setSel={(v) => { setPlaying(false); setSel(v); }} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
 
       <aside className={'ed-right' + (layout.right ? '' : ' off') + (sheet === 'right' ? ' sheet' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('right')} title="Close this panel"><Check size={18}/> Done</button>

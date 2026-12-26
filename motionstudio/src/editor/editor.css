@@ -371,3 +371,8 @@ label.ts-ic{background:var(--card)}
   .ed:not(.big) .ed-tl.mini{flex-basis:min(var(--th,230px),60dvh);height:min(var(--th,230px),60dvh)}
   .ed .ed-split.y{display:none}
 }
+.ed-label .ed-more{background:none;border:0;color:inherit;padding:2px 0;cursor:pointer;display:flex}
+.ed-adds{display:flex;gap:6px;position:sticky;left:0;width:max-content}
+.ed-adds .ed-addrow{position:static}
+.ed-tl.mini .ed-tbs .ed-tb{flex-direction:column;gap:2px}
+.ed .ed-tl.mini .ed-tbs .ed-tb span{display:block;font-size:10px}

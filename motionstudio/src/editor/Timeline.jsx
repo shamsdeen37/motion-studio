@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Copy, Diamond, Eye, EyeOff, Magnet, Maximize2, MousePointerClick, Redo2, Scissors, Trash2, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronDown, Image as ImageIcon, Minus, Shapes, Sparkles, Sticker, Type, Video, ChevronLeft, ChevronRight, Copy, Diamond, Eye, EyeOff, Magnet, Maximize2, MousePointerClick, Redo2, Scissors, Trash2, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import { KINDS, SCENE_TRACKS } from './schema';
 import { buildLanes, getLayer } from './ops';
 import { patchKey } from './tracks';
@@ -10,6 +10,7 @@ import SoundRows from './SoundRows';
 import { groupDelta, moveGroup } from './groupDrag';
 import AudioRows from './AudioRow';
 
+const ICONS = { image: ImageIcon, text: Type, sticker: Sticker, shape: Shapes, line: Minus, effect: Sparkles, scene: Video };
 const ROW = 42, MIN_PPS = 2, MAX_PPS = 400, MIN_CLIP = 0.05;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const colorOf = (kind) => (kind === 'scene' ? '#64748b' : KINDS[kind].color);
@@ -28,13 +29,14 @@ function Tool({ icon: Icon, label, title, onClick, disabled, on }) {
  *  - click/drag the ruler or any empty space to move the playhead; Ctrl+wheel (or the slider) zooms
  *  - one drag = one undo step
  */
-export default function Timeline({ onAddMusic, onAddText, project, time, setTime, sel, setSel, trackKey, setTrackKey, selKey, setSelKey, commit, begin, end, pps, setPps, thumbs = [], tools, audioBuffer, peaks, picked = [], selectItems, onAlign, onRipple, activeCut, onCut, onDropFx, magnetOn, onMagnet, buffers = {}, onDropFiles, onHeight }) {
+export default function Timeline({ onAddMusic, onAddText, project, time, setTime, sel, setSel, trackKey, setTrackKey, selKey, setSelKey, commit, begin, end, pps, setPps, thumbs = [], tools, audioBuffer, peaks, picked = [], selectItems, onAlign, onRipple, activeCut, onCut, onDropFx, magnetOn, onMagnet, buffers = {}, onDropFiles, onHeight, onAddMedia }) {
     const scroller = useRef(null), ruler = useRef(null), frozen = useRef(null), pending = useRef(null), ppsRef = useRef(pps), timeRef = useRef(time);
     const [snapAt, setSnapAt] = useState(null), [, force] = useState(0);
     const content = useRef(null), [box, setBox] = useState(null), [multiMode, setMultiMode] = useState(false); // multiMode = touch screens have no Ctrl key
     ppsRef.current = pps; timeRef.current = time;
     const [mini] = useState(() => !!window.matchMedia?.('(max-width:900px),(max-height:500px) and (pointer:coarse)').matches), [more, setMore] = useState(false);
-    const LABEL = mini ? 28 : 92;
+    const LABEL = mini ? 40 : 56;
+    const [open, setOpen] = useState({}); // which kinds show all their rows
     // phone: drag the grip to make the timeline taller or shorter
     const grip = (e) => {
         e.preventDefault();
@@ -293,15 +295,17 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                 </div>
                 <AudioRows project={project} buffer={audioBuffer} peaks={peaks} pps={pps} label={LABEL} setTime={setTime} sel={sel} setSel={setSel} commit={commit} begin={begin} end={end} edges={() => snapPoints([{ kind: 'audio' }])} seek={pressEmpty} picked={picked} pressClip={pressClip} />
                 <SoundRows project={project} buffers={buffers} pps={pps} label={LABEL} picked={picked} setSel={setSel} commit={commit} begin={begin} end={end} edges={(i) => snapPoints([{ kind: 'sound', i }])} seek={pressEmpty} pressClip={pressClip} />
-                {rows.map(r => {
+                {rows.filter(r => open[r.kind] || rows.find(x => x.kind === r.kind) === r || r.clips.some(c => has(picked, c) || (sel?.kind === c.kind && sel.i === c.i))).map(r => {
+                    const Icon = ICONS[r.kind] ?? Shapes, extra = rows.find(x => x.kind === r.kind) === r ? rows.filter(x => x.kind === r.kind).length - 1 : 0;
                     const selClip = r.clips.find(c => sel && sel.kind === c.kind && sel.i === c.i);
                     const layer = selClip ? (selClip.kind === 'scene' ? project.scene : getLayer(project, selClip)) : null;
                     const tracks = selClip ? (selClip.kind === 'scene' ? SCENE_TRACKS : KINDS[selClip.kind].tracks) : [];
                     const off = selClip && selClip.kind !== 'scene' ? selClip.start : 0;
                     const keysOf = (k) => layer?.[k] ?? [];
-                    const h = !mini ? ROW : r.kind === 'image' ? 52 : selClip ? 40 : 18;
+                    const h = !mini ? ROW : r.kind === 'image' ? 52 : selClip ? 40 : extra ? 28 : 20;
                     return (<div key={r.key} className={'ed-row' + (selClip ? ' sel' : '') + (h < 30 ? ' thin' : '')} style={{ height: h }}>
-                        <div className="ed-label" style={{ width: LABEL }} title={r.label}><i style={{ background: colorOf(r.kind) }} />{r.label}
+                        <div className="ed-label" style={{ width: LABEL }} title={r.label}><Icon size={14} color={colorOf(r.kind)} aria-label={r.label} />
+                            {extra > 0 && <button className="ed-more" aria-expanded={!!open[r.kind]} aria-label={`${open[r.kind] ? 'Collapse' : 'Expand'} ${r.kind} rows`} onClick={() => setOpen(o => ({ ...o, [r.kind]: !o[r.kind] }))}>{open[r.kind] ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>}
                             {r.clips.every(c => c.kind !== 'scene' && !c.beat) && <button className={'ed-eye' + (rowHidden(r) ? ' off' : '')} title={rowHidden(r) ? 'Show this track' : 'Hide this track'} aria-label={(rowHidden(r) ? 'Show ' : 'Hide ') + r.label} onClick={() => toggleRow(r)}>{rowHidden(r) ? <EyeOff size={13} /> : <Eye size={13} />}</button>}</div>
                         <div className="ed-lane" style={{ width }} onPointerDown={pressEmpty}>
                             {r.clips.map(c => {
@@ -330,7 +334,7 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
                         </div>
                     </div>);
                 })}
-                {[['Add music', onAddMusic], ['Add text', onAddText]].map(([n, f]) => f && <div key={n} className="ed-addrow"><button onClick={f}>+ {n}</button></div>)}
+                <div className="ed-adds">{[['Add media', onAddMedia], ['Add music', onAddMusic], ['Add text', onAddText]].map(([n, f]) => f && <div key={n} className="ed-addrow"><button onClick={f}>+ {n}</button></div>)}</div>
                 <div className="ed-tl-end" style={{ left: LABEL + width }} />
                 {snapAt != null && <div className="ed-snap" style={{ left: LABEL + snapAt * pps }} />}
                 {box && <div className="ed-marquee" style={box} />}

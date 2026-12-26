@@ -288,7 +288,7 @@ export default function Timeline({ onAddMusic, onAddText, project, time, setTime
             <button className="ed-ib" title="Deselect (Esc)" onClick={() => setSel(null)}>Deselect</button>
         </div>}
         <div className="ed-tl-scroll" ref={scroller}>
-            <div ref={content} onDragOver={dragOver} onDrop={dropFx} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDrop(null); }} style={{ width: LABEL + width + 40, position: 'relative', minHeight: '100%' }}>
+            <div ref={content} onDragOver={dragOver} onDrop={dropFx} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDrop(null); }} style={{ width: LABEL + Math.max(width, ...(project.audioClips ?? []).map(c => c.end * pps)) + 40, position: 'relative', minHeight: '100%' }}>
                 <div className="ed-row ed-ruler" style={{ height: 26 }}>
                     <div className="ed-label" style={{ width: LABEL }} />
                     <div className="ed-lane" style={{ width }} ref={ruler} onPointerDown={seek}>

@@ -119,7 +119,7 @@ export function splitLayer(d, kind, i, t) {
 export function setClipSpeed(d, i, speed) {
     const c = d.audioClips[i], s = Math.min(10, Math.max(0.1, +speed || 1)), span = (c.end - c.start) * (c.speed ?? 1);
     const room = c.loop ? Infinity : (c.fileDuration - (c.offset ?? 0)) / s;
-    c.end = +Math.min(d.duration, c.start + Math.min(span / s, room)).toFixed(3);
+    c.end = +(c.start + Math.min(span / s, room)).toFixed(3);
     if (s === 1) delete c.speed; else c.speed = +s.toFixed(2);
 }
 

@@ -273,13 +273,14 @@ export function renderFrame(ctx, tpl, images, time) {
     };
     // procedural stickers
     const drawSticker = (s) => {
-        if (s.layer.kind !== 'heart' && s.layer.kind !== 'image') return;
+        if (!['heart', 'image', 'emoji'].includes(s.layer.kind)) return;
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, s.opacity));
         ctx.translate(s.layer.x + s.x, s.layer.y + s.y);
         ctx.rotate(((s.layer.angle ?? 0) + s.rotation) * Math.PI / 180);
         ctx.scale(s.scale, s.scale);
         if (s.layer.kind === 'image') { const im = stickerImg(s.layer.src), w = s.layer.size ?? 300, h = w * (s.layer.aspect ?? (im ? im.naturalHeight / im.naturalWidth : 1)); if (im) ctx.drawImage(im, -w / 2, -h / 2, w, h); }
+        else if (s.layer.kind === 'emoji') { ctx.font = `${s.layer.size ?? 200}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s.layer.emoji ?? '', 0, 0); }
         else drawHeart(ctx, s.layer.size ?? 150, s.arrow, s.heart);
         ctx.restore();
     };

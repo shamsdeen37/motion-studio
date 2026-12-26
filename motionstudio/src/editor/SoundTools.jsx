@@ -1,6 +1,6 @@
 import { Volume2, Blend, Gauge, AudioLines, Mic, Upload, Ellipsis } from 'lucide-react';
 import { FX } from '../audio/voiceFx';
-import { SFX } from '../audio/sounds';
+import { SfxList, useStagedAudio } from './AudioPick';
 import { MEDIA_ACCEPT } from '../audio/extract';
 import MusicLibrary from './MusicLibrary';
 import { Recorder, VolumePoints } from './SoundPanel';
@@ -12,6 +12,7 @@ const Chip = ({ on, onClick, children }) => <button className={'ts-chip' + (on ?
 
 /** Phone: one small panel per music tool, so the timeline stays in view. part 'add' needs no selected clip. */
 export default function SoundTools({ part, clip, onSet, onSpeed, onBeats, onBeatCut, onFile, onSfx, onDone, onLoop, onFill, onReverse, time, preview, onLibrary }) {
+    const [choose, staged] = useStagedAudio(async (file) => { await onFile(file); onDone(); });
     const title = part === 'add' ? 'Add music' : SOUND_TOOLS.find(t => t[0] === part)?.[1];
     return (<div className="ed-tsheet" role="dialog" aria-label={title}>
         <div className="ts-head"><b style={{ flex: 1 }}>{title}</b><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
@@ -19,12 +20,13 @@ export default function SoundTools({ part, clip, onSet, onSpeed, onBeats, onBeat
             {part !== 'add' && preview}
             {part === 'add' && <>
                 <div className="ts-list">
-                    <label className="ts-ic add"><Upload size={20}/><span>From phone</span><input type="file" hidden accept={MEDIA_ACCEPT} onChange={e => { if (e.target.files[0]) { onFile(e.target.files[0]); onDone(); } e.target.value = ''; }}/></label>
-                    <Recorder onFile={onFile}/>
+                    <label className="ts-ic add"><Upload size={20}/><span>From phone</span><input type="file" hidden accept={MEDIA_ACCEPT} onChange={e => { if (e.target.files[0]) choose(e.target.files[0]); e.target.value = ''; }}/></label>
+                    <Recorder onFile={choose}/>
                 </div>
+                {staged}
                 <MusicLibrary onPick={async (f, track) => { await onLibrary(f, track); onDone(); }}/>
                 <p className="ts-h">Sound effects</p>
-                <div className="ts-list">{SFX.map(s => <Chip key={s.id} onClick={() => { onSfx(s.id); onDone(); }}>♪ {s.name}</Chip>)}</div>
+                <SfxList onSfx={(id) => { onSfx(id); onDone(); }}/>
             </>}
             {part === 'volume' && <>
                 <Slider label="Volume" min={0} max={4} value={clip.volume ?? 1} onChange={v => onSet('volume', v)}/>

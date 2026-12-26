@@ -1,3 +1,4 @@
+import { useStagedAudio } from '../editor/AudioPick';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listProjects } from '../editor/projects';
@@ -22,6 +23,7 @@ function Pick({ accept, multiple, onFiles, icon: Icon, children }) {
 
 export default function TemplatePage({ templateId, recordId, recordName, onOpen, onNew, name, template, reel, items, adding, onFillRest, stage, playing, setPlaying, onPhoto, onPhotos, onVideo, onMusic, music, ready, busy, prog, url, fileName, onExport, onCancel, onEdit, status, saved }) {
     const reelUrl = reelOf(reel)?.url;
+    const [choose, staged] = useStagedAudio(onMusic);
     const [projects, setProjects] = useState([]), [naming, setNaming] = useState(false);
     useEffect(() => { listProjects().then(l => setProjects(l.filter(r => r.templateId === templateId))).catch(() => { }); }, [templateId, saved]);
     useEffect(() => { trackView(templateId); }, [templateId]);
@@ -56,7 +58,8 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
                 <h2>Music</h2>
                 <p>{music || 'No music added. This is optional.'}</p>
                 {reelUrl && <p>For the original song, download the music or video from the <a href={reelUrl} target="_blank" rel="noreferrer">reference reel</a>, then upload that file here.</p>}
-                <Pick accept={['audio/*', 'video/*', ...[...AUDIO_EXT, ...VIDEO_EXT].map(e => '.' + e)].join(',')} icon={Music} onFiles={f => onMusic(f[0])}>Upload music or video</Pick>
+                <Pick accept={['audio/*', 'video/*', ...[...AUDIO_EXT, ...VIDEO_EXT].map(e => '.' + e)].join(',')} icon={Music} onFiles={f => choose(f[0])}>Upload music or video</Pick>
+                {staged}
                 <MusicLibrary onPick={onMusic} template={template} limit={3} title="Or use royalty-free music"/>
             </section>
             {items.length > 0 && <section>

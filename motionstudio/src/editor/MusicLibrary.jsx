@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { stopPreview } from '../audio/preview';
+import { PlayButton } from './AudioPick';
 const URL_ = (import.meta.env?.VITE_MUSIC_URL ?? '').replace(/\/$/, '');
 
 /** The website's own tracks (GET /api/music). Tapping one hands it to onPick as a File, like an uploaded song. */
@@ -21,6 +23,7 @@ export default function MusicLibrary({ onPick, disabled, template, limit, title 
         fetch(`${URL_}/index.json`).then(r => (r.ok ? r.json() : Promise.reject())).then(d => setItems(d)).catch(() => setErr('Could not load our music. Check your connection.'));
     }, []);
     async function use(t) {
+        stopPreview();
         setLoading(t.id); setErr('');
         try {
             const r = await fetch(`${URL_}/file/${t.id}?v=${t.v ?? 0}`); if (!r.ok) throw new Error();
@@ -39,8 +42,11 @@ export default function MusicLibrary({ onPick, disabled, template, limit, title 
         <input className="in" style={{ width: '100%' }} placeholder="Search our music" aria-label="Search our music" value={q} onChange={e => setQ(e.target.value)}/>
         {short && matched && <p className="ed-hint">Suggested for this template</p>}
         <div style={{ maxHeight: 180, overflowY: 'auto', display: 'grid', gap: 4, marginTop: 6 }}>{shown.map(t => (
-            <button key={t.id} className="btn ghost sm" style={{ justifyContent: 'space-between' }} disabled={disabled || !!loading} onClick={() => use(t)}>
-                <span>{t.name}</span><small>{loading === t.id ? 'Adding…' : `${Math.round(t.duration)}s`}</small></button>))}</div>
+            <div key={t.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <PlayButton id={`lib:${t.id}`} source={`${URL_}/file/${t.id}?v=${t.v ?? 0}`} label={t.name} onError={() => setErr(`Could not play “${t.name}”.`)}/>
+                <span style={{ flex: 1 }}>{t.name} <small>{Math.round(t.duration)}s</small></span>
+                <button type="button" className="btn ghost sm" disabled={disabled || !!loading} onClick={() => use(t)}>{loading === t.id ? 'Adding…' : 'Add'}</button>
+            </div>))}</div>
         {s && !shown.length && <p className="ed-hint">No music matches “{q.trim()}”. Try a mood such as happy or love.</p>}
         {limit && !s && found.length > limit && <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : 'More music'}</button>}
         {err && <p className="ed-hint" role="alert">{err}</p>}

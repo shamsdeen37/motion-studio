@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FX } from '../audio/voiceFx';
-import { SFX } from '../audio/sounds';
+import { SfxList, useStagedAudio } from './AudioPick';
 import { kfAt } from '../audio/mix';
 import { MEDIA_ACCEPT } from '../audio/extract';
 
@@ -43,12 +43,14 @@ export function VolumePoints({ clip, time, onSet }) {
 
 export default function SoundPanel({ clip, onFile, onSfx, onSet, onBeatCut, dragSfx, onSplit, onDup, onDel, onLoop, onFill, onSpeed, onReverse, time, onBeats }) {
     const [step, setStep] = useState(2);
+    const [choose, staged] = useStagedAudio(onFile);
     return (<>
         <h4>Extra music and sounds</h4>
-        <label className="btn ghost sm" style={{ cursor: 'pointer' }}>Add audio or video file<input type="file" hidden accept={MEDIA_ACCEPT} onChange={e => { if (e.target.files[0]) onFile(e.target.files[0]); e.target.value = ''; }} /></label>
-        <Recorder onFile={onFile} />
+        <label className="btn ghost sm" style={{ cursor: 'pointer' }}>Add audio or video file<input type="file" hidden accept={MEDIA_ACCEPT} onChange={e => { if (e.target.files[0]) choose(e.target.files[0]); e.target.value = ''; }} /></label>
+        <Recorder onFile={choose} />
+        {staged}
         <p className="ed-hint">Each one goes on the timeline at the playhead. Drag a sound effect or an audio file onto the timeline to choose the spot.</p>
-        <div className="ed-fxgrid">{SFX.map(s => <button key={s.id} className="ed-fx" data-sfx={s.id} draggable onDragStart={dragSfx(s.id)} onClick={() => onSfx(s.id)}><i>♪</i><span>{s.name}</span></button>)}</div>
+        <SfxList onSfx={onSfx} dragSfx={dragSfx} />
         {clip && <>
             <h4>Selected: {clip.name}</h4>
             <div className="ed-chips">

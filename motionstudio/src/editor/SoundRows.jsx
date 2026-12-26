@@ -10,7 +10,7 @@ const peaksOf = (b) => (b ? cache.get(b) ?? cache.set(b, makePeaks(b)).get(b) : 
 const r3 = (n) => +n.toFixed(3);
 
 export default function SoundRows({ project, buffers, pps, label, picked, setSel, commit, begin, end, edges, seek, pressClip, onAdd }) {
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(true); // every music track is visible, like InShot
     const clips = (project.audioClips ?? []).map((c, i) => ({ c, i, kind: 'sound', start: c.start, end: c.end }));
     if (!clips.length) return null;
     const lanes = packLanes(clips);
@@ -26,7 +26,7 @@ export default function SoundRows({ project, buffers, pps, label, picked, setSel
             commit(d => {
                 const x = d.audioClips[i];
                 if (side === 'l') { x.start = r3(Math.min(c.end - 0.05, c.loop ? c.start + (c.fileDuration - 0.05 - offset) / sp : Infinity, Math.max(c.start - offset, 0, t))); x.offset = r3(offset + (x.start - c.start) * sp); }
-                else x.end = r3(Math.max(c.start + 0.05, Math.min(t, c.loop ? Infinity : c.start + (c.fileDuration - offset) / sp, project.duration)));
+                else x.end = r3(Math.max(c.start + 0.05, Math.min(t, c.loop ? Infinity : c.start + (c.fileDuration - offset) / sp)));
             });
         };
         const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); end(); };

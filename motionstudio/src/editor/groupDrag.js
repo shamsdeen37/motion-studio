@@ -12,7 +12,7 @@ export function groupDelta(project, items, dt, { points = [], threshold = 0, fps
     const sp = spans(project, items);
     if (!sp.length) return { dt: 0, snapAt: null };
     const min = -Math.min(...sp.map(x => x.s));
-    const ends = sp.filter(x => x.m.kind !== 'audio').map(x => x.e); // music may run past the end of the video
+    const ends = sp.filter(x => x.m.kind !== 'audio' && x.m.kind !== 'sound').map(x => x.e); // music may run past the end of the video
     const max = ends.length ? Math.max(0, project.duration - Math.max(...ends)) : Infinity;
     let d = Math.round(dt * fps) / fps, snapAt = null, best = threshold;
     for (const x of sp) for (const edge of [x.s, x.e]) {

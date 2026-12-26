@@ -1,3 +1,6 @@
+import { useStagedAudio } from '../editor/AudioPick';
+import StickerSheet from '../editor/StickerSheet';
+import { stopPreview } from '../audio/preview';
 import useBack from '../hooks/useBack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -115,6 +118,14 @@ function Splitter({ axis, dir, value, min, max, onChange, className, style, onRe
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
     };
     return <div className={`ed-split ${axis} ${className ?? ''}`} style={style} onPointerDown={down} onDoubleClick={onReset} title="Drag to resize · double-click to reset" />;
+}
+
+function UploadAudio({ onAdd }) {
+    const [choose, staged] = useStagedAudio(onAdd);
+    return (<>
+        <label className="btn ghost sm" style={{ cursor: 'pointer', justifyContent: 'center' }}><Music size={14}/> Upload music or video<input type="file" hidden accept="audio/*,video/*" onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) choose(f); }}/></label>
+        {staged}
+    </>);
 }
 
 // taps on these belong to a control or panel; anywhere else in the editor is empty space
@@ -318,7 +329,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     }, []);
     // Any audio file OR any video file: the music is pulled out of it (see audio/extract.js).
     const progressMsg = (name) => (p) => setMsg(`Extracting sound from “${name}”… ${Math.round(p * 100)}%`);
-    async function importAudio(file, track) { // track = a song from our library: only its id is saved, so templates can keep it
+    async function importAudio(file, track, replace = false) { // replace: the template's one song (popup / template page); otherwise another track. track = a song from our library: only its id is saved, so templates can keep it
         try {
             setMsg(`Reading “${file.name}”…`);
             const { buffer: buf, blob } = await extractAudio(file, { onProgress: progressMsg(file.name) });
@@ -327,9 +338,10 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
                 keep(src, buf); if (!track) saveAudio(`${base.id}:${src}`, blob);
                 let ni = -1;
                 commit(d => {
-                    delete d.audio;
-                    const list = (d.audioClips = (d.audioClips ?? []).filter(c => !String(c.id).startsWith('music')));
-                    list.push({ id: uid('music'), src, name: title, start: 0, ...(track ? { loop: true } : {}), end: +(track ? d.duration : Math.min(d.duration, buf.duration)).toFixed(3), offset: 0, fileDuration: +buf.duration.toFixed(3), volume: 1, fadeIn: 0, fadeOut: 0 });
+                    if (replace) { delete d.audio; d.audioClips = (d.audioClips ?? []).filter(c => !String(c.id).startsWith('music')); }
+                    const list = (d.audioClips ??= []), start = replace ? 0 : +clamp(time, 0, Math.max(0, d.duration - 0.05)).toFixed(3);
+                    const loop = replace && !!track, end = loop ? d.duration : replace ? Math.min(d.duration, buf.duration) : start + buf.duration; // added tracks keep their full length, even past the video
+                    list.push({ id: uid(replace ? 'music' : 'sound'), src, name: title, start, ...(loop ? { loop: true } : {}), end: +end.toFixed(3), offset: 0, fileDuration: +buf.duration.toFixed(3), volume: 1, fadeIn: 0, fadeOut: 0 });
                     ni = list.length - 1;
                 });
                 setSel({ kind: 'sound', i: ni }); setMsg(`Added “${title}”. Split, speed, effects and more are in the Audio tab.`);
@@ -384,7 +396,20 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const used = await addExtras(files.filter(isImageFile));
         if (used.length) commit(d => { for (const slot of used) { const i = addLayer(d, 'image', 0); Object.assign(d.imageLayers[i], { slot, start: at, end: +(at + 5).toFixed(3) }); put(d, i); } });
     }
-    const addSticker = () => { let ni = -1; commit(d => { ni = addLayer(d, 'sticker', +time.toFixed(2)); }); setSel({ kind: 'sticker', i: ni }); };
+    const addSticker = (emoji) => {
+        let ni = -1;
+        commit(d => {
+            ni = addLayer(d, 'sticker', +Math.min(time, Math.max(0, d.duration - 0.5)).toFixed(2));
+            if (typeof emoji !== 'string') return; // the animated heart
+            const l = d.stickerLayers[ni];
+            delete l.arrow; delete l.heart;
+            Object.assign(l, { kind: 'emoji', emoji, size: Math.round(d.width * 0.22), end: +Math.min(d.duration, l.start + 3).toFixed(3) });
+        });
+        setSheet(null); setSel({ kind: 'sticker', i: ni });
+    };
+    const openStickers = () => { setSel(null); setSheet('stickers'); };
+    useEffect(() => { const pause = () => setPlaying(false); window.addEventListener('preview-start', pause); return () => window.removeEventListener('preview-start', pause); }, []);
+    useEffect(() => { if (playing) stopPreview(); }, [playing]);
     async function addMoreImages(files, from = time) {
         const n = files.filter(isImageFile).length;
         if (!n) return setMsg('Choose pictures.');
@@ -468,7 +493,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         let ni = -1;
         commit(d => {
             const list = (d.audioClips ??= []), start = +clamp(at, 0, Math.max(0, d.duration - 0.05)).toFixed(3);
-            list.push({ id: uid('sound'), src, name, start, end: +Math.min(d.duration, start + length).toFixed(3), offset: 0, fileDuration: +length.toFixed(3), volume: 1, fadeIn: 0, fadeOut: 0 });
+            list.push({ id: uid('sound'), src, name, start, end: +(start + length).toFixed(3), offset: 0, fileDuration: +length.toFixed(3), volume: 1, fadeIn: 0, fadeOut: 0 });
             ni = list.length - 1;
         });
         setSel({ kind: 'sound', i: ni });
@@ -852,7 +877,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     function align(mode) {
         const name = ALIGN.find(a => a[0] === mode)[1], primary = selOk, draft = JSON.parse(JSON.stringify(tpl));
         if (!alignMany(draft, items, mode, primary)) return setMsg(mode === 'beat' ? 'Add beat markers first (Audio tab → Detect beats).' : `“${name}” needs at least two clips it can change.`);
-        if (items.some(it => it.kind !== 'audio' && (span(draft, it)?.e ?? 0) > tpl.duration + 0.01)) return setMsg(`“${name}” would push a clip past the end of the video. Shorten the clips first.`);
+        if (items.some(it => it.kind !== 'audio' && it.kind !== 'sound' && (span(draft, it)?.e ?? 0) > tpl.duration + 0.01)) return setMsg(`“${name}” would push a clip past the end of the video. Shorten the clips first.`);
         commit(d => { alignMany(d, items, mode, primary); });
     }
     // ---- transitions, effects, filters
@@ -1019,7 +1044,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         return <>
         {gate && base.requiredImages > 0 && <EntryGate step={gate} name={base.name} template={base} adding={adding} onFillRest={fillRest} slots={slots.slice(0, base.requiredImages)} cutTotal={cutTotal} cutDone={cutDone}
             cutLabel={busyCount ? cutLabel(Object.values(cutJobs).find(j => j.phase !== 'queued') ?? Object.values(cutJobs)[0]) : ''}
-            reel={base.reel} music={tpl.audio || tpl.audioClips?.length} status={err ?? msg} onImport={importAudio} onClose={closeGate}
+            reel={base.reel} music={tpl.audio || tpl.audioClips?.length} status={err ?? msg} onImport={(file, track) => importAudio(file, track, true)} onClose={closeGate}
             items={items}
             onPick={(i) => { target.current = i; pick.current?.click(); }}/>}
         <input ref={pick} type="file" hidden multiple accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { onFiles([...(e.target.files ?? [])], target.current ?? 0); e.target.value = ''; }}/>
@@ -1030,7 +1055,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
                 setQuery({ p });
             }} reel={base.reel} items={items} stage={{ tpl, sources: stageSources, time, fontTick: fontTick + videos.tick }}
             playing={playing} setPlaying={setPlaying} onPhoto={onPhoto} onPhotos={onFiles}
-            onVideo={onVideo} onMusic={importAudio} music={(tpl.audioClips ?? []).find(c => String(c.id).startsWith('music'))?.name ?? tpl.audio?.name}
+            onVideo={onVideo} onMusic={(file, track) => importAudio(file, track, true)} music={(tpl.audioClips ?? []).find(c => String(c.id).startsWith('music'))?.name ?? tpl.audio?.name}
             ready={restored && items.every(x => x.filled)} busy={busyCount > 0} prog={prog} url={url} fileName={`${tpl.id}.mp4`}
             onExport={doExport} onCancel={() => abort.current?.abort()} onEdit={() => { setPlaying(false); setQuery(q => { q.set('edit', '1'); return q; }); }} status={err ?? msg} saved={saved}/>
         </>;
@@ -1053,7 +1078,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         {tab === 'reel' && hasReel && <div style={{ display: 'grid', gap: 10 }}>
           <ReelPlayer reel={base.reel}/>
           <p className="ed-hint">Want the same song? Download the music or video from the reference reel, then upload it here.</p>
-          <label className="btn ghost sm" style={{ cursor: 'pointer', justifyContent: 'center' }}><Music size={14}/> Upload music or video<input type="file" hidden accept="audio/*,video/*" onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) importAudio(f); }}/></label>
+          <UploadAudio onAdd={importAudio}/>
           <MusicLibrary onPick={importAudio} template={base} limit={3} title="Or use royalty-free music"/>
         </div>}
 
@@ -1196,7 +1221,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </div>
       </main>
 
-      <Timeline showBar={showBar} onAddKind={(k) => (k === 'image' ? document.getElementById('ed-media')?.click() : k === 'text' ? addText() : k === 'sticker' ? addSticker() : openTab(k === 'effect' ? 'effects' : 'layers'))} onHeight={v => L({ th: v })} onAddText={addText} onAddMusic={() => { setPlaying(false); if (mobile) { setBig(false); setSheet('snd-add'); } else openTab('audio'); }} buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (isVideoFile(f) ? addVideo(f, at) : importSound(f, at)))} magnetOn={magnetOn} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} sel={selOk} setSel={(v) => { setPlaying(false); setSel(v); }} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
+      <Timeline showBar={showBar} onAddKind={(k) => (k === 'image' ? document.getElementById('ed-media')?.click() : k === 'text' ? addText() : k === 'sticker' ? openStickers() : openTab(k === 'effect' ? 'effects' : 'layers'))} onHeight={v => L({ th: v })} onAddText={addText} onAddMusic={() => { setPlaying(false); if (mobile) { setBig(false); setSheet('snd-add'); } else openTab('audio'); }} buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (isVideoFile(f) ? addVideo(f, at) : importSound(f, at)))} magnetOn={magnetOn} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} sel={selOk} setSel={(v) => { setPlaying(false); setSel(v); }} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
 
       <aside className={'ed-right' + (layout.right ? '' : ' off') + (sheet === 'right' ? ' sheet' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('right')} title="Close this panel"><Check size={18}/> Done</button>
@@ -1241,6 +1266,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         onBeats={clipBeats} onBeatCut={beatCut} onFile={(f) => importSound(f, time)} onLibrary={importAudio} onSfx={(id) => addSfx(id, time)} onDone={() => setSheet(null)} preview={selOk?.kind === 'sound' && <SoundPreview item={tpl.audioClips[selOk.i]} buffers={allBuffers} onPlay={() => setPlaying(false)}/>} time={time} onReverse={() => commit(d => reverseClip(d.audioClips[selOk.i]))}
         onLoop={(on) => commit(d => { const c = d.audioClips[selOk.i]; if (on) c.loop = true; else { delete c.loop; delete c.loopFrom; c.end = +Math.min(c.end, c.start + (c.fileDuration - (c.offset ?? 0)) / (c.speed ?? 1)).toFixed(3); } })}
         onFill={() => commit(d => { const c = d.audioClips[selOk.i]; c.loop = true; c.end = d.duration; })}/>}
+      {sheet === 'stickers' && <StickerSheet onPick={addSticker} onHeart={() => addSticker()} onDone={() => setSheet(null)}/>}
       {sheet === 'canvas' && <CanvasSheet project={tpl} commit={commit} onMore={() => setSheet('right')} onDone={() => setSheet(null)}/>}
       {sheet === 'size' && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Video size</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><SizePanel project={tpl} original={base} commit={commit}/></div></div>}
       {sheet === 'opacity' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Opacity</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><OpacitySlider sel={selOk} layer={selLayer} commit={commit}/></div></div>}
@@ -1278,7 +1304,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </> : !mobile ? <>
           {tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tool('Canvas', Maximize, () => setSheet(v => (v === 'canvas' ? null : 'canvas')), sheet === 'canvas')}
         </> : <>
-          {hasReel && tabTool('reel', 'Reference', Clapperboard)}{tool('Split', Scissors, act.split)}{tool('Edit', SlidersHorizontal, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Sticker', Sticker, addSticker)}{tool('Overlay', Layers, () => document.getElementById('ed-overlay')?.click())}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tabTool('media', 'Media', ImageIcon)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}
+          {tabTool('media', 'Media', ImageIcon)}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Sticker', Sticker, openStickers, sheet === 'stickers')}{tool('Overlay', Layers, () => document.getElementById('ed-overlay')?.click())}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tool('Edit', SlidersHorizontal, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Split', Scissors, act.split)}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{hasReel && tabTool('reel', 'Reference', Clapperboard)}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}
         </>}{mobile && tool('More', MoreHorizontal, () => setShowBar(v => !v), showBar)}</div></nav>}
     </div></>);
 }

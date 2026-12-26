@@ -130,6 +130,7 @@ export function computeFrames(tpl, sources, time, measure) {
     for (const s of st.stickers) {
         const L = s.layer;
         if (L.kind === 'image') { const w = L.size ?? 300, h = w * (L.aspect ?? 1), m = mul(mul(T(L.x + s.x, L.y + s.y), R((L.angle ?? 0) + s.rotation)), S(s.scale)); put('sticker', 2, L, rectFrame('sticker', tpl.stickerLayers.indexOf(L), wrap(m), -w / 2, -h / 2, w, h)); continue; }
+        if (L.kind === 'emoji') { const w = L.size ?? 200, m = mul(mul(T(L.x + s.x, L.y + s.y), R((L.angle ?? 0) + s.rotation)), S(s.scale)); put('sticker', 2, L, rectFrame('sticker', tpl.stickerLayers.indexOf(L), wrap(m), -w / 2, -w / 2, w, w)); continue; }
         if (L.kind !== 'heart' || s.heart * s.scale < 0.02) continue;
         const u = ((L.size ?? 150) / 100) * Math.max(s.heart, 0.35);
         const m = mul(mul(T(L.x + s.x, L.y + s.y), R((L.angle ?? 0) + s.rotation)), S(s.scale));

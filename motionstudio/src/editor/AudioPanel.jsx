@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Music, Trash2, Volume2 } from 'lucide-react';
 import MusicLibrary from './MusicLibrary';
+import { useStagedAudio } from './AudioPick';
 import { MEDIA_ACCEPT } from '../audio/extract';
 import { beatsToProject, clipLen, detectFromBuffer, estimateBpm } from '../audio/audio';
 
@@ -11,6 +12,7 @@ const Num = ({ v, min, max, step, onChange }) => (
 /** Left-panel tab: import music, trim/fade/volume, beat markers and beat-driven effects. */
 export default function AudioPanel({ project: p, buffer, commit, time, onImport, onRemove, onUnlock, setMsg }) {
     const pick = useRef(null);
+    const [choose, staged] = useStagedAudio(onImport);
     const [sens, setSens] = useState(1.5), [busy, setBusy] = useState(false);
     const a = p.audio, beats = p.beats ?? [];
     const set = (k, v) => commit(d => { d.audio[k] = v; }, `audio-${k}`);
@@ -35,8 +37,9 @@ export default function AudioPanel({ project: p, buffer, commit, time, onImport,
     </>);
 
     return (<div>
-        <input ref={pick} type="file" hidden accept={MEDIA_ACCEPT} onChange={e => { if (e.target.files[0]) onImport(e.target.files[0]); e.target.value = ''; }} />
+        <input ref={pick} type="file" hidden accept={MEDIA_ACCEPT} onChange={e => { if (e.target.files[0]) choose(e.target.files[0]); e.target.value = ''; }} />
         <h4>Music</h4>
+        {staged}
         <MusicLibrary onPick={onImport}/>
         {!a && beats.length > 0 && beatFx}
         {!a && <>

@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Film, Music } from 'lucide-react';
 import { AUDIO_EXT, VIDEO_EXT } from '../audio/extract';
 import MusicLibrary from './MusicLibrary';
+import { useStagedAudio } from './AudioPick';
 import AddingImages, { FillRest } from '../components/AddingImages';
 import './EntryGate.css';
 
@@ -31,12 +32,8 @@ export default function EntryGate({ step, name, template, slots, adding, onFillR
     const filled = items.filter(s => s.filled).length,
         advised = items.flatMap((s, i) => (s.note ? [i + 1] : [])), cutting = filled === slots.length && cutDone < cutTotal;
     const r = reelOf(reel);
-    const pickMusic = async (e) => {
-        const file = e.target.files[0]; e.target.value = '';
-        if (!file) return;
-        setBusy(true);
-        try { await onImport(file); } finally { setBusy(false); }
-    };
+    const [choose, staged] = useStagedAudio(async (file) => { setBusy(true); try { await onImport(file); } finally { setBusy(false); } });
+    const pickMusic = (e) => { const file = e.target.files[0]; e.target.value = ''; if (file) choose(file); };
     return (<dialog ref={ref} className="gate" aria-label={step === 'photos' ? 'Add your photos' : 'Reference reel and music'}
         onKeyDown={e => e.stopPropagation()}
         onCancel={e => { e.preventDefault(); if (step !== 'photos') onClose(); else leave(); }} // phone Back arrives here too
@@ -72,6 +69,7 @@ export default function EntryGate({ step, name, template, slots, adding, onFillR
         </div>
         <input ref={audio} type="file" hidden accept={accept('audio', AUDIO_EXT)} onChange={pickMusic}/>
         <input ref={video} type="file" hidden accept={accept('video', VIDEO_EXT)} onChange={pickMusic}/>
+        {staged}
         <MusicLibrary onPick={onImport} disabled={busy} template={template} limit={3} title="Or use royalty-free music"/>
         {status && <p role="status">{status}</p>}
         <button className="btn" disabled={busy} onClick={onClose}>{music ? 'Start editing' : 'Skip music'}</button>

@@ -208,8 +208,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const minLength = Math.max(1, ...[...tpl.imageLayers, ...tpl.textLayers, ...(tpl.stickerLayers ?? []), ...(tpl.shapeLayers ?? []), ...(tpl.lineLayers ?? [])].map(l => l.end));
 
     const magnetOn = layout.magnet ?? !!studio; // on by default in the video editor; templates keep their timing
-    // InShot-style insert: before or after the clip under the playhead, whichever side is nearer
-    const slotAt = (d, t) => { const c = d.imageLayers.find(l => t >= l.start && t < l.end); return c ? (t < (c.start + c.end) / 2 ? c.start : c.end) : Math.min(t, Math.max(0, ...d.imageLayers.map(l => l.end))); };
+    // InShot-style insert: new media attaches right after the clip under the playhead (on a cut it goes into the cut)
+    const slotAt = (d, t) => { const c = d.imageLayers.find(l => t >= l.start && t < l.end - 0.001 && (t > l.start + 0.05 || l.start < 0.05)); return c ? c.end : Math.min(t, Math.max(0, ...d.imageLayers.map(l => l.end))); };
     const makeRoom = (d, at, len) => d.imageLayers.forEach(l => { if (l.start >= at - 0.001) { l.start = +(l.start + len).toFixed(3); l.end = +(l.end + len).toFixed(3); } });
     // ---- magnetic main track: every edit (or finished drag) re-packs the photos as part of the same undo step
     const gestureFrom = useRef(null), tplNow = useRef(tpl);
@@ -235,11 +235,11 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     function addPhoto(slot, at) {
         let ni = -1;
         commitM(d => {
+            const len = 2, stacked = isStacked(d), start = stacked ? at : slotAt(d, at);
+            if (!stacked) makeRoom(d, start, len);
             ni = addLayer(d, 'image', 0);
-            const l = d.imageLayers[ni], len = 2;
-            l.slot = slot;
-            l.start = +(magnetOn ? at - len / 2 : clamp(at, 0, Math.max(0, d.duration - len))).toFixed(3); // magnet: the middle decides the order
-            l.end = +(l.start + (magnetOn ? len : Math.min(len, d.duration - l.start))).toFixed(3);
+            Object.assign(d.imageLayers[ni], { slot, start: +start.toFixed(3), end: +(start + len).toFixed(3) });
+            d.duration = Math.max(d.duration, ...d.imageLayers.map(l => l.end));
         });
         setSel({ kind: 'image', i: ni });
     }
@@ -337,7 +337,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             const info = await videos.add(file, uid('video'));
             let ni = -1;
             commitM(d => {
-                if (magnetOn) { at = slotAt(d, at); makeRoom(d, at, info.duration); }
+                if (!isStacked(d)) { at = slotAt(d, at); makeRoom(d, at, info.duration); }
                 ni = addVideoLayer(d, info, at, uid('vclip'));
             });
             setSel({ kind: 'image', i: ni }); setMsg(null);
@@ -353,10 +353,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         for (const f of files) t = await addVideo(f, t);
         return t;
     }
-    const mainEnd = () => Math.max(0, ...tpl.imageLayers.map(l => l.end));
     async function addMedia(files) { // videos first, so the pictures land after them
         const vids = files.filter(f => !isImageFile(f)), pics = files.filter(isImageFile);
-        const after = vids.length ? await addVideos(vids, magnetOn ? time : mainEnd()) : time;
+        const after = vids.length ? await addVideos(vids, time) : time;
         if (pics.length) await addMoreImages(pics, after);
     }
     async function addMoreImages(files, from = time) {
@@ -365,8 +364,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const used = await addExtras(files);
         // straight onto the main track, one after another, after the last clip
         if (used.length) commitM(d => {
-            let at = magnetOn ? slotAt(d, from) : Math.max(0, ...d.imageLayers.map(l => l.end));
-            if (magnetOn) makeRoom(d, at, 2 * used.length);
+            const stacked = isStacked(d);
+            let at = stacked ? Math.max(0, ...d.imageLayers.map(l => l.end)) : slotAt(d, from);
+            if (!stacked) makeRoom(d, at, 2 * used.length);
             for (const slot of used) {
                 const l = d.imageLayers[addLayer(d, 'image', 0)];
                 Object.assign(l, { slot, start: +at.toFixed(3), end: +(at + 2).toFixed(3) });
@@ -1026,7 +1026,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
               <select className="in" value={tpl.imageLayers.find(l => l.slot === slot).accept ?? 'either'} onChange={e => { const v = e.target.value; commitM(d => { for (const l of d.imageLayers) if (l.slot === slot) l.accept = v; }); }}>
                 <option value="either">Photo or video</option><option value="recommend">Video recommended (photo allowed)</option><option value="photo">Photo only</option><option value="video">Video only</option></select></label>)}
           </div>}
-          <div className="ed-addtiles">{[['Add photos', ImageIcon, IMAGE_ACCEPT, addMoreImages], ['Add videos', Play, VIDEO_ACCEPT, (f) => addVideos(f, magnetOn ? time : mainEnd())]].map(([n, Icon, accept, run]) => <label key={n}><Icon size={22}/>{n}<input type="file" hidden multiple accept={accept} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) run(f); e.target.value = ''; }}/></label>)}</div>
+          <div className="ed-addtiles">{[['Add photos', ImageIcon, IMAGE_ACCEPT, addMoreImages], ['Add videos', Play, VIDEO_ACCEPT, (f) => addVideos(f, time)]].map(([n, Icon, accept, run]) => <label key={n}><Icon size={22}/>{n}<input type="file" hidden multiple accept={accept} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) run(f); e.target.value = ''; }}/></label>)}</div>
           {studio && <>
             <p className="ed-hint"><Link to="/studio">← My projects</Link> · {saved}</p>
             <label className="ed-field">Video length (seconds)<input key={tpl.duration} className="in" type="number" min={Math.ceil(minLength)} step={1} defaultValue={tpl.duration}

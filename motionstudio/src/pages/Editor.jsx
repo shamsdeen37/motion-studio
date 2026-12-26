@@ -1,7 +1,7 @@
 import useBack from '../hooks/useBack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, MoreHorizontal, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard } from 'lucide-react';
+import { Sticker, ChevronLeft, ChevronRight, MoreHorizontal, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
 import { DKEY, call, getUser, hasToken, ownOnly } from './adminApi';
@@ -358,6 +358,16 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const after = vids.length ? await addVideos(vids, time) : time;
         if (pics.length) await addMoreImages(pics, after);
     }
+    // picture-in-picture: goes on its own row above the main track, starting at the playhead
+    async function addOverlay(files) {
+        const at = +time.toFixed(3), put = (d, i) => { d.imageLayers[i].row = -1; d.duration = Math.max(d.duration, d.imageLayers[i].end); };
+        for (const f of files.filter(f => !isImageFile(f))) {
+            try { const info = await videos.add(f, uid('video')); commit(d => put(d, addVideoLayer(d, info, at, uid('vclip')))); } catch (e) { setMsg(e.message); }
+        }
+        const used = await addExtras(files.filter(isImageFile));
+        if (used.length) commit(d => { for (const slot of used) { const i = addLayer(d, 'image', 0); Object.assign(d.imageLayers[i], { slot, start: at, end: +(at + 5).toFixed(3) }); put(d, i); } });
+    }
+    const addSticker = () => { let ni = -1; commit(d => { ni = addLayer(d, 'sticker', +time.toFixed(2)); }); setSel({ kind: 'sticker', i: ni }); };
     async function addMoreImages(files, from = time) {
         const n = files.filter(isImageFile).length;
         if (!n) return setMsg('Choose pictures.');
@@ -1003,6 +1013,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             <input ref={pick} type="file" hidden multiple accept={IMAGE_ACCEPT} onChange={e => { loadMany([...(e.target.files ?? [])], target.current); e.target.value = ''; }}/>
     <AddingImages adding={adding} floating/>
     <input id="ed-media" type="file" hidden multiple accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) addMedia(f); e.target.value = ''; }}/>
+    <input id="ed-overlay" type="file" hidden multiple accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) addOverlay(f); e.target.value = ''; }}/>
     <input id="ed-replace" type="file" hidden accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { if (e.target.files[0]) replaceClip(e.target.files[0]); e.target.value = ''; }}/>
     <input ref={cutPick} type="file" hidden accept={IMAGE_ACCEPT} onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
     <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>
@@ -1158,7 +1169,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </div>
       </main>
 
-      <Timeline showBar={showBar} onAddKind={(k) => (k === 'image' ? document.getElementById('ed-media')?.click() : k === 'text' ? addText() : openTab(k === 'effect' ? 'effects' : 'layers'))} onHeight={v => L({ th: v })} onAddText={addText} onAddMusic={() => { setPlaying(false); if (mobile) { setBig(false); setSheet('snd-add'); } else openTab('audio'); }} buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (isVideoFile(f) ? addVideo(f, at) : importSound(f, at)))} magnetOn={magnetOn} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} sel={selOk} setSel={(v) => { setPlaying(false); setSel(v); }} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
+      <Timeline showBar={showBar} onAddKind={(k) => (k === 'image' ? document.getElementById('ed-media')?.click() : k === 'text' ? addText() : k === 'sticker' ? addSticker() : openTab(k === 'effect' ? 'effects' : 'layers'))} onHeight={v => L({ th: v })} onAddText={addText} onAddMusic={() => { setPlaying(false); if (mobile) { setBig(false); setSheet('snd-add'); } else openTab('audio'); }} buffers={allBuffers} onDropFiles={(files, at) => files.forEach(f => (isVideoFile(f) ? addVideo(f, at) : importSound(f, at)))} magnetOn={magnetOn} onMagnet={toggleMagnet} activeCut={activeCut} onCut={onCut} onDropFx={onDropFx} picked={items} selectItems={selectItems} onAlign={align} onRipple={act.ripple} project={tpl} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} sel={selOk} setSel={(v) => { setPlaying(false); setSel(v); }} trackKey={trackKey} setTrackKey={setTrackKey} selKey={selKeyOk} setSelKey={setSelKey} commit={commit} begin={beginM} end={endM} pps={pps} setPps={setPps} thumbs={timelineThumbs} tools={tools} audioBuffer={audioBuf} peaks={peaksArr}/>
 
       <aside className={'ed-right' + (layout.right ? '' : ' off') + (sheet === 'right' ? ' sheet' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('right')} title="Close this panel"><Check size={18}/> Done</button>
@@ -1222,8 +1233,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </> : picking ? <>
           {tool('Done', Check, () => { setSel(null); setSheet(null); })}
           {sel.kind !== 'effect' && tool('Split', Scissors, act.split)}
-          {sel.kind !== 'effect' && tool('Cut left', ChevronLeft, () => act.trim('start'))}
-          {sel.kind !== 'effect' && tool('Cut right', ChevronRight, () => act.trim('end'))}
+          {tool('Cut left', ChevronLeft, () => act.trim('start'))}
+          {tool('Cut right', ChevronRight, () => act.trim('end'))}
           {['image', 'text', 'sticker', 'shape', 'line'].includes(sel.kind) && tool('Opacity', Contrast, () => setSheet(v => (v === 'opacity' ? null : 'opacity')), sheet === 'opacity')}
           {tool('Copy', Copy, act.dup)}
           {tool('Delete', Trash2, () => { act.del(); setSheet(null); })}
@@ -1239,7 +1250,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </> : !mobile ? <>
           {tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tool('Canvas', Maximize, () => setSheet(v => (v === 'canvas' ? null : 'canvas')), sheet === 'canvas')}
         </> : <>
-          {hasReel && tabTool('reel', 'Reference', Clapperboard)}{tool('Split', Scissors, act.split)}{tool('Edit', SlidersHorizontal, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tabTool('media', 'Media', ImageIcon)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}
+          {hasReel && tabTool('reel', 'Reference', Clapperboard)}{tool('Split', Scissors, act.split)}{tool('Edit', SlidersHorizontal, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Sticker', Sticker, addSticker)}{tool('Overlay', Layers, () => document.getElementById('ed-overlay')?.click())}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tabTool('media', 'Media', ImageIcon)}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}
         </>}{mobile && tool('More', MoreHorizontal, () => setShowBar(v => !v), showBar)}</div></nav>}
     </div></>);
 }

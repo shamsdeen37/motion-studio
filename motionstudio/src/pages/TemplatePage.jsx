@@ -1,3 +1,5 @@
+import {useRef} from 'react';
+import {Maximize2,Minimize2} from 'lucide-react';
 import { useStagedAudio } from '../editor/AudioPick';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -21,7 +23,7 @@ function Pick({ accept, multiple, onFiles, icon: Icon, children }) {
         <input type="file" hidden multiple={multiple} accept={accept} onChange={e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) onFiles(f); }}/></label>);
 }
 
-export default function TemplatePage({ templateId, recordId, recordName, onOpen, onNew, name, template, reel, items, adding, onFillRest, stage, playing, setPlaying, onPhoto, onPhotos, onVideo, onMusic, music, ready, busy, prog, url, fileName, onExport, onCancel, onEdit, status, saved }) {
+export default function TemplatePage({ commit, setTime, templateId, recordId, recordName, onOpen, onNew, name, template, reel, items, adding, onFillRest, stage, playing, setPlaying, onPhoto, onPhotos, onVideo, onMusic, music, ready, busy, prog, url, fileName, onExport, onCancel, onEdit, status, saved }) {
     const reelUrl = reelOf(reel)?.url;
     const [choose, staged] = useStagedAudio(onMusic);
     const [projects, setProjects] = useState([]), [naming, setNaming] = useState(false);
@@ -29,6 +31,17 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
     useEffect(() => { trackView(templateId); }, [templateId]);
     const done = items.filter(s => s.filled).length;
     const repeatable = items.filter(s => s.photo).length;
+    const dialog=useRef(null);
+    const [wide,setWide]=useState(false);
+    const player=<>
+            <Stage {...stage} playing={playing} onPause={() => setPlaying(false)} sel={null} setSel={noop} commit={noop} begin={noop} end={noop} zoom={1} autoKey={false} onEditText={noop}/>
+            <div className="ms-transport">
+                <button aria-label={playing?'Pause':'Play'} onClick={()=>setPlaying(p=>!p)}>{playing?<Pause/>:<Play/>}</button>
+                <input type="range" aria-label="Preview position" min={0} max={stage.tpl?.duration??1} step="0.01" value={stage.time??0} onChange={e=>{setPlaying(false);setTime(+e.target.value)}}/>
+                <output>{(stage.time??0).toFixed(1)}s</output>
+                <button aria-label={wide?'Close expanded preview':'Expand preview'} onClick={()=>{if(wide)dialog.current.close();else{setWide(true);dialog.current.showModal()}}}>{wide?<Minimize2/>:<Maximize2/>}</button>
+            </div>
+        </>;
     return (<div className="tp">
         <header><Link to="/explore" className="btn ghost sm"><ChevronLeft size={15}/> Templates</Link><h1>{name}</h1><small>{saved}</small></header>
             <div className="tp-projects">
@@ -40,8 +53,8 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
             </div>
         {naming && <NameDialog title="New project" initial={`${name} ${projects.length + 1}`} onSubmit={n => { setNaming(false); onNew(n); }} onCancel={() => setNaming(false)}/>}
         <div className="tp-preview">
-            <Stage {...stage} playing={playing} onPause={() => setPlaying(false)} sel={null} setSel={noop} commit={noop} begin={noop} end={noop} zoom={1} autoKey={false} onEditText={noop}/>
-            <button className="btn sm" onClick={() => setPlaying(p => !p)}>{playing ? <><Pause size={15}/> Pause</> : <><Play size={15}/> Play</>}</button>
+            {!wide && player}
+            <dialog className="ms-screen" ref={dialog} aria-label="Expanded template preview" onClose={()=>setWide(false)}>{wide && player}</dialog>
         </div>
         <div className="tp-side">
             {status && <p role="status">{status}</p>}

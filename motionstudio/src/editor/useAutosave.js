@@ -8,6 +8,7 @@ import { fileRefs, journalKey, putProject } from './projects';
  * meta = { id, name, templateId?, rec } (rec = what was stored before, or null). meta = null turns saving off (admin).
  */
 export function useAutosave({ meta, project, mediaId, slots, load, cutOf, autoMade, declined, edited }) {
+    const [mediaFailure,setMediaFailure]=useState(false);
     const [restored, setRestored] = useState(!meta), [saved, setSaved] = useState('Saved on this device');
     const stored = useRef(new Map()), latest = useRef(null), running = useRef(false), exists = useRef(!!meta?.rec), started = useRef(false), thumb = useRef(meta?.rec?.thumb), last = useRef(null);
 
@@ -35,7 +36,7 @@ export function useAutosave({ meta, project, mediaId, slots, load, cutOf, autoMa
     }, []);
 
     useEffect(() => {
-        const fail = () => setSaved('Not saved: browser storage is full or blocked');
+        const fail = () => setMediaFailure(true);
         window.addEventListener('motionstudio:savefail', fail);
         return () => window.removeEventListener('motionstudio:savefail', fail);
     }, []);
@@ -90,5 +91,5 @@ export function useAutosave({ meta, project, mediaId, slots, load, cutOf, autoMa
         return () => clearTimeout(t);
     }, [project, slots, restored]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    return { restored, saved };
+    return { restored, saved: mediaFailure ? 'A media save failed. Keep this tab open and check device storage.' : saved };
 }

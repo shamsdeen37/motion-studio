@@ -7,7 +7,7 @@ const VOICES = [['af_heart', 'Woman (US)'], ['am_michael', 'Man (US)'], ['bf_emm
 export default function VoiceTools({ onSpeech, onDenoise, preview, cleanPreview }) {
     const [text, setText] = useState(''), [voice, setVoice] = useState(VOICES[0][0]), [status, setStatus] = useState(''), [busy, setBusy] = useState(false);
     const worker = useRef(null), made = useRef(null);
-    const [choose, staged] = useStagedAudio(() => { const m = made.current; onSpeech(m.samples, m.rate, m.text); setStatus('Added to the timeline.'); });
+    const [choose, staged] = useStagedAudio(() => { const m = made.current; onSpeech(m.samples, m.rate, m.text); setStatus('Added to the timeline.'); },false);
     function speak() {
         setBusy(true); setStatus('Creating the voice. The first time downloads a model.');
         worker.current ??= new Worker(new URL('../captions/speechWorker.js', import.meta.url), { type: 'module' });

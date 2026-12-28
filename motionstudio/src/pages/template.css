@@ -12,3 +12,30 @@
 .tp-pick{justify-content:center;cursor:pointer}
 .tp-projects{display:flex;gap:8px}.tp-projects select{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--t)}
 .tp-bulk{display:flex;flex-direction:column;gap:8px}.tp-bulk .btn{justify-content:center}
+
+body .tp>.tp-preview{min-width:0;gap:4px}
+@media(max-width:899px) and (orientation:portrait),(max-width:599px){
+ body .tp{max-width:none;padding:10px}
+ body .tp>.tp-preview{height:78dvh;min-height:240px;flex:none}
+}
+@media(orientation:landscape) and (min-width:600px){
+ body .tp{grid-template-columns:minmax(0,1fr) clamp(270px,35vw,430px);gap:8px 14px;padding:8px 12px}
+}
+.tp .ms-screen[open]{position:fixed;inset:0;margin:0;box-sizing:border-box;width:100%;height:100dvh;max-width:none;max-height:none;border:none;background:#09090c;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.tp .ms-transport{display:flex;align-items:center;gap:10px;width:min(100%,720px);margin:auto auto 0;color:#fafafa;font:500 13px system-ui;font-variant-numeric:tabular-nums}
+.ms-transport button{background:#26262e;color:inherit;border:0;border-radius:50%;display:grid;place-items:center;flex:0 0 44px;height:44px;cursor:pointer}
+.ms-transport button:first-child{background:#bdfb77;color:#10130c}
+.ms-transport svg{width:19px}
+.ms-transport input,.ms-mix input{min-width:0;width:100%;accent-color:#bdfb77;height:36px;cursor:pointer}
+.ms-mix{display:grid;min-width:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:6px 18px;padding:12px;border:1px solid #ffffff21;border-radius:16px;background:#0e0e12;color:#eee;font:500 13px system-ui;overflow-wrap:anywhere}
+.ms-mix strong,.ms-mix select{grid-column:1/-1;min-width:0;width:100%}
+.ms-mix select{background:#25252c;color:white;border:none;border-radius:9px;padding:10px;min-height:44px}
+.ms-mix label{display:grid;grid-template-columns:1fr auto;min-width:0;align-items:center}
+.ms-mix b{color:#bdfb77;font-variant-numeric:tabular-nums}
+.ms-mix input{grid-column:1/-1;margin:0}
+
+/* Compact by default. The expanded dialog keeps its full viewport. */
+body .tp>.tp-preview:not(:has(dialog[open])){height:min(100%,64dvh,660px);max-height:min(64dvh,660px);align-self:center;width:100%;min-height:220px}
+@media(max-width:899px) and (orientation:portrait),(max-width:599px){
+ body .tp>.tp-preview:not(:has(dialog[open])){height:52dvh;max-height:480px}
+}

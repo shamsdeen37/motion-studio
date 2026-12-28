@@ -28,7 +28,7 @@ export async function exportMp4(tpl, images, onProgress, signal, mix = null, onW
     if (mix) {
         const codec = await getFirstEncodableAudioCodec(output.format.getSupportedAudioCodecs().filter(c => c === 'aac' || c === 'opus'), { numberOfChannels: mix.numberOfChannels, sampleRate: mix.sampleRate });
         if (codec) { audioSource = new AudioBufferSource({ codec, bitrate: QUALITY_HIGH }); output.addAudioTrack(audioSource); }
-        else onWarning('This browser cannot encode audio (AAC/Opus) — the video was exported without sound.');
+        else if (!window.confirm('This browser cannot encode the soundtrack. Export a silent video?')) throw new DOMException('Export cancelled','AbortError');
     }
     const video = await exportFrames(rtpl, videoBlobs);
     const sources = Object.assign([...images], { video: video.frame });

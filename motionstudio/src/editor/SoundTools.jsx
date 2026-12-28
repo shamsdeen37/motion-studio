@@ -12,7 +12,7 @@ const Chip = ({ on, onClick, children }) => <button className={'ts-chip' + (on ?
 
 /** Phone: one small panel per music tool, so the timeline stays in view. part 'add' needs no selected clip. */
 export default function SoundTools({ part, clip, onSet, onSpeed, onBeats, onBeatCut, onFile, onSfx, onDone, onLoop, onFill, onReverse, time, preview, onLibrary }) {
-    const [choose, staged] = useStagedAudio(async (file) => { await onFile(file); onDone(); });
+    const [choose, staged] = useStagedAudio(async (...args) => { await onFile(...args); onDone(); });
     const title = part === 'add' ? 'Add music' : SOUND_TOOLS.find(t => t[0] === part)?.[1];
     return (<div className="ed-tsheet" role="dialog" aria-label={title}>
         <div className="ts-head"><b style={{ flex: 1 }}>{title}</b><button className="ts-done" onClick={onDone} aria-label="Done">✓</button></div>
@@ -24,7 +24,7 @@ export default function SoundTools({ part, clip, onSet, onSpeed, onBeats, onBeat
                     <Recorder onFile={choose}/>
                 </div>
                 {staged}
-                <MusicLibrary onPick={async (f, track) => { await onLibrary(f, track); onDone(); }}/>
+                <MusicLibrary onPick={async (...args) => { await onLibrary(...args); onDone(); }}/>
                 <p className="ts-h">Sound effects</p>
                 <SfxList onSfx={(id) => { onSfx(id); onDone(); }}/>
             </>}

@@ -20,6 +20,25 @@ export const TRANSITIONS = [
     { id: 'spin', icon: '↻', name: 'Spin', desc: 'Twist away, twist in', out: () => ({ rotation: { to: 120, ease: 'easeIn' }, scale: { to: 0.5 }, opacity: { to: 0 } }), in: () => ({ rotation: { from: -120, ease: 'easeOut' }, scale: { from: 0.5 }, opacity: { from: 0 } }) },
     { id: 'blur', icon: '◌', name: 'Blur', desc: 'Defocus into the next photo', out: () => ({ blur: { to: 40 }, opacity: { to: 0 } }), in: () => ({ blur: { from: 40 }, opacity: { from: 0 } }) },
     { id: 'punch', icon: '✸', name: 'Punch in', desc: 'Quick fade with a punchy zoom and flash', out: () => ({ opacity: { to: 0 } }), in: () => ({ scale: { from: 1.35, ease: 'punch' }, opacity: { from: 0 } }), fx: [{ type: 'flash', duration: 0.14, color: '#ffffff', intensity: 0.7 }] },
+    ...[
+        ['drift','Soft drift',.14,0,0,1.14,5],
+        ['rise','Rise',0,.32,0,1.08,10],
+        ['sweep','Diagonal sweep',.52,-.38,0,1.25,14],
+        ['orbit','Orbit',-.22,.14,32,1.55,6],
+        ['roll','Reverse roll',.1,0,-72,1.8,8],
+        ['focus','Focus pull',0,0,0,1.26,28],
+        ['drop','Drop in',0,-.7,-8,.84,4],
+        ['rush','Tunnel rush',0,0,16,2.35,18],
+    ].map(([id,name,x,y,angle,scale,blur])=>{
+        function tracks(w,h,incoming){
+            const sign=incoming?1:-1;
+            const key=value=>incoming?{from:value,ease:'easeOut'}:{to:value,ease:'easeIn'};
+            return {opacity:key(0),scale:key(scale),blur:key(blur),
+                ...(x?{x:key(sign*w*x)}:{}),...(y?{y:key(sign*h*y)}:{}),
+                ...(angle?{rotation:key(sign*angle)}:{})};
+        }
+        return {id,name,desc:name+' with a soft blend',icon:'◇',out:(w,h)=>tracks(w,h,false),in:(w,h)=>tracks(w,h,true)};
+    }),
     // hard cuts + an effect on the cut
     { id: 'flash-cut', icon: '⚡', name: 'Flash cut', desc: 'Hard cut hidden by a white flash', cut: true, fx: [{ type: 'flash', duration: 0.18, color: '#ffffff', intensity: 0.95 }] },
     { id: 'glitch-cut', icon: '▒', name: 'Glitch cut', desc: 'Hard cut with RGB split + glitch', cut: true, fx: [{ type: 'rgb-split', duration: 0.3, intensity: 1 }, { type: 'glitch', duration: 0.3, intensity: 1 }] },

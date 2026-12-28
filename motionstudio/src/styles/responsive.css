@@ -122,3 +122,20 @@ img,video,iframe{max-width:100%}
 .foot .wrap{flex-wrap:wrap;row-gap:14px}
 @media(pointer:coarse){.ed-chips button,.lk-cat,.ed-tabs button,.foot a{min-height:44px}.foot a{display:inline-flex;align-items:center}.ed-chips,.lk-cats{scroll-padding-inline:10px;overscroll-behavior-x:contain}}
 @media(prefers-reduced-motion:reduce){.nav *,.btn,.wrap .card,.wrap .tile,.prose *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* TemplatePage loads after this stylesheet. Keep the layout independent of chunk order. */
+body .tp>.tp-preview .ed-camchip,body .tp>.tp-preview .ed-ov{display:none}
+body .tp>.tp-preview .ed-canvaswrap{flex:1 1 0;min-height:0;overflow:hidden}
+body .tp>.tp-preview .ed-viewport{pointer-events:none}
+body .tp>.tp-side,body .tp>.tp-projects,body .tp>header{min-width:0;overflow-wrap:anywhere}
+body .tp>.tp-preview>.btn,body .tp>.tp-preview .ms-transport{flex-shrink:0}
+@media(min-width:900px),(orientation:landscape) and (min-width:600px){
+  body .tp{display:grid;max-width:none;width:100%;box-sizing:border-box;height:100vh;height:100dvh;min-height:320px;overflow:hidden;gap:10px 16px;padding:10px 14px;grid-template-columns:minmax(0,1fr) clamp(270px,35vw,430px);grid-template-rows:auto auto minmax(0,1fr)}
+  body .tp>.tp-preview{display:flex;flex-direction:column;align-self:stretch;min-width:0;min-height:0;height:auto;grid-column:1;grid-row:2/4}
+  body .tp>.tp-side{overflow:auto;min-height:0}
+  body .tp>header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:599px),(orientation:portrait) and (max-width:899px){
+  body .tp{display:flex;flex-direction:column;max-width:none;height:auto;overflow:visible;padding:10px;box-sizing:border-box}
+  body .tp>.tp-preview{height:78vh;height:78dvh;min-height:260px;flex:none}
+}

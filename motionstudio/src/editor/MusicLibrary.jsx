@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { stopPreview } from '../audio/preview';
 import { PlayButton } from './AudioPick';
-const URL_ = (import.meta.env?.VITE_MUSIC_URL ?? '').replace(/\/$/, '');
-
+import {listMusic,musicUrl} from '../audio/library';
+import SourceCut from './SourceCut';
+import {extractAudio} from '../audio/extract';
 /** The website's own tracks (GET /api/music). Tapping one hands it to onPick as a File, like an uploaded song. */
 const words = (s) => String(s ?? '').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(w => w.length > 2 && !/^\d+$/.test(w));
 
@@ -19,16 +20,21 @@ export default function MusicLibrary({ onPick, disabled, template, limit, title 
     const [all, setAll] = useState(false);
     const [items, setItems] = useState([]), [q, setQ] = useState(''), [loading, setLoading] = useState(''), [err, setErr] = useState('');
     useEffect(() => {
-        if (!URL_) return;
-        fetch(`${URL_}/index.json`).then(r => (r.ok ? r.json() : Promise.reject())).then(d => setItems(d)).catch(() => setErr('Could not load our music. Check your connection.'));
+        listMusic().then(setItems).catch(()=>setErr('Music library unavailable. You can still upload a file.'));
     }, []);
-    async function use(t) {
+    const [pending,setPending]=useState(null);
+    async function use(t,cut=false) {
         stopPreview();
         setLoading(t.id); setErr('');
         try {
-            const r = await fetch(`${URL_}/file/${t.id}?v=${t.v ?? 0}`); if (!r.ok) throw new Error();
+            const r = await fetch(musicUrl(t),{credentials:"omit"}); if (!r.ok) throw new Error();
             const blob = await r.blob(), ext = 'mp3';
-            await onPick(new File([blob], `${t.name}.${ext}`, { type: blob.type }), t);
+            const file=new File([blob], `${t.name}.${ext}`, { type: blob.type });
+            if(cut){
+                const decoded=await extractAudio(file);
+                if(decoded.buffer.duration<.05)throw Error();
+                setPending({file,t,decoded});
+            }else await onPick(file,t);
         } catch { setErr(`Could not add “${t.name}”. Try again.`); }
         setLoading('');
     }
@@ -43,10 +49,12 @@ export default function MusicLibrary({ onPick, disabled, template, limit, title 
         {short && matched && <p className="ed-hint">Suggested for this template</p>}
         <div style={{ maxHeight: 180, overflowY: 'auto', display: 'grid', gap: 4, marginTop: 6 }}>{shown.map(t => (
             <div key={t.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <PlayButton id={`lib:${t.id}`} source={`${URL_}/file/${t.id}?v=${t.v ?? 0}`} label={t.name} onError={() => setErr(`Could not play “${t.name}”.`)}/>
+                <PlayButton id={`lib:${t.id}`} source={musicUrl(t)} label={t.name} onError={() => setErr(`Could not play “${t.name}”.`)}/>
                 <span style={{ flex: 1 }}>{t.name} <small>{Math.round(t.duration)}s</small></span>
                 <button type="button" className="btn ghost sm" disabled={disabled || !!loading} onClick={() => use(t)}>{loading === t.id ? 'Adding…' : 'Add'}</button>
+                <button type="button" className="btn ghost sm" disabled={disabled||!!loading} onClick={()=>use(t,true)}>Cut</button>
             </div>))}</div>
+        {pending&&<SourceCut adding clip={{name:pending.t.name,start:0,end:pending.decoded.buffer.duration}} duration={pending.decoded.buffer.duration} buffer={pending.decoded.buffer} onCancel={()=>setPending(null)} onApply={parts=>{setPending(null);onPick(pending.file,pending.t,{...pending.decoded,parts})}}/>}
         {s && !shown.length && <p className="ed-hint">No music matches “{q.trim()}”. Try a mood such as happy or love.</p>}
         {limit && !s && found.length > limit && <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : 'More music'}</button>}
         {err && <p className="ed-hint" role="alert">{err}</p>}

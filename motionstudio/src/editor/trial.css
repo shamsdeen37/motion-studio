@@ -1,0 +1,5 @@
+.trial{position:sticky;top:0;z-index:4;background:#19191d;padding:9px;border-radius:12px;font-size:12px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.trial b{flex:1}.trial button{cursor:pointer;border:0;border-radius:12px;background:#35353a;color:#fff;padding:8px 12px}
+.trial button:last-child{color:#101010;background:#d7ff54}
+.ed-quick button.cat:has(canvas){display:flex;align-items:center;gap:6px;padding:3px 10px 3px 3px}
+.ed-quick button canvas{height:28px;width:38px;object-fit:cover;border-radius:6px}

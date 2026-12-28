@@ -1,0 +1,9 @@
+body .pe .pe-tools:has(.pt){display:block}
+.pt{display:grid;gap:10px;width:100%;min-width:0;grid-template-columns:minmax(0,1fr)}
+.ptRow{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:3px 0;scrollbar-width:thin}
+.ptRow>*{flex:none}.pt small{color:#bbbcc2;line-height:1.5}
+body .pe .pt label:not(.pe-add){display:flex;flex-direction:row;align-items:center;justify-content:space-between;text-transform:capitalize}
+.pt label input[type=range]{width:55%;min-width:0;accent-color:#d7ff54}
+body .pe .pt .ptRow button.pic:not(.btn){position:relative;padding:2px;width:56px;height:56px}
+.pic canvas{width:100%;height:100%;border-radius:8px}.pic b{position:absolute;right:2px;bottom:2px;background:#111d;color:white;border-radius:5px;padding:2px 4px}
+.pt button:disabled{opacity:.45}

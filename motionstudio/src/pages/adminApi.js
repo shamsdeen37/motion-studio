@@ -1,5 +1,6 @@
 // Shared by the Admin page and the editor's admin mode.
-export const API = (import.meta.env?.VITE_TEMPLATE_API ?? '').replace(/\/$/, '');
+import { API } from '../templates/apiConfig';
+export { API };
 export const KEY = 'ms_admin_token';      // login token (sessionStorage = this tab only)
 export const DKEY = 'ms_admin_drafts';    // the admin's "review before upload" list
 export const UKEY = 'ms_admin_user';      // who is logged in: { id, username, displayName, role }

@@ -48,8 +48,8 @@ function Graph({ keys, dur, def, selI, onPick }) {
     const lo = Math.min(...vs, def), hi = Math.max(...vs, def), span = hi - lo || 1;
     const X = (t) => 4 + (t / dur) * 232, Y = (v) => 62 - ((v - lo) / span) * 54;
     return (<svg viewBox="0 0 240 70" className="ed-graph">
-        <polyline fill="none" stroke="#8B5CF6" strokeWidth="2" points={pts.map(([t, v]) => `${X(t)},${Y(v)}`).join(' ')} />
-        {keys.map((k, i) => <circle key={i} cx={X(Math.min(k.t, dur))} cy={Y(k.v)} r={i === selI ? 5 : 3.5} fill={i === selI ? '#EC4899' : '#fff'} onClick={() => onPick(i)} style={{ cursor: 'pointer' }} />)}
+        <polyline fill="none" stroke="#76e5ca" strokeWidth="2" points={pts.map(([t, v]) => `${X(t)},${Y(v)}`).join(' ')} />
+        {keys.map((k, i) => <circle key={i} cx={X(Math.min(k.t, dur))} cy={Y(k.v)} r={i === selI ? 5 : 3.5} fill={i === selI ? '#ffba97' : '#fff'} onClick={() => onPick(i)} style={{ cursor: 'pointer' }} />)}
     </svg>);
 }
 

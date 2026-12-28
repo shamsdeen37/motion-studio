@@ -1,5 +1,7 @@
+import {installPreviews} from './preview/route.mjs';
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import {origins, throttle, concurrency, editorRequest} from './policy.js';
 import express from 'express';
 import cors from 'cors';
 import compression from 'compression';
@@ -12,10 +14,27 @@ const { DATABASE_URL, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_SECRET, CORS_ORIGIN,
 if (!DATABASE_URL || !ADMIN_SECRET) { console.error('Set DATABASE_URL and ADMIN_SECRET (see .env.example). ADMIN_PASSWORD is needed once, to create the first admin.'); process.exit(1); }
 
 const app = express();
-app.set('trust proxy', 1);
-app.use(compression()); // gzip: manifest + template bodies shrink ~5-8x (matters for Render's free bandwidth)
-app.use(cors({ origin: CORS_ORIGIN ? CORS_ORIGIN.split(',').map(s => s.trim()) : true, maxAge: 86400 }));
-app.use(express.json({ limit: '100mb' }));
+const production=process.env.NODE_ENV==='production';
+if(ADMIN_SECRET.length<32)throw Error('ADMIN_SECRET must be at least 32 characters');
+const trusted=origins(CORS_ORIGIN,production);
+app.disable('x-powered-by');
+app.set('etag',false);
+app.set('query parser','simple');
+app.set('trust proxy',process.env.RENDER==='true'||process.env.TRUST_PROXY==='1'?1:false);
+app.use((req,res,next)=>{
+ res.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'",'X-Frame-Options':'DENY','X-Robots-Tag':'noindex, nofollow','Permissions-Policy':'camera=(), microphone=(), geolocation=()'});
+ res.vary('Origin');
+ if(req.headers.origin&&!trusted.has(req.headers.origin))return res.status(403).json({error:'Origin not allowed.'});
+ next();
+});
+app.use(cors({origin:[...trusted],maxAge:600}));
+app.use(compression());
+app.use('/api',throttle(240,60000));
+app.use('/api/admin',throttle(90,60000));
+app.use('/api/templates/manifest',throttle(30,60000));
+app.use('/api/admin/login',throttle(20,60000));
+app.post('/api/templates/:id/view',throttle(60,60000));
+const small=express.json({limit:'16kb'}),large=express.json({limit:'16mb'});
 const h = (fn) => (req, res, next) => fn(req, res).catch(next);
 
 // ---------------------------------------------------------------- accounts: admin + creator (stored in the database, see users.js)
@@ -24,8 +43,9 @@ const h = (fn) => (req, res, next) => fn(req, res).catch(next);
 const hmac = (s) => crypto.createHmac('sha256', ADMIN_SECRET).update(s).digest('hex');
 const same = (a, b) => { const x = crypto.createHash('sha256').update(String(a)).digest(), y = crypto.createHash('sha256').update(String(b)).digest(); return crypto.timingSafeEqual(x, y); };
 const TOKEN_MS = 12 * 3600_000;
-const mint = (u) => { const exp = Date.now() + TOKEN_MS, p = Buffer.from(JSON.stringify({ u: u.id, exp })).toString('base64url'); return { token: `${p}.${hmac(p)}`, expires: exp }; };
+const mint = (u) => { const exp = Date.now() + TOKEN_MS, p = Buffer.from(JSON.stringify({ u: u.id, v:u.session_version, exp })).toString('base64url'); return { token: `${p}.${hmac(p)}`, expires: exp }; };
 const readToken = (t = '') => {
+    if(typeof t!=='string'||t.length>1024||t.split('.').length!==2)return null;
     const [p, sig] = t.split('.');
     if (!p || !sig || !same(sig, hmac(p))) return null;
     try { const o = JSON.parse(Buffer.from(p, 'base64url').toString()); return Number.isInteger(o.u) && Date.now() < o.exp ? o : null; } catch { return null; }
@@ -33,8 +53,9 @@ const readToken = (t = '') => {
 /** Any logged-in account (admin or creator). Sets req.user = { id, username, displayName, role }. */
 const auth = async (req, res, next) => {
     try {
+        if(req.user)return next();
         const tok = readToken((req.headers.authorization ?? '').replace(/^Bearer /, ''));
-        const user = tok && await U.getActive(tok.u);
+        const user = tok && await U.getActive(tok.u,tok.v);
         if (!user) return res.status(401).json({ error: 'Not logged in.' });
         req.user = user; next();
     } catch (e) { next(e); }
@@ -43,22 +64,28 @@ const adminOnly = (req, res, next) => (req.user?.role === 'admin' ? next() : res
 const admin = [auth, adminOnly];
 const allow = (p) => [auth, (req, res, next) => (U.can(req.user, p) ? next() : res.status(403).json({ error: 'You do not have access to this.' }))];
 
+app.use((req,res,next)=>{
+ if(!['POST','PUT','PATCH'].includes(req.method)||req.path.startsWith('/api/music-store/'))return next();
+ if(/^\/api\/admin\/(templates|validate|taxonomy)(\/|$)/i.test(req.path))return auth(req,res,()=>large(req,res,next));
+ return small(req,res,next);
+});
 const fails = new Map(); // "ip" or "user:name" -> { n, until }
 setInterval(() => { const now = Date.now(); for (const [k, v] of fails) if (now > v.until) fails.delete(k); }, 10 * 60_000).unref();
 const locked = (k, max) => { const f = fails.get(k); return !!f && f.n >= max && Date.now() < f.until; };
-const fail = (k) => { const f = fails.get(k); fails.set(k, { n: (f && Date.now() < f.until ? f.n : 0) + 1, until: Date.now() + 15 * 60_000 }); };
+const fail = (k) => { if(fails.size>=10000)fails.delete(fails.keys().next().value); const f = fails.get(k); fails.set(k, { n: (f && Date.now() < f.until ? f.n : 0) + 1, until: Date.now() + 15 * 60_000 }); };
 
 // { username, password } -> { token, expires, user }. (No username = "admin", so the old password-only form still works.)
-app.post('/api/admin/login', h(async (req, res) => {
+app.post('/api/admin/login', concurrency(3), h(async (req, res) => {
     const name = String(req.body?.username ?? 'admin').trim().toLowerCase().slice(0, 40), ipk = req.ip, uk = `user:${name}`;
     if (locked(ipk, 8) || locked(uk, 20)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+    if(typeof req.body?.password!=='string'||req.body.password.length>200)return res.status(400).json({error:'Invalid login input.'});
     const user = await U.verifyLogin(name, req.body?.password);
     if (!user) { fail(ipk); fail(uk); return res.status(401).json({ error: 'Wrong username or password.' }); }
     fails.delete(ipk); fails.delete(uk);
-    res.json({ ...mint(user), user });
+    const {session_version,...profile}=user;res.json({ ...mint(user), user:profile });
 }));
 app.get('/api/admin/me', auth, (req, res) => res.json({ user: req.user }));
-app.post('/api/admin/password', auth, h(async (req, res) => { await U.changeOwnPassword(req.user.id, req.body?.current, req.body?.next); res.json({ ok: true }); }));
+app.post('/api/admin/password',throttle(10,60000),auth,(req,res,next)=>typeof req.body?.current==='string'&&req.body.current.length<=200?next():res.status(400).json({error:'Enter current password.'}), h(async (req, res) => { await U.changeOwnPassword(req.user.id, req.body?.current, req.body?.next); res.json({ ok: true }); }));
 
 // Creator accounts (admin only). Accounts are disabled, never deleted, so the templates they made keep their author.
 app.get('/api/admin/users', ...admin, h(async (_req, res) => res.json({ users: await U.listUsers() })));
@@ -69,6 +96,7 @@ app.patch('/api/admin/users/:id', ...admin, h(async (req, res) => {
 }));
 
 // ---------------------------------------------------------------- public (what the website calls)
+app.get('/api/ready',throttle(30,60000),h(async(_req,res)=>{await S.pool.query('select 1');res.json({ok:true})}));
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 // Listing data for every template + taxonomy. The browser sends ?v=<version it has>; if unchanged we answer with a few bytes.
@@ -80,10 +108,14 @@ app.get('/api/templates/manifest', h(async (req, res) => {
 }));
 
 // Full template body. The client asks for ?v=<updatedAt>, so a given URL never changes -> cache it hard (browser + CDN).
-app.get('/api/templates/:id', h(async (req, res) => {
+// Anonymous browser editor needs the approved timeline. No public GET or bulk timeline endpoint.
+installPreviews(app,S);
+app.get('/api/templates/:id', (_req,res)=>res.status(410).json({error:'Open this template in the current MotionStudio editor.'}));
+app.post('/api/templates/:id/open', editorRequest(trusted,production), throttle(12,60000), throttle(60,3600000), throttle(240,60000,{keyFor:()=> 'all',capacity:1}), concurrency(5), h(async (req, res) => {
+    if (!S.ID_RE.test(req.params.id)) return res.status(404).json({error:'Not found.'});
     const body = await S.getBody(req.params.id);
     if (!body) return res.status(404).json({ error: 'Not found.' });
-    res.set('Cache-Control', req.query.v ? 'public, max-age=31536000, immutable' : 'no-cache');
+    res.set({'Cache-Control':'private, no-store, max-age=0','Pragma':'no-cache','X-Content-Type-Options':'nosniff'});
     res.json(body);
 }));
 
@@ -107,21 +139,28 @@ app.patch('/api/admin/music/:id', ...allow('music_manage'), h(async (req, res) =
 
 // ---------------------------------------------------------------- music server (MUSIC_URL), for creators and limited admins
 // The music server only takes uploads from a full admin. For everyone else we check their access here, then forward the
-// request with a token for the first full admin. "music" may only ADD songs; "music_manage" may also change and delete.
+// request using a separate service-only credential. Never send the studio's admin token to another host.
 const MUSIC_URL = (process.env.MUSIC_URL ?? '').replace(/\/$/, '');
+const MUSIC_SERVICE_TOKEN=process.env.MUSIC_SERVICE_TOKEN||'';
+if(MUSIC_URL){const u=new URL(MUSIC_URL);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error('MUSIC_URL requires a clean HTTPS URL');}
+const MUSIC_READY=!!MUSIC_URL&&MUSIC_SERVICE_TOKEN.length>=32&&MUSIC_SERVICE_TOKEN!==ADMIN_SECRET;
 const SONG_ID = /^[A-Za-z0-9_-]{1,120}$/;
 const deny = (msg, status = 403) => Object.assign(new Error(msg), { status });
 async function songIds() {
-    const r = await fetch(`${MUSIC_URL}/index.json`, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } });
+    const r = await fetch(`${MUSIC_URL}/index.json`, { cache: 'no-store', redirect:'error', signal:AbortSignal.timeout(10000),headers: { 'Cache-Control': 'no-cache' } });
     if (!r.ok) throw deny('Could not reach the music server.', 424);
     return new Set((await r.json()).map(s => s.id));
 }
 async function forward(res, path, options) {
-    const { rows } = await S.pool.query("select id from users where role = 'admin' and active order by id limit 1");
-    const r = await fetch(`${MUSIC_URL}${path}`, { ...options, headers: { ...options.headers, Authorization: `Bearer ${mint(rows[0]).token}` } });
-    res.status(r.status).type(r.headers.get('content-type') ?? 'application/json').send(Buffer.from(await r.arrayBuffer()));
+    if(!MUSIC_READY)throw deny('Music service credentials are not configured.',424);
+    const r=await fetch(`${MUSIC_URL}${path}`,{...options,redirect:'error',signal:AbortSignal.timeout(20000),headers:{...options.headers,Authorization:`Bearer ${MUSIC_SERVICE_TOKEN}`}});
+    // Never relay arbitrary HTML or an unbounded upstream response under the studio API origin.
+    const reader=r.body?.getReader();let size=0;const parts=[];
+    if(reader)try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2*1024*1024)throw deny('Music service response too large.',502);parts.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
+    const body=Buffer.concat(parts).toString('utf8');let data;try{data=body?JSON.parse(body):{ok:r.ok};}catch{throw deny('Unexpected music service response.',502);}
+    res.status(r.status).json(data);
 }
-const ready = (_req, res, next) => (MUSIC_URL ? next() : res.status(424).json({ error: 'Set MUSIC_URL on the API server.' }));
+const ready = (_req, res, next) => (MUSIC_READY ? next() : res.status(424).json({ error: 'Set independent music service credentials on the API server.' }));
 app.put('/api/music-store/file/:id', ...allow('music'), ready, express.raw({ type: () => true, limit: '5mb' }), h(async (req, res) => {
     const { id } = req.params;
     if (!SONG_ID.test(id) || !Buffer.isBuffer(req.body) || !req.body.length) throw deny('Invalid upload.', 400);
@@ -131,12 +170,12 @@ app.put('/api/music-store/file/:id', ...allow('music'), ready, express.raw({ typ
 app.post('/api/music-store/index', ...allow('music'), ready, express.text({ type: () => true, limit: '1mb' }), h(async (req, res) => {
     let b; try { b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; } catch { throw deny('Invalid JSON.', 400); }
     const add = Array.isArray(b?.add) ? b.add : [], remove = Array.isArray(b?.remove) ? b.remove : [];
-    if (!add.every(s => SONG_ID.test(s?.id))) throw deny('Invalid song.', 400);
+    if (add.length>200||remove.length>200||!add.every(s => SONG_ID.test(s?.id))||!remove.every(s=>typeof s==='string'&&SONG_ID.test(s))) throw deny('Invalid song.', 400);
     if (!U.can(req.user, 'music_manage')) {
         const have = await songIds();
         if (remove.length || add.some(s => have.has(s.id))) throw deny('You can add new songs, but not change or delete existing ones.');
         await hold(add, req.user.id); // not live yet
-        const list = await fetch(`${MUSIC_URL}/index.json`, { cache: 'no-store' });
+        const list = await fetch(`${MUSIC_URL}/index.json`, { cache: 'no-store',redirect:'error',signal:AbortSignal.timeout(10000) });
         return res.json(await list.json());
     }
     await forward(res, '/index', { method: 'POST', body: JSON.stringify({ ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) }), headers: {} });
@@ -197,7 +236,10 @@ app.post('/api/admin/validate', auth, h(async (req, res) => {
 app.post('/api/admin/templates', auth, h(async (req, res) => {
     const list = req.body?.templates;
     if (!Array.isArray(list) || !list.length || list.length > 200) return res.status(400).json({ error: 'Send { "templates": [ … ] } with 1–200 templates.' });
+    if(list.some(x=>!x||typeof x!=='object'||Array.isArray(x)))return res.status(400).json({error:'Invalid template entry.'});
     const built = list.map((raw) => { const { body, meta } = split(raw); return { body, r: S.build({ body, meta: metaFor(req.user, meta) }) }; });
+    const ids=built.filter(x=>!x.r.errors).map(x=>x.r.id);
+    if(new Set(ids).size!==ids.length)return res.status(409).json({error:'Duplicate template IDs in this batch.'});
     const info = await S.getInfo(built.filter(x => !x.r.errors).map(x => x.r.id));
     const good = [], results = [];
     for (const { body, r } of built) {
@@ -209,7 +251,7 @@ app.post('/api/admin/templates', auth, h(async (req, res) => {
         good.push(r); results.push({ id: r.id, ok: true, warnings: r.warnings });
     }
     if (good.length) {
-        const replaced = await S.saveTemplates(good, isAdmin(req.user) ? 'review' : 'draft', req.user.id);
+        const replaced = await S.saveTemplates(good, isAdmin(req.user) ? 'review' : 'draft', req.user.id, !isAdmin(req.user));
         results.forEach(x => { if (x.ok && replaced.has(x.id)) x.replaced = true; });
         // a creator changing something already in review pulls it back to draft, so an admin never approves a version that changed under them
         const back = !isAdmin(req.user) ? [...replaced].filter(id => info.get(id)?.status === 'review') : [];
@@ -236,7 +278,7 @@ app.post('/api/admin/status', auth, h(async (req, res) => {
         ok.push(id); results.push({ id, ok: true });
     }
     const note = isAdmin(req.user) && status === 'draft' ? String(req.body.note ?? '').trim().slice(0, 500) || null : null; // only an admin can leave a note
-    if (ok.length) await S.setStatus(ok, status, note);
+    if (ok.length) await S.setStatus(ok, status, note, isAdmin(req.user)?null:req.user.id);
     res.json({ results });
 }));
 
@@ -250,7 +292,7 @@ app.put('/api/admin/templates/:id', auth, h(async (req, res) => {
     if (r.errors) return res.status(422).json({ error: r.errors.join(' '), errors: r.errors });
     const miss = await M.missing(r.body);
     if (miss.length) return res.status(422).json({ error: miss.join(' '), errors: miss });
-    await S.saveTemplates([r], ex.status, ex.createdBy);
+    await S.saveTemplates([r], ex.status, ex.createdBy, !isAdmin(req.user));
     let status = ex.status;
     if (!isAdmin(req.user) && ex.status === 'review') { await S.setStatus([ex.id], 'draft'); status = 'draft'; }
     res.json({ ok: true, warnings: r.warnings, status });
@@ -261,7 +303,7 @@ app.delete('/api/admin/templates/:id', auth, h(async (req, res) => {
     const ex = (await S.getInfo([req.params.id])).get(req.params.id);
     if (!canSee(req.user, ex)) return res.status(404).json({ error: 'Not found.' });
     if (!canWrite(req.user, ex)) return res.status(403).json({ error: 'Published templates can only be deleted by an admin.' });
-    await S.deleteTemplate(req.params.id);
+    await S.deleteTemplate(req.params.id,isAdmin(req.user)?null:req.user.id);
     res.json({ ok: true });
 }));
 
@@ -276,7 +318,7 @@ app.put('/api/admin/taxonomy', ...allow('categories'), h(async (req, res) => {
 // Visit counting: one row per template, visitor and day. Only live templates are counted.
 app.post('/api/templates/:id/view', h(async (req, res) => {
     const v = String(req.body?.visitor ?? '');
-    if (/^[0-9a-f-]{36}$/.test(v)) await S.pool.query(`insert into template_views (template_id, visitor) select id, $2 from templates where id = $1 and status = 'approved'
+    if (S.ID_RE.test(req.params.id)&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v)) await S.pool.query(`insert into template_views (template_id, visitor) select id, $2 from templates where id = $1 and status = 'approved'
         on conflict (template_id, visitor, day) do update set views = least(template_views.views + 1, 50)`, [req.params.id, v]);
     res.json({ ok: true });
 }));
@@ -297,5 +339,22 @@ app.get('/api/admin/analytics', auth, h(async (req, res) => {
     res.json({ ...total.rows[0], days: total.rows[0].views ? daily.rows : [], templates: per.rows });
 }));
 
-app.use((e, _req, res, _next) => { if (e.status && e.status < 500) return res.status(e.status).json({ error: e.message }); console.error(e); res.status(e.type === 'entity.too.large' ? 413 : 500).json({ error: e.type === 'entity.too.large' ? 'Upload too large.' : 'Server error.' }); });
-S.ensureSchema().then(() => M.ensureMusic()).then(() => U.ensureUsers({ username: ADMIN_USERNAME, password: ADMIN_PASSWORD })).then((r) => console.log(r.created ? `schema ok; first admin "${r.username}" created` : 'schema ok')).catch((e) => console.error('ensureSchema failed:', e.message)).finally(() => app.listen(PORT, () => console.log(`MotionStudio API on :${PORT}`)));
+app.use('/api',(_req,res)=>res.status(404).json({error:'Not found.'}));
+app.use((e,_req,res,next)=>{
+ if(res.headersSent)return next(e);
+ if(e.type==='entity.too.large')return res.status(413).json({error:'Upload too large.'});
+ if(e.type==='entity.parse.failed')return res.status(400).json({error:'Invalid JSON.'});
+ if(e.status>=400&&e.status<500)return res.status(e.status).json({error:e.message});
+ console.error('API request failed',e.code||e.name);
+ res.status(500).json({error:'Server error.'});
+});
+try{
+ await S.ensureSchema();await M.ensureMusic();await U.ensureUsers({username:ADMIN_USERNAME,password:ADMIN_PASSWORD});
+ const prune=()=>S.pool.query("delete from template_views where day < current_date - 89").catch(()=>console.error('Analytics cleanup failed'));
+ if(process.env.ANALYTICS_RETENTION_ENABLED==='1'){await prune();setInterval(prune,86400000).unref();}
+ const host=process.env.BIND_HOST || (production?'0.0.0.0':'127.0.0.1');
+ const server=app.listen(PORT,host,()=>console.log('MotionStudio API listening on',PORT));
+ server.requestTimeout=90000;server.headersTimeout=12000;server.keepAliveTimeout=5000;server.maxHeadersCount=80;server.maxRequestsPerSocket=300;
+ function stop(){server.close(()=>S.pool.end());setTimeout(()=>process.exit(1),15000).unref()}
+ process.once('SIGTERM',stop);process.once('SIGINT',stop);
+}catch(e){console.error('Startup failed. Check database, migrations and bootstrap settings.',e.code||e.name);await S.pool.end();process.exitCode=1}

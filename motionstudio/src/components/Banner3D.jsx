@@ -1,25 +1,20 @@
-import { Link } from 'react-router-dom';
-import { Baby, Cake, Flame, Gem, Heart, Music, Plane, Sparkles, Sun, Users } from 'lucide-react';
+import {useEffect,useRef,useState} from 'react';
 import './Banner3D.css';
-
-const FRAMES = [['Birthday', Cake, '#ec4899', '#7c3aed'], ['Wedding', Gem, '#f59e0b', '#be185d'], ['Pongal', Sun, '#facc15', '#ea580c'], ['Love', Heart, '#fb7185', '#9f1239'],
-    ['Baby', Baby, '#38bdf8', '#6366f1'], ['Travel', Plane, '#2dd4bf', '#1d4ed8'], ['Friends', Users, '#a3e635', '#047857'], ['Diwali', Flame, '#fb923c', '#7e22ce']];
-
-/** Home banner: a slowly turning 3D reel of video frames. Pure CSS; the pointer only tilts it. */
-export default function Banner3D() {
-    const tilt = (e) => {
-        const el = e.currentTarget, box = el.getBoundingClientRect();
-        el.style.setProperty('--rx', `${-10 - ((e.clientY - box.top) / box.height - 0.5) * 14}deg`);
-        el.style.setProperty('--ry', `${((e.clientX - box.left) / box.width - 0.5) * 24}deg`);
-    };
-    const rest = (e) => { e.currentTarget.style.removeProperty('--rx'); e.currentTarget.style.removeProperty('--ry'); };
-    return (<Link to="/explore" className="b3d" aria-label="Browse all video templates" onPointerMove={tilt} onPointerLeave={rest}>
-        <div className="b3d-tilt" aria-hidden="true">
-            <div className="b3d-ring">
-                {FRAMES.map(([name, Icon, a, b], i) => <div key={name} className="b3d-frame" style={{ '--i': i, '--a': a, '--b': b }}><Icon size={34} /><b>{name}</b></div>)}
-            </div>
-        </div>
-        <span className="b3d-chip one" aria-hidden="true"><Music size={16} /> Add your music</span>
-        <span className="b3d-chip two" aria-hidden="true"><Sparkles size={16} /> Export MP4</span>
-    </Link>);
+export default function Banner3D(){
+ const host=useRef(null),[status,set]=useState('loading');
+ useEffect(()=>{
+  const el=host.current,section=el.closest('section')||el,reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  let dead=false,scene;
+  const motion=()=>scene?.setPaused(reduce.matches);
+  const reset=()=>scene?.reset();
+  const move=e=>{const r=section.getBoundingClientRect();scene?.hover((e.clientX-r.left)/r.width-.5,(e.clientY-r.top)/r.height-.5)};
+  const release=e=>{if(e.pointerType!=='mouse')reset()};
+  const lost=()=>{if(!dead){scene?.dispose();scene=null;set('fallback')}};
+  import('./heroScene').then(m=>{if(dead)return;scene=m.createHeroScene(el,{onLost:lost});motion();set('ready')}).catch(lost);
+  reduce.addEventListener?.('change',motion);
+  const events={pointermove:move,pointerdown:move,pointerleave:reset,pointerup:release,pointercancel:reset};
+  for(const [k,f] of Object.entries(events))section.addEventListener(k,f,{passive:true});
+  return()=>{dead=true;scene?.dispose();reduce.removeEventListener?.('change',motion);for(const [k,f] of Object.entries(events))section.removeEventListener(k,f)};
+ },[]);
+ return <div className={'ms3-hero-art '+status} aria-hidden="true"><img className="ms3-art-fallback" alt="" src={import.meta.env.BASE_URL+'brand/hero.webp'}/><div className="ms3-art-stage" ref={host}/></div>;
 }

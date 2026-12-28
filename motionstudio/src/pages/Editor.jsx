@@ -1,10 +1,12 @@
+import {MotionTile} from '../editor/MotionThumb';
+import '../editor/trial.css';
 import { useStagedAudio } from '../editor/AudioPick';
 import StickerSheet from '../editor/StickerSheet';
 import { stopPreview } from '../audio/preview';
 import useBack from '../hooks/useBack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Sticker, ChevronLeft, ChevronRight, MoreHorizontal, Diamond, Eraser, Download, FolderOpen, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Save, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard, PictureInPicture2, ArrowDownToLine, CopyPlus, ClipboardPaste } from 'lucide-react';
+import { Sticker, ChevronLeft, ChevronRight, MoreHorizontal, Diamond, Eraser, Download, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Grid3X3, CircleHelp, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard, PictureInPicture2, ArrowDownToLine, CopyPlus, ClipboardPaste } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
 import { DKEY, call, getUser, hasToken, ownOnly } from './adminApi';
@@ -27,6 +29,7 @@ import { baseName, bufferToWav, downloadBlob, exportAudioFile, extractAudio, isV
 import { deleteAudio, loadAudio, saveAudio } from '../audio/store';
 import Timeline, { fmtTime } from '../editor/Timeline';
 import Stage from '../editor/Stage';
+import EditorHelp from '../editor/EditorHelp';
 import Inspector from '../editor/Inspector';
 import ApplyAllButton from '../editor/ApplyAllButton';
 import ClipSheet from '../editor/ClipSheet';
@@ -61,7 +64,8 @@ import SoundTools, { SOUND_TOOLS } from '../editor/SoundTools';
 import { reverseClip } from '../audio/mix';
 import { cutToBeats } from '../editor/beatCut';
 import { uid } from '../editor/useProject';
-import { useVideos } from '../video/useVideos';
+import { useVideos } from '../video/useVideos';
+
 import { IMAGE_ACCEPT, VIDEO_ACCEPT, isImageFile } from '../media/formats';
 import { cleanLayer } from '../editor/cuts';
 import { addVideoLayer, freezeAt } from '../video/videoClips';
@@ -70,7 +74,7 @@ import { loadSaved, putProject, templateRecordId } from '../editor/projects';
 import { useAutosave } from '../editor/useAutosave';
 import FxPanel, { FX_MIME, EFFECTS } from '../editor/FxPanel';
 import { cutsOf, removeTransition, setTransition } from '../editor/cuts';
-import { applyGrade, pairsFor, placeEffect, tryEffect } from '../editor/transitions';
+import { applyGrade, pairsFor, placeEffect } from '../editor/transitions';
 import { GRADES } from '../editor/schema';
 import TemplatePage from './TemplatePage';
 import ReelPlayer from '../components/ReelPlayer';
@@ -80,7 +84,7 @@ import '../editor/editor.css';
 
 const TEXT_STYLES = [['Title', 'YOUR TITLE', 0.12], ['Subtitle', 'Your subtitle', 0.06], ['Caption', 'Your caption', 0.038]];
 const LAYOUT_KEY = 'motionstudio:layout:v2';
-const DEFAULT_LAYOUT = { lw: 300, rw: 280, th: 230, left: true, right: true, zoom: 1, autoKey: true, vw: null };
+const DEFAULT_LAYOUT = { safeGuides: false, lw: 300, rw: 280, th: 230, left: true, right: true, zoom: 1, autoKey: true, vw: null };
 const loadLayout = () => { try { return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') }; } catch { return DEFAULT_LAYOUT; } };
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -141,6 +145,9 @@ export default function Editor() {
 
 function PublicEditor({ id }) {
     const { tpl: base, status } = useTemplateBody(id);
+    const [slow,markSlow]=useState(false);
+    useEffect(()=>{markSlow(false);if(status!=='loading')return;const timer=setTimeout(()=>markSlow(true),18000);return()=>clearTimeout(timer)},[id,status]);
+    if(status==='loading'&&slow)return <div className="prose"><h1>Still waiting for this template</h1><p>The connection is taking longer than usual.</p><button className="btn" onClick={()=>window.location.reload()}>Retry</button> <Link to="/explore">Back to templates</Link></div>;
     if (status === 'loading')
         return <Loader text="Loading template…"/>;
     if (!base)
@@ -155,9 +162,11 @@ function SavedTemplate({ base }) {
     const [s, set] = useState(null);
     useEffect(() => {
         let on = true;
-        loadSaved(rid, p ? undefined : base.id).then(v => on && set({ ...v, rid }));
-        return () => { on = false; };
+        const timer=setTimeout(()=>{if(on)set({rid,delayed:true})},12000);
+        loadSaved(rid, p ? undefined : base.id).then(v => {clearTimeout(timer);if(on)set({ ...v, rid })},()=>{clearTimeout(timer);if(on)set({rid,delayed:true})});
+        return () => { on = false;clearTimeout(timer); };
     }, [rid, p, base.id]);
+    if(s?.rid===rid&&s.delayed)return <div className="prose"><h1>Waiting for your saved edit</h1><p>Close other Motion Studio tabs and try again.</p><button className="btn" onClick={()=>window.location.reload()}>Retry</button> <Link to="/explore">Back to templates</Link></div>;
     if (s?.rid !== rid) return <Loader text="Loading your edit…"/>;
     const name = s.rec?.name ?? (p ? `${base.name}, ${new Date(parseInt(p, 36)).toLocaleString()}` : base.name);
     return <EditorInner key={rid} base={base} saved={{ ...s, name, p }}/>;
@@ -197,7 +206,8 @@ function AdminEditor({ id, draftKey }) {
 function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }) {
     const [query, setQuery] = useSearchParams();
     const onTemplatePage = !admin && !studio && query.get('edit') !== '1'; // ?edit=1 keeps the editor open after a refresh
-    const { project: tpl, commit, begin, end, undo, redo, reset, replaceAll, canUndo, canRedo, edited } = useProject(base, { saved: saved_?.project });
+    const [help,setHelp]=useState(false);
+    const { project: tpl, commit, begin, end, undo, redo, reset, canUndo, canRedo, edited } = useProject(base, { saved: saved_?.project });
     const sm = useMemo(() => slotMap(base.requiredImages), [base.requiredImages]); // where every picture lives: photos, cutouts, extras
     const { slots, adding, load, loadInto, loadMany, addExtras, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio, extra: { base: sm.extraBase, max: EXTRA_MAX } }); // empty slots start with built-in demo images (preview only); extras never do
     const mobile = useMobile(), screen = useViewport();
@@ -211,7 +221,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const [prog, setProg] = useState(null), [url, setUrl] = useState(null), [err, setErr] = useState(CRASH_MESSAGE), [msg, setMsg] = useState(null);
     const [userPresets, setUserPresetsState] = useState(loadUserPresets);
     const [fontTick, setFontTick] = useState(0);
-    const abort = useRef(null), pick = useRef(null), target = useRef(0), openRef = useRef(null), clipboard = useRef(null), [hasClip, setHasClip] = useState(false);
+    const abort = useRef(null), pick = useRef(null), target = useRef(0), clipboard = useRef(null), [hasClip, setHasClip] = useState(false);
     const cutPick = useRef(null), cutTarget = useRef(0);
     const [cutJobs, setCutJobs] = useState({}); // cutout index -> { phase, pct } while its background is being removed
     const running = useRef(new Set()), slotsRef = useRef(null), autoMade = useRef(new Map()), declined = useRef(new Map()); // autoMade: cutout k -> the photo file its cutout was made from; declined: k -> photo file we must not auto-process again
@@ -458,7 +468,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         for (const src of new Set(srcKey.split(',').filter(Boolean))) {
             if (buffers_[src]) continue;
             if (src.startsWith('sfx:')) keep(src, makeSfx(src.slice(4)));
-            else (src.startsWith('lib:') ? fetch(`${import.meta.env.VITE_MUSIC_URL}/file/${src.slice(4)}`).then(r => (r.ok ? r.blob() : null)) : loadAudio(`${base.id}:${src}`)).then(b => b && decodeFile(b)).then(buf => keep(src, buf)).catch(() => { });
+            else (src.startsWith('lib:') && import.meta.env.VITE_MUSIC_URL ? fetch(`${import.meta.env.VITE_MUSIC_URL}/file/${src.slice(4)}`).then(r => (r.ok ? r.blob() : null)) : loadAudio(`${base.id}:${src}`)).then(b => b && decodeFile(b)).then(buf => keep(src, buf)).catch(() => { });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [srcKey]);
@@ -634,7 +644,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     useEffect(() => {
         const onKey = (e) => {
             const el = e.target, tag = el.tagName;
-            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) return;
+            if (document.querySelector('.ms-help[open]') || el.closest?.('dialog[open]') || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) return;
             const mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase(), { tpl: p, sel: s, selKey: sk } = live.current;
             const seek = (fn) => { e.preventDefault(); setPlaying(false); setTime(t => clamp(fn(t), 0, p.duration - 1 / p.fps)); };
             if (e.code === 'Space') { e.preventDefault(); setPlaying(v => !v); }
@@ -857,19 +867,6 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             } catch (e) { setMsg(`Could not reduce noise: ${e.message}`); }
         }, 50);
     }
-    function saveProject() {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([JSON.stringify(tpl, null, 1)], { type: 'application/json' }));
-        a.download = `${tpl.id}.json`; a.click(); URL.revokeObjectURL(a.href);
-        setMsg('Saved. Drop this file into src/templates/configurations/ to make it a permanent template.');
-    }
-    async function openProject(file) {
-        try {
-            const o = JSON.parse(await file.text()), bad = validateTemplate(o);
-            if (bad) throw new Error(bad);
-            replaceAll(o); setSelRaw(null); setMsg('Project loaded.');
-        } catch (e) { setMsg('Could not open file: ' + e.message); }
-    }
     const savePreset = (kind, layer) => {
         const name = window.prompt('Preset name?', `My ${KINDS[kind].label.toLowerCase()}`);
         if (name) { setUserPresets([...userPresets, makeUserPreset(name, kind, layer)]); setMsg(`Saved preset “${name}”.`); setTab('presets'); }
@@ -902,13 +899,33 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const len = Math.max(0.5, l.end - l.start), ends = where === 'ends';
         loopStretch(ends ? Math.max(l.start, l.end - 0.6) : l.start, ends ? 0.6 : Math.min(len, 2.5));
     };
-    const fxTry = useRef({ at: null, keys: [] });
-    const addEffect = (id, at, stack = false, where = 'playhead') => {
-        const fx = EFFECTS.find(x => x.id === id).fx, clip = selOk?.kind === 'image' ? tpl.imageLayers[selOk.i] : null, w = clip ? where : 'playhead';
-        const t0 = +(w === 'starts' ? clip.start : w === 'ends' ? Math.max(clip.start, clip.end - fx.duration) : at).toFixed(3), mark = `${w}@${t0}`;
-        if (fxTry.current.at !== mark) fxTry.current = { at: mark, keys: [] };
-        commit(d => { fxTry.current.keys = tryEffect(d, fx, w, t0, w === 'playhead' ? [] : items, fxTry.current.keys, stack); });
-        loopStretch(t0, Math.min(fx.duration, 4));
+    // Preview only on the stage. Never mutate the saved project while browsing.
+    const [trial,setTrial]=useState(null);
+    function finishTrial(apply=false){
+        if(!trial)return;
+        loopRef.current=null;setPlaying(false);setMsg(null);setTime(trial.anchor);timeRef.current=trial.anchor;
+        if(apply)commit(trial.edit);
+        setTrial(null);
+    }
+    useEffect(()=>{if(trial)finishTrial()},[tab,sheet,layout.left,selOk?.kind,selOk?.i,tpl]);
+    const trialBar=trial&&<div className="trial"><b>{trial.name} · {trial.at.toFixed(2)}s</b><button onClick={()=>finishTrial()}>Cancel</button><button onClick={()=>finishTrial(true)}>Apply</button></div>;
+    const previewFx=(entry,where='playhead')=>{
+        const anchor=trial?.anchor??time;
+        const targets=items.filter(it=>it.kind==='image');
+        const edit=d=>{placeEffect(d,{...entry.fx},where,anchor,targets)};
+        const stage={...tpl,effects:[...(tpl.effects||[])]};
+        edit(stage);
+        if(stage.effects.length===(tpl.effects?.length||0))return;
+        const at=stage.effects[tpl.effects?.length||0].start;
+        setTrial({stage,anchor,at,name:entry.name,edit});
+        loopStretch(at,Math.min(entry.fx.duration||1,4));
+    };
+    const previewMotion=m=>{
+        const edit=d=>{const l=d.imageLayers[sel.i];if(m.id)applyMotion(l,'image',m,d.width,d.height);else clearMotion(l,'image')};
+        const stage={...tpl,imageLayers:structuredClone(tpl.imageLayers)};
+        edit(stage);
+        const at=m.id.endsWith('-out')?Math.max(selLayer.start,selLayer.end-1):selLayer.start;
+        setTrial({stage,anchor:trial?.anchor??time,at,name:m.name,edit});loopStretch(at,Math.min(2.5,selLayer.end-at));
     };
     function onCut(c) {
         const at = clamp(c.t, 0, tpl.duration - 1 / tpl.fps);
@@ -919,7 +936,10 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         if (p.type === 'photo') addPhoto(p.id, to.time);
         else if (p.type === 'text') addStyledText(p.id, to.time);
         else if (p.type === 'sfx') addSfx(p.id, to.time);
-        else if (p.type === 'fx') addEffect(p.id, to.time, true);
+        else if (p.type === 'fx') {
+            const entry=EFFECTS.find(e=>e.id===p.id);
+            if(entry)commit(d=>{placeEffect(d,{...entry.fx},'playhead',to.time,[])});
+        }
         else if (p.type === 'grade') { if (to.clip == null) setMsg('Drop the filter onto a photo clip.'); else grade(p.id, [{ kind: 'image', i: to.clip }]); }
         else if (to.cut) transition(p.id, [[to.cut.a, to.cut.b]]);
         else setMsg('Drop the transition onto a ◇ between two photos.');
@@ -1071,7 +1091,6 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     <input id="ed-overlay" type="file" hidden multiple accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) addOverlay(f); e.target.value = ''; }}/>
     <input id="ed-replace" type="file" hidden accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { if (e.target.files[0]) replaceClip(e.target.files[0]); e.target.value = ''; }}/>
     <input ref={cutPick} type="file" hidden accept={IMAGE_ACCEPT} onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
-    <input ref={openRef} type="file" hidden accept="application/json,.json" onChange={e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; }}/>
     <div onPointerDown={clearOnEmptyTap} className={'ed ' + (tall ? 'tall' : 'wide') + (layout.left ? '' : ' no-left') + (layout.right ? '' : ' no-right') + (big ? ' big' : '')} style={{ '--vw': videoW + 'px', '--lw': (layout.left ? lw : 0) + 'px', '--rw': (layout.right ? rw : 0) + 'px', '--th': (big ? 150 : th) + 'px' }}>
       <aside className={'ed-left' + (layout.left ? '' : ' off') + (sheet === 'left' ? ' sheet' : '') + (!mobile && tab === 'export' && layout.left ? ' pop' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('left')} title="Close this panel"><Check size={18}/> Done</button>
@@ -1080,7 +1099,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
 
         {tab === 'reel' && hasReel && <div style={{ display: 'grid', gap: 10 }}>
           <ReelPlayer reel={base.reel}/>
-          <p className="ed-hint">Want the same song? Download the music or video from the reference reel, then upload it here.</p>
+          <p className="ed-hint">Add music you own or have permission to use, or choose a licensed library track.</p>
           <UploadAudio onAdd={importAudio}/>
           <MusicLibrary onPick={importAudio} template={base} limit={3} title="Or use royalty-free music"/>
         </div>}
@@ -1163,9 +1182,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
 
         {tab === 'size' && <SizePanel project={tpl} original={base} commit={commit}/>}
         {tab === 'layers' && <LayerList thumbs={timelineThumbs} project={tpl} sel={selOk} setSel={setSel} time={time} commit={commitM}/>}
-        {tab === 'presets' && <PresetPanel project={tpl} sel={visualSel} setSel={setSel} time={time} commit={commit} userPresets={userPresets} setUserPresets={setUserPresets} photo={previewPhoto} onPreview={previewAnim}/>}
+        {tab === 'presets' && <PresetPanel previewFx={previewFx} trialBar={trialBar} cancel={()=>finishTrial()} project={tpl} sel={visualSel} setSel={setSel} time={time} commit={commit} userPresets={userPresets} setUserPresets={setUserPresets} photo={previewPhoto} onPreview={previewAnim}/>}
 
-        {tab === 'effects' && <FxPanel mode="effects" hasClip={sel?.kind === 'image' && !!selLayer} photo={previewPhoto} onEffect={(id, stack, where) => addEffect(id, time, stack, where)}/>}
+        {tab === 'effects' && <FxPanel mode="effects" hasClip={sel?.kind === 'image' && !!selLayer} photo={previewPhoto} trialBar={trialBar} cancel={()=>finishTrial()} onEffect={previewFx}/>}
         {tab === 'fx' && <FxPanel cut={activeCut} dur={txDur} setDur={setTxDur} onTransition={(id, all) => transition(id, pairsToUse(all))} onAll={removeTx} onRemove={() => removeTx(activeCut)} onGrade={(n) => grade(n, items)} photo={previewPhoto} nextPhoto={txNext()} layer={sel?.kind === 'image' ? selLayer : undefined} onLook={(look, k, merge) => commit(d => { applyLook(d, items, look, k); }, merge ? 'look-k' : undefined)}/>}
 
         {tab === 'audio' && <VoiceTools onSpeech={addSpeech} onDenoise={cleanSound} {...voiceProps()}/>}
@@ -1186,6 +1205,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </>}
       </aside>
 
+      {help && <EditorHelp onClose={()=>setHelp(false)}/> }
       <main className={'ed-stage' + (fs ? ' fs' : '')} onPointerDown={e => { if (e.target === e.currentTarget) { setSel(null); setSheet(null); } }}>
         <div className="ed-tools">
           <Link to={admin ? (ownOnly(getUser()) ? '/creator' : '/admin') : studio ? '/studio' : `/editor/${base.id}${saved_?.p ? `?p=${saved_.p}` : ''}`} className="btn sm ghost" title={admin ? 'Back to admin' : 'Back to templates'}><ChevronLeft size={14}/></Link>
@@ -1194,15 +1214,15 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           <button className="btn sm ghost" onClick={() => goFs(true)} title="Full screen preview" aria-label="Full screen preview"><Maximize size={14}/></button>
           <b className="ed-name">{base.name ?? tpl.name}</b>
           <span className="grow"/>
-          <button className="btn sm ghost" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={14}/></button>
-          <button className="btn sm ghost" disabled={!canRedo} onClick={redo} title="Redo (Ctrl+Shift+Z)"><Redo2 size={14}/></button>
+          <button className="btn sm ghost" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)" aria-label="Undo"><Undo2 size={14}/></button>
+          <button className="btn sm ghost" disabled={!canRedo} onClick={redo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><Redo2 size={14}/></button>
  {(tpl.audio || tpl.audioClips?.length > 0 || tpl.imageLayers.some(l => l.vid)) && <button className="btn sm ghost" onClick={() => setMuted(m => !m)} title={muted ? 'Unmute preview' : 'Mute preview (the export still includes the music)'}>{muted ? <VolumeX size={14}/> : <Volume2 size={14}/>}</button>}
           <button className={'btn sm ghost' + (layout.autoKey ? ' lit' : '')} onClick={() => L({ autoKey: !layout.autoKey })} title={layout.autoKey ? 'Auto-key ON: moving, scaling or rotating something that already has keyframes sets a keyframe at the playhead. Click to turn off (the whole animation moves instead).' : 'Auto-key OFF: edits shift the whole animation. Click to set keyframes at the playhead instead.'}><Diamond size={14}/> <span className="ed-desk">Auto-key</span></button>
           <select className="in ed-zoomsel ed-desk" value={layout.zoom} onChange={e => L({ zoom: +e.target.value })} title="Preview size">
             {[[1, 'Fit'], [0.75, '75%'], [0.5, '50%'], [0.35, '35%']].map(([v, n]) => <option key={v} value={v}>{n}</option>)}
           </select>
-          <button className="btn sm ghost ed-desk" onClick={saveProject} title="Save project as JSON"><Save size={14}/></button>
-          <button className="btn sm ghost ed-desk" onClick={() => openRef.current?.click()} title="Open project JSON"><FolderOpen size={14}/></button>
+          <button className={'btn sm ghost'+(layout.safeGuides?' lit':'')} onClick={()=>L({safeGuides:!layout.safeGuides})} title="Social video safe-area guides" aria-label="Social video safe-area guides" aria-pressed={!!layout.safeGuides}><Grid3X3 size={15}/></button>
+          <button className="btn sm ghost ed-desk" onClick={()=>setHelp(true)} title="Editor shortcuts and guide" aria-label="Editor shortcuts and guide"><CircleHelp size={15}/></button>
           {edited && <button className="btn sm ghost ed-desk" onClick={() => { if (window.confirm('Discard all your edits and restore the original template?')) { reset(); setSelRaw(null); } }}>Reset</button>}
           {admin && admin.mode !== 'preview' && <button className={'btn sm' + (dirty ? '' : ' ghost')} disabled={saving || !dirty} onClick={adminSave} title={admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save your alignment/layout changes (stays unpublished)' : 'Update the live template JSON') : 'Write these changes back to the admin review list'}><Upload size={14}/> {saving ? 'Saving…' : dirty ? (admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save changes' : 'Save & update live') : 'Save to draft') : 'Saved ✓'}</button>}
           {admin?.mode === 'live' && admin.state === 'review' && !ownOnly(getUser()) && <button className="btn sm" disabled={saving || dirty} title={dirty ? 'Save your changes first' : 'Publish this template to visitors'} onClick={async () => { try { const { results } = await call('/admin/status', { method: 'POST', body: { ids: [admin.id], status: 'approved' } }); if (!results[0]?.ok) throw new Error(results[0].errors.join(' ')); resetCatalog(); setMsg('Approved — this template is now available to visitors. Reopen it from Admin to keep editing the live copy.'); } catch (e) { setMsg(`Could not approve: ${e.message}`); } }}>Approve &amp; publish</button>}
@@ -1212,9 +1232,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? (admin.state === 'draft' ? `editing the DRAFT “${admin.id}” (not visible to visitors)` : admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
         {fs && <div className="ed-fsbar"><button onClick={() => setPlaying(p => !p)} aria-label={playing ? 'Pause' : 'Play'}>{playing ? <Pause size={22}/> : <Play size={22}/>}</button><span>{time.toFixed(1)}s / {tpl.duration.toFixed(1)}s</span><button onClick={() => goFs(false)} aria-label="Exit full screen"><X size={22}/></button></div>}
-        {focusSrc ? <ImageFocus mode={focusMode} src={focusSrc} sel={sel} layer={selLayer} commit={commitM} onDone={() => { setSheet(null); setDtab('Filter'); }}/> : <Stage tpl={solo ?? tpl} sources={stageSources} time={solo ? (selLayer.start + selLayer.end) / 2 : time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={fs || (solo && focusMode !== 'mask') ? null : visualSel} setSel={solo ? () => { } : setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>}
+        {focusSrc ? <ImageFocus mode={focusMode} src={focusSrc} sel={sel} layer={selLayer} commit={commitM} onDone={() => { setSheet(null); setDtab('Filter'); }}/> : <Stage tpl={trial?.stage ?? solo ?? tpl} sources={stageSources} time={solo ? (selLayer.start + selLayer.end) / 2 : time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={fs || (solo && focusMode !== 'mask') ? null : visualSel} setSel={solo ? () => { } : setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} safeGuides={layout.safeGuides && !fs && !solo} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>}
         <ApplyAllButton sel={selOk} project={tpl} commit={commitM}/>
-        <QuickBar project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del} onPreview={previewAnim}/>
+        <QuickBar photo={previewPhoto} project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del} onPreview={previewAnim}/>
         <div className="ed-transport">
           <button className="btn sm ghost" onClick={() => { setTime(0); setPlaying(false); }} title="Back to start (Home)"><SkipBack size={14}/></button>
           <button className="btn sm" onClick={() => setPlaying(p => !p)} title="Play / pause (Space)">{playing ? <Pause size={14}/> : <Play size={14}/>}</button>
@@ -1250,13 +1270,14 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
       {!mobile && tall && !big && <Splitter axis="x" dir={-1} value={videoW} min={260} max={Math.round(screen.w * 0.55)} onChange={v => L({ vw: v })} onReset={() => L({ vw: null })} className="v" style={{ right: 'calc(var(--vw) - 3px)' }}/>}
       <Splitter axis="y" dir={-1} value={th} min={96} max={Math.max(200, screen.h - 260)} onChange={v => L({ th: v })} onReset={() => L({ th: DEFAULT_LAYOUT.th })} className="b" style={{ bottom: 'calc(var(--th) - 3px)' }}/>
 
-      {(sheet === 'filt' || sheet === 'fxs') && <FilterSheet key={sheet} initial={sheet === 'fxs' ? 'fx' : 'filters'} items={sel?.kind === 'image' ? items : []} layer={sel?.kind === 'image' ? selLayer : undefined} photo={previewPhoto} time={time} commit={commitM} onPreview={(w, d) => { const at = w === 'starts' && selLayer ? selLayer.start : w === 'ends' && selLayer ? selLayer.end - 0.4 : time; setTime(Math.max(0, at - 0.3)); setPlaying(true); if (d) loopStretch(Math.max(0, at - 0.3) + 0.3, Math.min(d, 4)); }} onDone={() => setSheet(null)}/>}
+      {(sheet === 'filt' || sheet === 'fxs') && <FilterSheet trialBar={trialBar} cancel={()=>finishTrial()} previewFx={previewFx} key={sheet} initial={sheet === 'fxs' ? 'fx' : 'filters'} items={sel?.kind === 'image' ? items : []} layer={sel?.kind === 'image' ? selLayer : undefined} photo={previewPhoto} time={time} commit={commitM} onPreview={(w, d) => { const at = w === 'starts' && selLayer ? selLayer.start : w === 'ends' && selLayer ? selLayer.end - 0.4 : time; setTime(Math.max(0, at - 0.3)); setPlaying(true); if (d) loopStretch(Math.max(0, at - 0.3) + 0.3, Math.min(d, 4)); }} onDone={() => setSheet(null)}/>}
       {sheet === 'img' && sel?.kind === 'image' && selLayer && (() => {
         const s = selLayer.vid ? null : stageSources[selLayer.slot], sw = s && (s.naturalWidth || s.videoWidth || s.width), sh = s && (s.naturalHeight || s.videoHeight || s.height);
         return <PhotoSheet sel={sel} layer={selLayer} commit={commitM} size={sw && sh ? { w: sw, h: sh } : null} onDone={() => setSheet(null)}/>;
       })()}
-      {sheet === 'anim' && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Animate</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body"><div className="ts-list">
-        {[{ id: '', name: 'None' }, ...motionsFor('image')].map(m => <button key={m.id} className={'ts-chip' + ((selLayer.motionId ?? '') === m.id ? ' on' : '')} onClick={() => { commitM(d => { const l = d.imageLayers[sel.i]; if (m.id) applyMotion(l, 'image', m, d.width, d.height); else clearMotion(l, 'image'); }); setTime(selLayer.start); setPlaying(true); }}>{m.name}</button>)}
+      {sheet === 'anim' && sel?.kind === 'image' && selLayer && <div className="ed-tsheet"><div className="ts-head"><b style={{ flex: 1 }}>Animate</b><button className="ts-done" onClick={() => setSheet(null)} aria-label="Done">✓</button></div><div className="ts-body">{trialBar}<div className="mt-grid">
+        <button className="ts-chip" onClick={()=>previewMotion({id:'',name:'None'})}>None</button>
+        {motionsFor('image').map(m=><MotionTile key={m.id} kind="image" motion={m} photo={previewPhoto} name={m.name} on={trial?trial.name===m.name:selLayer.motionId===m.id} onClick={()=>previewMotion(m)}/>)}
       </div></div></div>}
       {sheet === 'bg' && sel?.kind === 'image' && selLayer && <BackgroundSheet sel={sel} layer={selLayer} commit={commitM} onDone={() => setSheet(null)}/>}
       {sheet === 'tx' && sel?.kind === 'image' && (() => {
@@ -1305,6 +1326,10 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {sel.kind === 'image' && tool('Background', ImageIcon, () => setSheet(v => (v === 'bg' ? null : 'bg')), sheet === 'bg')}
           {sel.kind === 'image' && tool('Transition', Shuffle, () => setSheet(v => (v === 'tx' ? null : 'tx')), sheet === 'tx')}
         </> : !mobile ? <>
+          {tool('Filters',Blend,()=>setSheet('filt'),sheet==='filt')}
+          {tool('Stickers',Sticker,openStickers,sheet==='stickers')}
+          {tool('Sound',Music,()=>setSheet('snd-add'),sheet==='snd-add')}
+          {hasClip&&tool('Paste',ClipboardPaste,act.paste)}
           {tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{tool('Canvas', Maximize, () => setSheet(v => (v === 'canvas' ? null : 'canvas')), sheet === 'canvas')}
         </> : <>
           {tabTool('media', 'Media', ImageIcon)}{hasClip && tool('Paste', ClipboardPaste, act.paste)}{tool('Audio', Music, () => setSheet(v => (v === 'snd-add' ? null : 'snd-add')), sheet === 'snd-add')}{tool('Text', TypeIcon, addText)}{tool('Sticker', Sticker, openStickers, sheet === 'stickers')}{tool('Overlay', PictureInPicture2, () => document.getElementById('ed-overlay')?.click())}{tool('Effects', Sparkles, () => setSheet(v => (v === 'fxs' ? null : 'fxs')), sheet === 'fxs')}{tool('Edit', SlidersHorizontal, () => { const item = trackItem('media'); if (!item) return openTab('media'); setPlaying(false); setSel(item); })}{tool('Split', Scissors, act.split)}{tool('Captions', Captions, () => setSheet(v => (v === 'cap' ? null : 'cap')), sheet === 'cap')}{tool('AI voice', AudioWaveform, () => setSheet(v => (v === 'ai' ? null : 'ai')), sheet === 'ai')}{hasReel && tabTool('reel', 'Reference', Clapperboard)}{tool('Canvas', Maximize, () => { setSel(null); setSheet(v => (v === 'canvas' ? null : 'canvas')); }, sheet === 'canvas')}{tool('Size', Ratio, () => { setSel(null); setSheet(v => (v === 'size' ? null : 'size')); }, sheet === 'size')}{tabTool('presets', 'Presets', Layers)}{tabTool('layers', 'Layers', PanelLeft)}

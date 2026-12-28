@@ -1,36 +1,31 @@
-import { useEffect, useRef } from 'react';
-import { getTemplateBody } from '../templates/catalog';
-import { renderFrame } from '../engine/renderer';
-import { demoSources } from '../demo/demoImages';
-
-const PW = 300; // default canvas width in px (cards are ~210-260 px wide; sharp on retina, cheap to draw)
-
-/** Small looping preview of a template with demo photos. Mounted only while a card is hovered; stops and frees everything on unmount. */
-export default function TemplatePreview({ id, onReady, width = PW, maxLoop = 12 }) {
-    const cv = useRef(null);
-    useEffect(() => {
-        let on = true, raf = 0;
-        getTemplateBody(id).then(async (tpl) => {
-            if (!on) return;
-            const fonts = [...(tpl.fonts ?? []), ...new Set((tpl.textLayers ?? []).map(l => l.font && `400 100px ${l.font}`).filter(Boolean))];
-            await Promise.all(fonts.map(f => document.fonts.load(f))).catch(() => { });
-            if (!on) return;
-            const c = cv.current, W = tpl.width, H = tpl.height;
-            c.width = width; c.height = Math.round(width * (H / W));
-            const ctx = c.getContext('2d'), src = demoSources(tpl.requiredImages, tpl.cutouts ?? 0);
-            const loop = Math.min(tpl.duration, maxLoop); // card previews are a short teaser
-            let t0 = 0; onReady?.();
-            const tick = (now) => {
-                t0 ||= now;
-                const t = Math.min(((now - t0) / 1000) % loop, tpl.duration - 1 / tpl.fps);
-                ctx.save(); ctx.scale(c.width / W, c.height / H);
-                renderFrame(ctx, tpl, src, t);
-                ctx.restore();
-                raf = requestAnimationFrame(tick);
-            };
-            raf = requestAnimationFrame(tick);
-        }).catch(() => { /* preview is optional: keep showing the thumbnail */ });
-        return () => { on = false; cancelAnimationFrame(raf); };
-    }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-    return <canvas ref={cv} className="thumb-live" width={width} height={width}/>;
+import {useEffect,useRef} from 'react';
+import {API} from '../templates/apiConfig';
+export default function TemplatePreview({t,ready,fail}){
+ const canvas=useRef(null);
+ useEffect(()=>{
+  let alive=true,raf=0,last=-1;
+  const img=new Image();
+  const stop=()=>{alive=false;clearTimeout(timer);cancelAnimationFrame(raf);img.onload=img.onerror=null;img.removeAttribute('src')};
+  function error(){if(alive){stop();fail()}}
+  const timer=setTimeout(error,14000);
+  img.onerror=error;
+  img.onload=()=>{
+   if(!alive)return;
+   const c=canvas.current,w=img.naturalWidth/8,h=img.naturalHeight/8;
+   if(!Number.isInteger(w)||!Number.isInteger(h)||!w||!h)return error();
+   c.width=w;c.height=h;
+   const ctx=c.getContext('2d'),start=performance.now(),period=1000*Math.min(6.4,Number(t.duration)||6.4);
+   function tick(now){
+    if(!alive)return;
+    const i=Math.floor(((now-start)%period)*64/period);
+    try{if(i!==last){ctx.drawImage(img,(i%8)*w,Math.floor(i/8)*h,w,h,0,0,w,h);if(last<0){clearTimeout(timer);ready()}last=i}}
+    catch{return error()}
+    raf=requestAnimationFrame(tick);
+   }
+   tick(start);
+  };
+  if(!API)error();else img.src=API+'/templates/'+encodeURIComponent(t.id)+'/preview.jpg?rev=2&v='+encodeURIComponent(t.v??0);
+  return stop;
+ },[t.id,t.v,t.duration,ready,fail]);
+ return <canvas ref={canvas} className="pulse-frame" aria-hidden="true"/>;
 }

@@ -1,8 +1,11 @@
+import {compose} from './art';
 import { GRADIENTS, lookValues } from './presets';
 import { drawLayers, prepare } from './edit';
 import { tone } from './tone';
 import { applyGrade } from './grades';
-import { collage, frame, pro } from './pro';
+import {colour} from './selective';
+import {arrange} from './layout';
+import { frame, pro } from './pro';
 
 export const FRESH = { rot: 0, flip: false, crop: { x: 0, y: 0, w: 1, h: 1 }, filter: 'none', brightness: 0, contrast: 0, saturation: 0, warmth: 0, tint: 0, fade: 0, vignette: 0, sharpen: 0, grain: 0, look: null, lookAmount: 100, grad: null, grade: null, tone: {}, enhance: false, hd: false, smooth: 0, curve: [0, 0, 0, 0, 0], hsl: {}, frame: null, collage: null, bgRemoved: false, bgColor: null, strokes: [], layers: [], texts: [] };
 // filters saved by the first version of the editor
@@ -86,6 +89,7 @@ export function draw(cv, bmp, s, max, full = false, scale = 1, assets = {}) {
     ctx.translate(-c.x * W * k + (W * k) / 2, -c.y * H * k + (H * k) / 2);
     if (s.flip) ctx.scale(-1, 1);
     ctx.rotate((s.rot * Math.PI) / 2);
+    const matrix=ctx.getTransform();
     ctx.drawImage(src, (-bmp.width * k) / 2, (-bmp.height * k) / 2, bmp.width * k, bmp.height * k);
     ctx.restore();
     let shape = null; // keeps gradients and vignette off transparent areas
@@ -95,11 +99,14 @@ export function draw(cv, bmp, s, max, full = false, scale = 1, assets = {}) {
     tone(ctx, cv.width, cv.height, s);
     if (s.grade) { const img = ctx.getImageData(0, 0, cv.width, cv.height); applyGrade(img.data, s.grade); ctx.putImageData(img, 0, 0); }
     overlays(ctx, cv.width, cv.height, s);
+    compose(ctx,cv.width,cv.height,s);
+    colour(ctx,s,assets.mask,matrix,bmp.width*k,bmp.height*k);
     if (shape) { ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(shape, 0, 0); ctx.restore(); }
     if (s.bgColor) { ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = s.bgColor; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); }
     if (full) return;
-    if (s.collage) collage(ctx, cv.width, cv.height, s, assets.images);
+    if (s.collage) arrange(ctx, cv.width, cv.height, s, assets.images);
     else drawLayers(ctx, cv.width, cv.height, s.layers, assets.images);
+    if(s.colours?.All)colour(ctx,{colours:{Photo:s.colours.All}});
     frame(ctx, cv.width, cv.height, s.frame);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     for (const t of s.texts) {

@@ -13,8 +13,9 @@ const accept = (kind, exts) => [`${kind}/*`, ...exts.map(e => '.' + e)].join(','
 /** template.reel = "https://…" or { url, title } */
 export function reelOf(reel) {
     const url = String(reel?.url ?? reel ?? '');
-    if (!url.startsWith('https://')) return null;
-    const ig = url.match(/instagram\.com\/(?:reels?|p)\/([\w-]+)/), yt = url.match(/(?:youtu\.be\/|shorts\/|[?&]v=)([\w-]{11})/);
+    let parsed;try{parsed=new URL(url)}catch{return null};if(parsed.protocol!=='https:'||parsed.username||parsed.password)return null;
+    const host=parsed.hostname.toLowerCase(), ig=['instagram.com','www.instagram.com'].includes(host)?parsed.pathname.match(/^\/(?:reels?|p)\/([\w-]+)/):null;
+    const yt=['youtube.com','www.youtube.com','m.youtube.com','youtu.be'].includes(host)?url.match(/(?:youtu\.be\/|shorts\/|[?&]v=)([\w-]{11})/):null;
     const video = /\.(mp4|webm|mov)(\?|$)/i.test(url) || url.includes('/video/upload/');
     const frame = ig ? `https://www.instagram.com/reel/${ig[1]}/embed` : yt ? `https://www.youtube.com/embed/${yt[1]}` : null;
     return { url, title: reel?.title, video, frame };

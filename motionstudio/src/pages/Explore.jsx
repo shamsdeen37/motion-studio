@@ -5,6 +5,7 @@ import { SORT_OPTIONS } from '../templates/catalog';
 import { labelOf } from '../templates/meta';
 import { useMeta, usePage } from '../hooks/useCatalog';
 import TemplateCard from '../components/TemplateCard';
+import CatalogState from '../components/CatalogState';
 import { AdSlot } from '../components/Layout';
 import '../styles/explore.css';
 
@@ -29,7 +30,7 @@ function Chips({ title, items, value, onPick, allLabel = 'All' }) {
 export default function Explore() {
     const [sp, setSp] = useSearchParams();
     const p = Object.fromEntries(KEYS.map(k => [k, sp.get(k) ?? '']));
-    const { meta } = useMeta();
+    const { meta, error:metaError } = useMeta();
     const [q, setQ] = useState(p.q), top = useRef(null);
     const set = (patch) => {
         const next = new URLSearchParams(sp);
@@ -48,6 +49,7 @@ export default function Explore() {
 
     const { data, loading, error } = usePage({ cat: p.cat, fest: p.fest, lang: p.lang, q: p.q, dur: p.dur, sort: p.sort || 'trending', page: +p.page || 1, size: SIZE });
     const tax = meta?.taxonomy, counts = meta?.counts;
+    const statusError=error||metaError;
     // nothing searched or filtered: show the library grouped by category
     const browsing = !KEYS.slice(0, 5).some(k => p[k]) && !p.page;
     const all = usePage({ sort: p.sort || 'trending', page: 1, size: 10000 }); // cached listing, no extra server request
@@ -63,30 +65,33 @@ export default function Explore() {
     const active = KEYS.slice(0, 5).some(k => p[k]);
     const from = data && data.total ? (data.page - 1) * SIZE + 1 : 0;
 
-    return (<div className="wrap sec" ref={top}>
-    <h2>Templates</h2>
+    return (<div className="wrap sec ms3-explore" ref={top}>
+    <h1>Explore templates</h1>
     <label className="bigsearch"><Search size={18}/><input className="in" type="search" aria-label="Search templates" placeholder="Search by name, occasion or festival" value={q} onChange={e => setQ(e.target.value)}/></label>
     <Chips title="Category" items={cats} value={p.cat} onPick={v => set({ cat: v })}/>
     {fests.length > 0 && <Chips title="Festival" items={fests} value={p.fest} onPick={v => set({ fest: v })} allLabel="Any"/>}
     <div className="filters">
       <div className="seg">{[['', 'All'], ...(tax?.languages ?? []).map(l => [l.id, l.label])].map(([id, n]) => <button key={id} className={p.lang === id ? 'on' : ''} onClick={() => set({ lang: id })}>{n}{id && counts ? <small>{counts.lang[id] ?? 0}</small> : null}</button>)}</div>
-      <select className="in" value={p.dur} onChange={e => set({ dur: e.target.value })}><option value="">Any duration</option>{[15, 20, 30, 45, 60].map(d => <option key={d} value={d}>{d}s</option>)}</select>
-      <select className="in" value={p.sort || 'trending'} onChange={e => set({ sort: e.target.value })}>{SORT_OPTIONS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+      <select className="in" aria-label="Duration" value={p.dur} onChange={e => set({ dur: e.target.value })}><option value="">Any duration</option>{[15, 20, 30, 45, 60].map(d => <option key={d} value={d}>{d}s</option>)}</select>
+      <select className="in" aria-label="Sort templates" value={p.sort || 'trending'} onChange={e => set({ sort: e.target.value })}>{SORT_OPTIONS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
     </div>
 
-    {error && browsing && <p className="err">Could not load templates. <button className="btn ghost sm" onClick={() => location.reload()}>Retry</button></p>}
-    {browsing && !data && !error && <p role="status">Loading…</p>}
+    {(statusError||all.error)&&browsing&&<CatalogState error={statusError||all.error}/>}
+    {browsing&&all.data?.stale&&<CatalogState stale/>}
+    {browsing&&all.data?.total===0&&!statusError&&!all.error&&<CatalogState empty/>}
+    {browsing&&!all.data&&!statusError&&!all.error&&<div className="ms3-skeletons" role="status" aria-label="Loading templates">{Array.from({length:5},(_,i)=><div key={i} className="card skel"/>)}</div>}
     {browsing ? groups.filter(g => g.items.length).map(g => <section key={g.id || 'more'} className="group">
       <header><h3>{g.title}</h3>{g.id && g.items.length > PER_GROUP && <button className="btn ghost sm" onClick={() => set({ cat: g.id })}>View all {g.items.length}</button>}</header>
-      <div className="grid">{(g.id ? g.items.slice(0, PER_GROUP) : g.items).map(t => <TemplateCard key={t.id} t={t} tax={tax}/>)}</div>
+      <div className="grid">{g.items.slice(0, PER_GROUP).map(t => <TemplateCard key={t.id} t={t} tax={tax}/>)}</div>
     </section>) : <>
     <div className="resbar">
       <span>{error ? '' : data ? (data.total ? `Showing ${from}–${from + data.items.length - 1} of ${data.total}` : '0 templates') : 'Loading…'}</span>
       {active && <button className="btn ghost sm" onClick={() => { setQ(''); setSp({}); }}><X size={13}/> Clear filters</button>}
     </div>
-    {error && <p className="err">Could not load templates. <button className="btn ghost sm" onClick={() => location.reload()}>Retry</button></p>}
+    {statusError&&<CatalogState error={statusError}/>}
+    {!statusError&&data?.stale&&<CatalogState stale/>}
     <div className={'grid' + (loading && data ? ' busy' : '')}>
-      {data ? data.items.map(t => <TemplateCard key={t.id} t={t} tax={tax}/>) : Array.from({ length: 12 }, (_, i) => <div key={i} className="card skel"/>)}
+      {data ? data.items.map(t => <TemplateCard key={t.id} t={t} tax={tax}/>) : !statusError&&Array.from({ length: 12 }, (_, i) => <div key={i} className="card skel"/>)}
     </div>
     {data && data.total === 0 && <p style={{ color: 'var(--m)' }}>No templates match. Try another category, festival or language.</p>}
     {data && data.pages > 1 && <nav className="pager" aria-label="Pages">

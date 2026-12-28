@@ -1,119 +1,74 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ChevronLeft, ChevronRight, Download, Film, Flame, Image as ImageIcon, LayoutTemplate, Search, Sparkles, Upload, Wand2 } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Film, Flame, Image as ImageIcon, LayoutTemplate, Search, Sparkles, ShieldCheck } from 'lucide-react';
 import { DEFAULT_COLORS, labelOf } from '../templates/meta';
 import { useMeta, usePage } from '../hooks/useCatalog';
 import TemplateCard from '../components/TemplateCard';
+import CatalogState from '../components/CatalogState';
 import Banner3D from '../components/Banner3D';
-import { AdSlot } from '../components/Layout';
 import '../styles/home.css';
 
-
-function Row({ icon: Icon, title, to, linkText = 'View all', children }) {
-    return (<section className="sec"><h2><span className="h-t">{Icon && <Icon size={20}/>} {title}</span><Link to={to}>{linkText} <ArrowRight size={14}/></Link></h2>{children}</section>);
+function Row({ title, to, linkText='View all', children }) {
+ return <section className="ms3-row"><header className="ms3-section-head"><h2>{title}</h2><Link to={to}>{linkText}<ArrowUpRight size={16}/></Link></header>{children}</section>;
+}
+/** Curated row metadata only. The catalog fetch is shared, never loads a timeline. */
+function HomeRow({row,tax,items}){
+ const strip=useRef(null);
+ const [kind,id]=String(row.source||'trending').split(':');
+ const eligible=items.filter(t=>kind==='trending'||(kind==='cat'?t.category:t.festival)===id);
+ const picked=(Array.isArray(row.ids)?row.ids:[]).map(x=>items.find(t=>t.id===x)).filter(Boolean);
+ if(row.order==='new')eligible.sort((a,b)=>b.added.localeCompare(a.added));
+ if(row.order==='az')eligible.sort((a,b)=>a.name.localeCompare(b.name));
+ const list=[...new Map([...picked,...(row.order==='manual'?[]:eligible)].map(t=>[t.id,t])).values()].slice(0,Math.max(1,Math.min(30,Number(row.count)||12)));
+ if(!list.length)return null;
+ const found=kind==='cat'?tax?.categories?.find(c=>c.id===id):tax?.festivals?.find(f=>f.id===id);
+ const title=row.title||(kind==='trending'?'Trending reels':found?labelOf(found):id||'Templates');
+ const single=row.layout!=='grid';
+ const to=kind==='trending'?'/explore':`/explore?${kind}=${encodeURIComponent(id||'')}`;
+ const scroll=dir=>strip.current?.scrollBy({left:dir*strip.current.clientWidth*.82,behavior:'smooth'});
+ return <section className="ms3-row">
+  <header className="ms3-section-head"><h2>{kind==='trending'&&<Flame size={21}/>} {title}</h2><Link to={to}>View all <ArrowUpRight size={16}/></Link>{single&&<div className="ms3-scroll-controls"><button type="button" onClick={()=>scroll(-1)} aria-label={`Scroll ${title} left`}><ChevronLeft size={19}/></button><button type="button" onClick={()=>scroll(1)} aria-label={`Scroll ${title} right`}><ChevronRight size={19}/></button></div>}</header>
+  <div className={single?'ms3-strip':'grid'} ref={strip}>{list.map(t=><TemplateCard key={t.id} t={t} tax={tax}/>)}</div>
+ </section>;
 }
 
-const MODES = [
-    { to: '/explore', icon: LayoutTemplate, title: 'Templates', text: 'Add your photos, video and music to a ready-made edit.' },
-    { to: '/studio', icon: Film, title: 'Video editor', text: 'Start a blank project or reopen a saved one.' },
-    { to: '/photo', icon: ImageIcon, title: 'Photo editor', text: 'Crop, filter and add text to a photo.' },
-];
-
-/** One home row: the admin's chosen templates first, then automatic ones up to the count. */
-function HomeRow({ row, tax }) {
-    const { data } = usePage({ sort: 'trending', page: 1, size: 1000 }); // cached listing
-    const strip = useRef(null);
-    const scroll = (dir) => strip.current.scrollBy({ left: dir * strip.current.clientWidth * 0.85, behavior: 'smooth' });
-    const [kind, id] = row.source.split(':');
-    const all = data?.items ?? [];
-    const pool = all.filter(t => kind === 'trending' || (kind === 'cat' ? t.category : t.festival) === id);
-    const picked = (row.ids ?? []).map(x => all.find(t => t.id === x)).filter(Boolean);
-    if (row.order === 'new') pool.sort((a, b) => String(b.added).localeCompare(String(a.added)));
-    if (row.order === 'az') pool.sort((a, b) => a.name.localeCompare(b.name));
-    const list = [...picked, ...(row.order === 'manual' ? [] : pool.filter(t => !picked.includes(t)))].slice(0, row.count || 12);
-    const found = kind === 'cat' ? tax?.categories.find(c => c.id === id) : tax?.festivals.find(f => f.id === id);
-    const title = row.title || (kind === 'trending' ? 'Trending' : found ? labelOf(found) : id);
-    const single = row.layout !== 'grid';
-    if (data && !list.length) return null;
-    return (<section className="hm-row">
-        <div className="hm-head">
-            <h2>{kind === 'trending' && <Flame size={20}/>} {title}</h2>
-            <Link to={kind === 'trending' ? '/explore' : `/explore?${kind}=${id}`}>View more</Link>
-            {single && <><button onClick={() => scroll(-1)} aria-label={`Scroll ${title} left`}><ChevronLeft size={18}/></button>
-                <button onClick={() => scroll(1)} aria-label={`Scroll ${title} right`}><ChevronRight size={18}/></button></>}
-        </div>
-        <div className={single ? 'hm-strip' : 'grid'} ref={strip}>{data ? list.map(t => <TemplateCard key={t.id} t={t} tax={tax}/>) : Array.from({ length: 5 }, (_, i) => <div key={i} className="card skel"/>)}</div>
-    </section>);
-}
-
-export default function Home() {
-    const nav = useNavigate();
-    const [q, setQ] = useState('');
-    const { meta } = useMeta();
-    const trending = usePage({ sort: 'trending', page: 1, size: 8 });  // all three read the cached listing in the browser:
-    const fresh = usePage({ sort: 'new', page: 1, size: 4 });            // no extra server requests
-    const tamil = usePage({ lang: 'ta', sort: 'trending', page: 1, size: 4 });
-    const tax = meta?.taxonomy, counts = meta?.counts;
-    const fests = tax ? tax.festivals.filter(f => counts.festival[f.id]) : [];
-    const cats = tax ? tax.categories.filter(c => c.id !== 'trending' && counts.category[c.id]) : [];
-    const go = (e) => { e.preventDefault(); nav(q.trim() ? `/explore?q=${encodeURIComponent(q.trim())}` : '/explore'); };
-
-    return (<>
-    <section className="hero2"><div className="wrap hero2-in">
-      <div className="hero2-copy">
-        <span className="chip"><Sparkles size={10}/> Free · no sign-up · your photos never leave your device</span>
-        <h1>Make a stunning video <span className="grad">in minutes</span></h1>
-        <p>Pick an animated template, drop in your photos, and export an MP4 for short videos and WhatsApp status.</p>
-        <form className="hero-search" onSubmit={go}>
-          <Search size={17}/>
-          <input className="in" value={q} onChange={e => setQ(e.target.value)} placeholder="Search — Pongal, birthday, பொங்கல்…" aria-label="Search templates"/>
-          <button className="btn">Search</button>
-        </form>
-        <div className="quick">
-          <span>Popular:</span>
-          {fests.slice(0, 4).map(f => <Link key={f.id} className="cat" to={`/explore?fest=${f.id}`}>{labelOf(f)}</Link>)}
-          {cats.slice(0, 3).map(c => <Link key={c.id} className="cat" to={`/explore?cat=${c.id}`}>{labelOf(c)}</Link>)}
-        </div>
-        <div className="stats">
-          <div><b>{meta ? meta.total : '–'}</b><span>templates</span></div>
-          <div><b>{tax ? tax.languages.length : '–'}</b><span>languages</span></div>
-          <div><b>MP4</b><span>HD export</span></div>
-        </div>
+export default function Home(){
+ const nav=useNavigate(),[q,setQ]=useState('');
+ const {meta,error:metaError}=useMeta();
+ const page=usePage({sort:'trending',page:1,size:10000});
+ const tax=meta?.taxonomy,counts=meta?.counts;
+ const cats=tax?.categories?.filter(c=>c.id!=='trending'&&counts?.category[c.id])||[];
+ const fests=tax?.festivals?.filter(f=>counts?.festival[f.id])||[];
+ const items=page.data?.items||[], error=metaError||page.error;
+ const rows=Array.isArray(tax?.homeRows)&&tax.homeRows.length?tax.homeRows:[{source:'trending',ids:tax?.trending,count:12},...cats.slice(0,5).map(c=>({source:'cat:'+c.id,count:12}))];
+ const fresh=[...items].sort((a,b)=>b.added.localeCompare(a.added)).slice(0,4);
+ const tamil=items.filter(t=>t.lang==='ta').slice(0,4);
+ const go=e=>{e.preventDefault();nav(q.trim()?'/explore?q='+encodeURIComponent(q.trim()):'/explore')};
+ return <div className="ms3-home">
+  <section className="ms3-hero wrap">
+    <div className="ms3-hero-shell">
+      <div className="ms3-hero-copy">
+        <h1>Cut to the<br/><span>good part.</span></h1>
+        <p>Pick a reel, add your photos and videos, then make the edit yours.</p>
+        <div className="ms3-hero-actions"><Link className="btn" to="/explore">Browse templates <ArrowUpRight size={19}/></Link><Link className="pulse-studio" to="/studio">Start from scratch <ArrowRight size={16}/></Link></div>
       </div>
-      <div className="hero2-demo">
-        <Banner3D/>
-      </div>
-    </div></section>
-
-    <div className="wrap home">
-      <div className="hm-modes">
-        {MODES.map(({ to, icon: Icon, title, text }) => <Link key={title} to={to} className="hm-mode"><Icon size={26}/><span><b>{title}</b><small>{text}</small></span><ArrowRight size={18}/></Link>)}
-      </div>
-      {(tax?.homeRows?.length ? tax.homeRows
-        : [{ source: 'trending', ids: tax?.trending, count: 12 }, ...cats.map(c => ({ source: `cat:${c.id}`, count: 20 }))]
-      ).map(r => <HomeRow key={r.key ?? r.source} row={r} tax={tax}/>)}
-      {fests.length > 0 && <Row title="Festivals" to="/explore" linkText="All templates">
-        <div className="tiles">{fests.map(f => { const [a, b] = f.colors ?? DEFAULT_COLORS; return (
-          <Link key={f.id} to={`/explore?fest=${f.id}`} className="tile" style={{ background: `linear-gradient(145deg,${a},${b})` }}>
-            <b>{labelOf(f)}</b><em>{labelOf(f, 'ta')}</em><small>{counts.festival[f.id]} templates</small>
-          </Link>); })}</div>
-      </Row>}
-
-      <AdSlot label="Homepage banner"/>
-
-      {tamil.data?.items.length > 0 && <Row title="தமிழ் templates" to="/explore?lang=ta">
-        <div className="grid">{tamil.data.items.map(t => <TemplateCard key={t.id} t={t} tax={tax}/>)}</div>
-      </Row>}
-
-      {meta?.total > 8 && fresh.data?.items.length > 0 && <Row icon={Sparkles} title="Just added" to="/explore?sort=new">
-        <div className="grid">{fresh.data.items.map(t => <TemplateCard key={t.id} t={t} tax={tax}/>)}</div>
-      </Row>}
-
-      <section className="sec"><h2><span className="h-t">How it works</span></h2><div className="steps3">
-        {[[Wand2, 'Pick a template', 'Hover any card to see it move with sample photos.'], [Upload, 'Add your photos', 'Replace the demo photos. Nothing is uploaded to a server.'], [Download, 'Export MP4', 'Rendered on your device, frame by frame, then downloaded.']].map(([Ic, h, d], i) =>
-          <div className="step3" key={i}><i>{i + 1}</i><Ic size={22} color="#8B5CF6"/><h3>{h}</h3><p>{d}</p></div>)}
-      </div></section>
-
-      <section className="cta"><h2>Ready to create?</h2><p>Choose a template and have your video in a few minutes.</p><Link to="/explore" className="btn">Browse all templates <ArrowRight size={16}/></Link></section>
-    </div></>);
+      <Banner3D/>
+    </div>
+  </section>
+  <div className="wrap ms3-content">
+    <section className="ms3-library-intro">
+      <h2>Discover</h2>
+      <form className="ms3-search" onSubmit={go}><Search size={18}/><input type="search" aria-label="Search templates" placeholder="Search" value={q} onChange={e=>setQ(e.target.value)}/><button aria-label="Submit search"><ArrowRight size={17}/></button></form>
+    </section>
+    {(cats.length>0||fests.length>0)&&<nav aria-label="Popular template categories" className="ms3-chips"><Link className="ms3-chip active" to="/explore">All templates</Link>{cats.slice(0,6).map(c=><Link key={c.id} className="ms3-chip" to={'/explore?cat='+encodeURIComponent(c.id)}>{labelOf(c)}</Link>)}{fests.slice(0,4).map(f=><Link key={f.id} className="ms3-chip" to={'/explore?fest='+encodeURIComponent(f.id)}>{labelOf(f)}</Link>)}</nav>}
+    {error?<CatalogState error={error}/>:page.loading&&!page.data?<div className="ms3-skeletons" aria-label="Loading templates" role="status">{Array.from({length:5},(_,i)=><div key={i} className="card skel"/>)}</div>:<>
+      {page.data?.stale&&<CatalogState stale/>}
+      {page.data&&items.length===0&&<CatalogState empty/>}
+      {items.length>0&&rows.filter(r=>r&&typeof r==='object').map((r,i)=><HomeRow key={r.key??(r.source+'-'+i)} row={r} tax={tax} items={items}/>)}
+      {fests.length>0&&<Row title="Festivals and celebrations" to="/explore" linkText="All templates"><div className="ms3-fests">{fests.slice(0,12).map(f=>{const [a,b]=f.colors??DEFAULT_COLORS;return <Link key={f.id} to={'/explore?fest='+encodeURIComponent(f.id)} style={{background:`linear-gradient(145deg,${a},${b})`}}><b>{labelOf(f)}</b><small>{counts.festival[f.id]} templates</small><ArrowUpRight size={17}/></Link>})}</div></Row>}
+      {tamil.length>0&&<Row title="தமிழ் templates" to="/explore?lang=ta"><div className="grid ms3-four">{tamil.map(t=><TemplateCard key={t.id} t={t} tax={tax}/>)}</div></Row>}
+      {items.length>12&&<Row title={<><Sparkles size={21}/> Just added</>} to="/explore?sort=new"><div className="grid ms3-four">{fresh.map(t=><TemplateCard key={t.id} t={t} tax={tax}/>)}</div></Row>}
+    </>}
+  </div>
+ </div>;
 }

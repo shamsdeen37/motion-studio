@@ -5,6 +5,7 @@ import './admin.css';
 import './library.css';
 import { withDefaults } from '../templates/taxonomyData';
 import { Avatar } from './CreatorBoard';
+import {reelOf} from '../editor/EntryGate';
 
 const STATUS = { review: 'In review', draft: 'Draft', approved: 'Live' };
 const nameOf = (c) => (typeof c?.label === 'string' ? c.label : c ? labelOf(c) : '');
@@ -73,7 +74,7 @@ export default function TemplateLibrary({ items, categories, isAdmin, actions, b
                     <div className="lib-info">
                         <strong title={t.id}>{t.name}</strong>
                         {isAdmin && <span><Avatar name={author(t)}/> {author(t)}</span>}
-                        {t.reel?.url || typeof t.reel === 'string' ? <a href={t.reel.url ?? t.reel} target="_blank" rel="noreferrer">Reference reel</a> : <span className="adm-muted">Reference: none</span>}
+                        {reelOf(t.reel) ? <a href={reelOf(t.reel).url} target="_blank" rel="noopener noreferrer">Reference reel</a> : <span className="adm-muted">Reference: none</span>}
                         <span className="adm-muted">Created {day(t.added)}</span>
                         <span className="adm-muted">{t.duration}s, {t.requiredImages} photos, {t.lang}</span>
                         {t.status === 'draft' && t.reviewNote && <span className="lib-note">Fix: {t.reviewNote}</span>}

@@ -1,18 +1,11 @@
+import WorkspaceHero from '../components/WorkspaceHero';
 import Loader from '../components/Loader';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { FORMATS, listProjects, newProject, putProject, removeProject } from '../editor/projects';
 import NameDialog from '../components/NameDialog';
 import ProjectCard from '../components/ProjectCard';
-
-function download(rec) {
-    const a = document.createElement('a');
-    const { thumb, ...data } = rec;
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-    a.download = `${rec.name.replace(/[^\w-]+/g, '-') || 'project'}.json`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 
 /** Where to reopen a project. A template edit with all its photos goes straight back into the editor. */
 function linkTo(rec) {
@@ -27,6 +20,7 @@ function linkTo(rec) {
 /** The free editor's start page: saved projects first, then make a new one. */
 export default function Studio() {
     const go = useNavigate();
+    const [search,setSearch]=useState(''),[sort,setSort]=useState('recent');
     const [list, setList] = useState(null), [error, setError] = useState('');
     const [adding, setAdding] = useState(false), [format, setFormat] = useState(0), [renaming, setRenaming] = useState(null);
     const refresh = () => listProjects().then(l => setList(l.filter(r => r.kind !== 'photo'))).catch(() => { setList([]); setError('This browser is blocking local storage, so projects cannot be saved.'); });
@@ -41,12 +35,16 @@ export default function Studio() {
         await putProject({ ...renaming, name }).catch(() => setError('Could not rename the project.'));
         setRenaming(null); refresh();
     }
-    return (<div className="wrap sec">
-        <div className="phead"><h1>Video editor</h1><button className="btn" onClick={() => setAdding(true)}><Plus size={16}/> New project</button></div>
+    const filtered=(list??[]).filter(r=>String(r.name??'Untitled').toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>sort==='name'?String(a.name??'').localeCompare(String(b.name??'')):b.updated-a.updated);
+    return (<div className="wrap sec work-home">
+        <WorkspaceHero><button className="btn" onClick={() => setAdding(true)}><Plus size={16}/> New project</button> <Link className="media-check" to="/compatibility">Check a media file</Link></WorkspaceHero>
+        <h2 className="work-title">Your projects</h2>
         {error && <p role="alert">{error}</p>}
-        {list === null ? <Loader/> : !list.length ? <p>No projects yet. Choose New project to start one. Your work is saved in this browser.</p> : <div className="pgrid">{list.map(rec => (
-            <ProjectCard key={rec.id} rec={rec} to={linkTo(rec)} detail={`${rec.project.width}×${rec.project.height}`} onRename={() => setRenaming(rec)} onDownload={() => download(rec)}
-                onDelete={() => { if (window.confirm(`Delete “${rec.name}”? This cannot be undone.`)) removeProject(rec).then(refresh); }}/>))}</div>}
+        {!!list?.length&&<div className="workspace-filters"><label><span>Find your projects</span><input className="in" type="search" placeholder="Search projects" value={search} onChange={e=>setSearch(e.target.value)}/></label><label><span>Sort by</span><select className="in" value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">Recently edited</option><option value="name">Name A–Z</option></select></label></div>}
+        {!!list?.length&&!filtered.length&&<p className="muted">No project matches that name.</p>}
+        {list === null ? <Loader/> : !list.length ? <p className="work-empty">No projects yet. Choose New project to start one. Your work is saved in this browser.</p> : <div className="pgrid">{filtered.map(rec => (
+            <ProjectCard key={rec.id} rec={rec} to={linkTo(rec)} detail={`${rec.project.width}×${rec.project.height}`} onRename={() => setRenaming(rec)}
+                onDelete={() => { if (window.confirm(`Delete “${rec.name}”? This cannot be undone.`)) removeProject(rec).then(refresh).catch(()=>setError('Could not delete this project. Try again.')); }}/>))}</div>}
         {adding && <NameDialog title="New video project" initial="My video" onSubmit={create} onCancel={() => setAdding(false)}>
             <label>Size<select className="in" value={format} onChange={e => setFormat(+e.target.value)}>{FORMATS.map(([label], i) => <option key={label} value={i}>{label}</option>)}</select></label>
         </NameDialog>}

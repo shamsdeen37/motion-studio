@@ -57,7 +57,7 @@ export default function TemplatePage({ templateId, recordId, recordName, onOpen,
             <section>
                 <h2>Music</h2>
                 <p>{music || 'No music added. This is optional.'}</p>
-                {reelUrl && <p>For the original song, download the music or video from the <a href={reelUrl} target="_blank" rel="noreferrer">reference reel</a>, then upload that file here.</p>}
+                {reelUrl && <p>Use the <a href={reelUrl} target="_blank" rel="noopener noreferrer">reference reel</a> for inspiration. Add music you have permission to use.</p>}
                 <Pick accept={['audio/*', 'video/*', ...[...AUDIO_EXT, ...VIDEO_EXT].map(e => '.' + e)].join(',')} icon={Music} onFiles={f => choose(f[0])}>Upload music or video</Pick>
                 {staged}
                 <MusicLibrary onPick={onMusic} template={template} limit={3} title="Or use royalty-free music"/>

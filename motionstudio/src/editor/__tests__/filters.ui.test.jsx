@@ -12,7 +12,8 @@ describe('FilterSheet', () => {
     it('shows category tabs and a thumbnail per look, and a click applies that look', () => {
         const commit = vi.fn();
         render(<FilterSheet items={[{ kind: 'image', i: 0 }]} layer={{ slot: 0 }} photo={null} time={0} commit={commit} onDone={() => { }} />);
-        expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Basic', 'Portrait', 'Life', 'Scenery', 'Food', 'Movie', 'Retro', 'Night', 'B&W', 'Colour']);
+        expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Gradient', 'Basic', 'Portrait', 'Life', 'Scenery', 'Food', 'Pro', 'Movie', 'Retro', 'Night', 'B&W', 'Colour']);
+        fireEvent.click(screen.getByRole('tab', { name: 'Basic' }));
         expect(screen.getAllByRole('button', { name: /^(Original|Clear|Vivid)$/ })).toHaveLength(3);
         fireEvent.click(screen.getByRole('tab', { name: 'Movie' }));
         fireEvent.click(screen.getByRole('button', { name: 'Teal cast' }));
@@ -36,14 +37,17 @@ describe('FilterSheet', () => {
         const d = doc(); d.imageLayers[0].filter = 'sepia(1)'; d.imageLayers[0].look = { id: 'sepia', k: 100 }; commit.mock.calls[0][0](d);
         expect(d.imageLayers[0].filter).toBeUndefined();
     });
-    it('effects tab lists every editor effect once and adds one where chosen', () => {
-        const commit = vi.fn();
-        render(<FilterSheet items={[]} layer={undefined} photo={null} time={1.5} commit={commit} onDone={() => { }} />);
+    it('effects tab lists every editor effect once and previews without committing', () => {
+        const commit = vi.fn(),previewFx=vi.fn();
+        render(<FilterSheet previewFx={previewFx} items={[]} layer={undefined} photo={null} time={1.5} commit={commit} onDone={() => { }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Effects' }));
         const names = screen.getAllByRole('button').map(b => b.getAttribute('aria-label')).filter(Boolean);
         for (const n of ['White flash', 'Camera shake', 'Glitch burst', 'Big text wall', 'Blur', 'Pixelate', 'Scanlines', 'Cinema bars', 'Colour tint', 'Zoom punch', 'Spotlight', 'Slices']) expect(names).toContain(n);
         fireEvent.click(screen.getByRole('button', { name: 'Pixelate' }));
-        const d = run(commit.mock.calls[0][0]); expect(d.effects[0]).toMatchObject({ type: 'pixelate', start: 1.5 });
+        expect(previewFx).toHaveBeenCalledWith(expect.objectContaining({fx:expect.objectContaining({type:'pixelate'})}),'playhead');
+        fireEvent.click(screen.getByRole('button',{name:'Scanlines'}));
+        expect(previewFx).toHaveBeenCalledTimes(2);
+        expect(commit).not.toHaveBeenCalled();
     });
     it('every look renders a thumbnail button', () => {
         render(<FilterSheet items={[]} layer={undefined} photo={null} time={0} commit={() => { }} onDone={() => { }} />);

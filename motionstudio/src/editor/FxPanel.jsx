@@ -12,6 +12,20 @@ const E = (id, icon, name, cat, fx) => ({ id, icon, name, cat, fx: { type: id, .
 const V = (id, type, icon, name, cat, fx) => ({ id, icon, name, cat, fx: { type, ...fx } }); // a variant: same engine type, different look
 export const FX_CATS = [['all', 'All'], ['camera', 'Camera'], ['glitch', 'Glitch'], ['color', 'Colour'], ['light', 'Light'], ['blur', 'Blur'], ['fun', 'Fun'], ['film', 'Film']];
 export const EFFECTS = [
+    V('v2-aqua','tint','◈','Aqua atmosphere','color',{duration:1.8,intensity:.52,color:'#4ce2c9',blend:'soft-light',curve:'bell'}),
+    V('v2-amber','leak','☼','Amber flare','light',{duration:.85,intensity:.65,color:'#ffaf76',angle:28,curve:'bell'}),
+    V('v2-pulse','chroma','◫','Chromatic pulse','glitch',{duration:.4,intensity:.8,amount:.013,angle:35,curve:'pulse'}),
+    V('v2-vertical','motionblur','↕','Vertical speed','blur',{duration:.48,intensity:.84,amount:.055,angle:90,curve:'bell'}),
+    V('v2-night','vignette','◉','Night focus','film',{duration:2,intensity:.6,amount:.35,curve:'bell'}),
+    V('v2-horizon','drift','↗','Horizon drift','camera',{duration:2.4,intensity:.8,amount:.12,pan:.045,hold:true}),
+    V('ms-silk','wave','≈','Silk ripple','glitch',{duration:1.3,intensity:.65,amount:.014,curve:'bell'}),
+    V('ms-rows','hslice','▤','Six strip break','glitch',{duration:.42,intensity:.85,count:6,curve:'pulse'}),
+    V('ms-lens','zoomblur','◎','Lens rush','blur',{duration:.55,intensity:.85,amount:.31,curve:'decay'}),
+    V('ms-air','glow','☼','Soft bloom','light',{duration:2.3,intensity:.75,amount:.045,alpha:.52,curve:'bell'}),
+    V('ms-dust','sparkle','✦','Silver dust','fun',{duration:2.5,intensity:.85,count:55,color:'#dcecff',size:.014,seed:22}),
+    V('ms-brass','sparkle','✧','Brass glints','fun',{duration:1.4,intensity:.9,count:13,color:'#e8b270',size:.045,seed:15}),
+    V('ms-breath','zoom','⊕','Slow breath','camera',{duration:2.8,intensity:1,amount:.095,curve:'bell'}),
+    V('ms-kick','shake','≋','Beat kick','camera',{duration:.19,intensity:1,amount:23,rotate:1.1,cover:true,curve:'decay'}),
     // ---- camera
     E('shake', '≋', 'Shake', 'camera', { duration: 0.35, intensity: 1.2, cover: true }),
     V('earthquake', 'shake', '⌇', 'Earthquake', 'camera', { duration: 0.7, intensity: 1.3, amount: 70, rotate: 3, cover: true }),
@@ -101,12 +115,13 @@ function Card({ type, id, icon, name, title, on, onClick, thumb }) {
 const WHERE = [['playhead', 'At the playhead'], ['starts', 'Start of clip'], ['ends', 'End of clip']];
 
 /** mode 'effects' = the Effects tab on its own; otherwise the Transitions tab (Transitions + Filters). hasClip: a clip is selected, so "start / end of clip" make sense. */
-export default function FxPanel({ mode, hasClip, cut, dur, setDur, onTransition, onAll, onRemove, onEffect, onGrade, photo, nextPhoto, layer, onLook }) {
+export default function FxPanel({ trialBar,cancel,mode, hasClip, cut, dur, setDur, onTransition, onAll, onRemove, onEffect, onGrade, photo, nextPhoto, layer, onLook }) {
     const effectsOnly = mode === 'effects';
     const [all, setAll] = useState(false), [view, setView] = useState('tx'), [cat, setCat] = useState('all');
-    const [where, setWhere] = useState('playhead'), [stack, setStack] = useState(false);
+    const [where, setWhere] = useState('playhead');
     const place = hasClip ? where : 'playhead';
-    const shown = cat === 'all' ? EFFECTS : EFFECTS.filter(x => x.cat === cat);
+    const [search,setSearch]=useState('');
+    const shown=EFFECTS.filter(x=>(cat==='all'||x.cat===cat)&&[x.name,x.cat,x.fx.type].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
     return (<>
         {!effectsOnly && <div className="ed-subtabs">{[['tx', 'Transitions'], ['grade', 'Filters']].map(([id, n]) => <button key={id} className={view === id ? 'on' : ''} onClick={() => setView(id)}>{n}</button>)}</div>}
         {!effectsOnly && view === 'tx' && <>
@@ -120,10 +135,13 @@ export default function FxPanel({ mode, hasClip, cut, dur, setDur, onTransition,
         </div>
         </>}
         {effectsOnly && <>
-        <p className="ed-hint">Click an effect to try it (the next click replaces it, or turn on Stack to layer several), or drag it onto the timeline. It plays on a loop until you press pause.</p>
-        <div className="ed-chips">{(hasClip ? WHERE : WHERE.slice(0, 1)).map(([v, n]) => <button key={v} className={place === v ? 'on' : ''} onClick={() => setWhere(v)}>{n}</button>)}<button className={stack ? 'on' : ''} onClick={() => setStack(s => !s)}>{stack ? 'Stack: on' : 'Stack: off'}</button></div>
+        {trialBar}
+        <p className="ed-hint">Try a look, then Apply to keep it. Drag to place directly.</p>
+        <div className="ed-chips">{(hasClip ? WHERE : WHERE.slice(0, 1)).map(([v, n]) => <button key={v} className={place === v ? 'on' : ''} onClick={() => {cancel();setWhere(v)}}>{n}</button>)}</div>
+        <input className="in" type="search" aria-label="Search effects" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search effects"/>
+        {!shown.length&&<p role="status">No matches in this category.</p>}
         <div className="ed-chips" role="tablist">{FX_CATS.map(([id, n]) => <button key={id} role="tab" aria-selected={cat === id} className={cat === id ? 'on' : ''} onClick={() => setCat(id)}>{n}</button>)}</div>
-        <div className="ed-fxgrid">{shown.map(x => <Card key={x.id} type="fx" id={x.id} icon={x.icon} name={x.name} thumb={photo ? <FxThumb photo={photo} fx={x.fx} icon={x.icon} /> : undefined} onClick={(e) => onEffect(x.id, stack || e.shiftKey, place)} />)}</div>
+        <div className="ed-fxgrid">{shown.map(x => <Card key={x.id} type="fx" id={x.id} icon={x.icon} name={x.name} thumb={photo ? <FxThumb photo={photo} fx={x.fx} icon={x.icon} /> : undefined} onClick={() => onEffect(x,place)}  />)}</div>
         </>}
         {!effectsOnly && view === 'grade' && <>
         <p className="ed-hint">Applies to the selected photos, or all photos if none are selected.</p>

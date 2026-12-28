@@ -41,6 +41,20 @@ export const LOOK_CATEGORIES = [
 ];
 
 export const LOOKS = [
+    L('pro','v2-mint','Mint glass',{con:1.12,sat:.95,bri:1.035},[['#3ba9a1','soft-light',.19]]),
+    L('pro','v2-sunset','Sunset copper',{con:1.15,sat:1.13,bri:1.02},[['#ff9255','soft-light',.22]]),
+    L('pro','v2-paper','Soft paper',{con:.92,sat:.74,bri:1.1},[['#f1e8d8','screen',.08]]),
+    L('movie','v2-metro','Metro blue',{con:1.21,sat:.68,bri:.94},[['#2873a4','soft-light',.23]]),
+    L('movie','v2-monochrome','Studio noir',{g:1,con:1.32,bri:1.02}),
+    L('movie','v2-honey','Honey light',{con:1.04,s:.15,bri:1.08},[['#ffca80','soft-light',.2]]),
+    L('pro','ms-coast','Coral coast',{con:1.13,sat:1.12,bri:1.035},[['#1a909b','soft-light',.24],['#ff9970','screen',.10]]),
+    L('pro','ms-dusk','Velvet dusk',{con:1.19,sat:.82,bri:.96},[['#382963','screen',.2],['#efb8df','soft-light',.23]]),
+    L('pro','ms-pearl','Pearl white',{con:.95,sat:.77,bri:1.09},[['#cde9f8','screen',.11]]),
+    L('pro','ms-copper','Copper film',{con:1.2,s:.23,sat:1.08},[['#b95734','soft-light',.26]]),
+    L('movie','ms-rain','Rain glass',{con:1.13,bri:.92,sat:.63},[['#3072ad','soft-light',.35]]),
+    L('movie','ms-gold','Golden hour',{bri:1.07,s:.18,con:1.09},[['#ffac46','soft-light',.28]]),
+    L('movie','ms-lime','Lime noir',{g:.72,con:1.32},[['#a3c388','multiply',.28]]),
+    L('movie','ms-rose','Rose negative',{s:.11,con:1.06,sat:.98},[['#fb639d','soft-light',.25]]),
     // ---- Basic
     L('basic', 'clear', 'Clear', { con: 1.1, sat: 1.1, bri: 1.03 }),
     L('basic', 'natural', 'Natural', { con: 1.04, sat: 1.08, bri: 1.02 }),

@@ -4,7 +4,7 @@
 /* the frames: each takes a turn at left, front and right */
 .ldr-deck{position:relative;width:220px;height:150px}
 .ldr-deck i{position:absolute;left:50%;top:0;width:84px;height:150px;margin-left:-42px;border-radius:14px;overflow:hidden;border:2px solid #fff3;background:linear-gradient(160deg,var(--p),var(--a));box-shadow:0 14px 34px #000a;animation:ldr-shuffle 2.4s cubic-bezier(.7,0,.2,1) infinite}
-.ldr-deck i:nth-child(2){background:linear-gradient(160deg,#22d3ee,var(--p))}
+.ldr-deck i:nth-child(2){background:linear-gradient(160deg,#d7ff54,var(--p))}
 .ldr-deck i:nth-child(3){background:linear-gradient(160deg,var(--a),#f59e0b)}
 /* a small landscape inside each frame: sun and hills */
 .ldr-deck u{position:absolute;inset:0;background:radial-gradient(circle at 68% 26%,#fff 0 10px,#fff4 11px 16px,transparent 17px)}

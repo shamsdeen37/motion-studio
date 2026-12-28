@@ -1,17 +1,23 @@
-import { Link, NavLink, Outlet } from 'react-router-dom';
-import { Clapperboard } from 'lucide-react';
-export function AdSlot({ label }) {
-    // Replace with an AdSense <ins> unit once a real publisher/ad-unit ID is configured.
-    return <div className="ad">Ad placeholder · {label}</div>;
-}
-export default function Layout() {
-    return (<>
-    <header className="nav"><div className="wrap">
-      <Link to="/" className="logo"><Clapperboard color="#8B5CF6"/> Motion<span className="grad">Studio</span></Link>
-      <nav><NavLink to="/" end>Home</NavLink><NavLink to="/explore">Templates</NavLink><NavLink to="/studio">Video editor</NavLink><NavLink to="/photo">Photo editor</NavLink><NavLink to="/about">About</NavLink></nav>
-      <Link to="/explore" className="btn sm">Browse</Link>
-    </div></header>
-    <Outlet />
-    <footer className="foot"><div className="wrap"><span>© MotionStudio · Videos render on your device.</span><Link to="/about">About</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></div></footer>
-  </>);
+import {Link,NavLink,Outlet,useLocation} from 'react-router-dom';
+import {useState,useEffect,useRef} from 'react';
+import {Plus,Film,Image as Photo,LayoutGrid,House,ShieldCheck,ChevronDown} from 'lucide-react';
+export function AdSlot(){return null}
+const nav=[['/','Home',House],['/explore','Templates',LayoutGrid],['/studio','Video editor',Film],['/photo','Photo editor',Photo]];
+function Brand(){return <Link className="logo" to="/" aria-label="Motion Studio home"><img src={import.meta.env.BASE_URL+'favicon.svg'} width="36" height="36" alt=""/><span>motion<span className="brand-accent">studio</span></span></Link>}
+export default function Layout(){
+ const [open,set]=useState(false),group=useRef(),toggle=useRef(),loc=useLocation();
+ useEffect(()=>set(false),[loc.key]);
+ useEffect(()=>{
+  const outside=e=>{if(!group.current?.contains(e.target))set(false)};
+  const key=e=>{if(open&&e.key==='Escape'){set(false);toggle.current?.focus()}};
+  document.addEventListener('pointerdown',outside);document.addEventListener('focusin',outside);document.addEventListener('keydown',key);
+  return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('focusin',outside);document.removeEventListener('keydown',key)};
+ },[open]);
+ return <><a className="skip-link" href="#main-content">Skip to content</a>
+ <header className="nav nova-nav"><div className="wrap"><Brand/>
+ <nav aria-label="Main navigation">{nav.map(([to,label,Icon])=><NavLink key={to} to={to} end={to==='/'}><Icon size={17} aria-hidden="true"/>{label}</NavLink>)}</nav>
+ <div ref={group} className="nova-create"><button ref={toggle} className="btn nav-cta" aria-expanded={open} aria-controls="create-options" onClick={()=>set(!open)}><Plus size={17}/>Create<ChevronDown size={14}/></button>
+ {open&&<div id="create-options">{nav.slice(1).map(([to,label,Icon],i)=><Link key={to} to={to}><Icon size={18}/>{['Use a template','Video project','Photo project'][i]}</Link>)}</div>}</div>
+ </div></header><main id="main-content" className="site-main"><Outlet/></main>
+ <footer className="foot"><div className="wrap"><Brand/><span className="footer-private"><ShieldCheck size={16}/> Editing runs on your device</span><nav aria-label="Footer"><Link to="/about">About</Link><Link to="/compatibility">Media support</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></nav></div></footer></>
 }

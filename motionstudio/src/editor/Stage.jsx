@@ -18,7 +18,7 @@ const isSel = (f, sel) => !!sel && f.kind === sel.kind && f.i === sel.i;
  */
 import MaskHandle from './MaskHandle';
 
-export default function Stage({ tpl, sources, time, playing, onPause, fontTick, sel, setSel, commit, begin, end, zoom = 1, autoKey = true, onEditText }) {
+export default function Stage({ tpl, sources, time, playing, onPause, fontTick, sel, setSel, commit, begin, end, zoom = 1, autoKey = true, safeGuides = false, onEditText }) {
     const box = useRef(null), cv = useRef(null), vp = useRef(null);
     const [avail, setAvail] = useState({ w: 0, h: 0 });
     const [guides, setGuides] = useState(null), [hover, setHover] = useState(null), [dragging, setDragging] = useState(false), [editing, setEditing] = useState(null);
@@ -32,7 +32,7 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
     // k = screen pixels per template pixel. "zoom" < 1 shrinks the preview inside the stage.
     const k = Math.max(0.02, Math.min((avail.w - 16) / W, (avail.h - 16) / H)) * zoom;
     const dw = Math.round(W * k), dh = Math.round(H * k);
-    const pw = Math.round(720 * (W / H)), ph = 720;
+    const ph = Math.max(1,Math.min(720,Math.round(1440*H/W))), pw = Math.max(1,Math.min(1440,Math.round(ph*W/H)));
     const t = Math.min(time, tpl.duration - 1 / tpl.fps);
 
     useEffect(() => {
@@ -176,6 +176,7 @@ export default function Stage({ tpl, sources, time, playing, onPause, fontTick, 
             onPointerDown={onDown} onPointerUp={onUp} onPointerMove={onMove} onPointerLeave={() => setHover(null)} onDoubleClick={onDbl}>
             <canvas ref={cv} width={pw} height={ph} />
             {!playing && sel?.kind === 'image' && tpl.imageLayers[sel.i]?.mask && <MaskHandle layer={tpl.imageLayers[sel.i]} index={sel.i} width={dw} height={dh} commit={commit}/>}
+            {!playing && safeGuides && <div className="safe-guide" aria-hidden="true"><i/><span>Safe area (approx.)</span></div>}
             {!playing && <svg className="ed-ov" viewBox={`0 0 ${W} ${H}`} width={dw} height={dh}>
                 {cam && <g>
                     <rect x={0} y={0} width={W} height={H} className="ed-cam view" vectorEffect="non-scaling-stroke" />

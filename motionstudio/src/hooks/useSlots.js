@@ -16,10 +16,31 @@ import { guarded } from '../cache/crashGuard';
  */
 export function useSlots(count, fillLimit = count, { demo = false, extra = null } = {}) {
     const noDemoFrom = extra ? extra.base : Infinity;
-    const demoFor = (i) => (demo && i < noDemoFrom ? demoSlot(i, i >= fillLimit) : null);
+    const demoFor = (i) => (demo && i < noDemoFrom ? demoSlot(i >= fillLimit ? i - fillLimit : i, i >= fillLimit) : null);
     const [slots, setSlots] = useState(() => Array.from({ length: count }, (_, i) => demoFor(i)));
     // the count grows when a photo is marked "background removed" while editing
     useEffect(() => { setSlots(p => (p.length >= count ? p : [...p, ...Array.from({ length: count - p.length }, (_, j) => demoFor(p.length + j))])); }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => {
+        if (!demo || !fillLimit || count <= fillLimit) return;
+        let live=true;
+        const people = [0,1,2].map(i => {
+            const img=new Image();
+            img.src=import.meta.env.BASE_URL+'brand/subject'+i+'.png';
+            return Promise.resolve().then(()=>img.decode()).then(()=>img);
+        });
+        Promise.all(people).then(images=>{
+            if(!live)return;
+            const paired=images.map((img,i)=>{
+                const c=document.createElement('canvas');c.width=360;c.height=576;
+                const g=c.getContext('2d'),bg=g.createLinearGradient(0,0,360,576);
+                bg.addColorStop(0,['#ffd4a5','#6483f4','#fa6b94'][i]);bg.addColorStop(1,['#8c2847','#26134c','#6d217c'][i]);
+                g.fillStyle=bg;g.fillRect(0,0,360,576);g.drawImage(img,0,0);
+                return {bitmap:c,demo:true,url:c.toDataURL('image/jpeg',.85)};
+            });
+            setSlots(old=>old.map((s,i)=>!s?.demo||i>=count?s:i<fillLimit?paired[i%3]:{bitmap:images[(i-fillLimit)%3],demo:true,url:images[(i-fillLimit)%3].src}));
+        }).catch(()=>{});
+        return ()=>{live=false};
+    },[demo,fillLimit,count]);
     const ref = useRef(slots);
     ref.current = slots;
     const free = (s) => { if (s && !s.demo) {

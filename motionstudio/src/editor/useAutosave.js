@@ -43,7 +43,7 @@ export function useAutosave({ meta, project, mediaId, slots, load, cutOf, autoMa
     async function flush() { // one write at a time; changes made meanwhile are written right after
         if (running.current) return;
         running.current = true;
-        while (latest.current) {
+        try { while (latest.current) {
             const { project: p, slots: s, updated, auto, off } = latest.current;
             latest.current = null;
             const files = fileRefs(meta.id, p, s, mediaId), keys = new Set(files.images.map(i => i.key));
@@ -54,12 +54,14 @@ export function useAutosave({ meta, project, mediaId, slots, load, cutOf, autoMa
                 if (await saveAudio(img.key, file)) stored.current.set(img.key, file); else ok = false;
             }
             try {
+                if(!ok) throw Error('Media write failed');
                 await putProject({ id: meta.id, name: meta.name, templateId: meta.templateId, updated, project: p, files, auto, off, thumb: thumb.current });
                 for (const key of [...stored.current.keys()]) if (!keys.has(key)) { stored.current.delete(key); deleteAudio(key); }
             } catch { ok = false; }
             setSaved(ok ? 'Saved on this device' : 'Not saved: browser storage is full or blocked');
         }
-        running.current = false;
+        } catch { setSaved('Save failed. Keep this tab open and back up your project.'); }
+        finally { running.current = false; }
     }
 
     useEffect(() => {

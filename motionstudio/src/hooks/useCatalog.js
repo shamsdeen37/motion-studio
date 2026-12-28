@@ -1,22 +1,29 @@
 import { useEffect, useState } from 'react';
-import { fetchPage, getTemplateBody, loadMeta, peekTemplateBody } from '../templates/catalog';
+import { CATALOG_REFRESH, fetchPage, getTemplateBody, loadMeta, peekTemplateBody } from '../templates/catalog';
+
+function useCatalogRevision(){
+    const [revision,set]=useState(0);
+    useEffect(()=>{const change=()=>set(n=>n+1);window.addEventListener(CATALOG_REFRESH,change);return()=>window.removeEventListener(CATALOG_REFRESH,change)},[]);
+    return revision;
+}
 
 export function useMeta() {
+    const revision=useCatalogRevision();
     const [s, set] = useState({ meta: null, error: null });
-    useEffect(() => { let on = true; loadMeta().then(meta => on && set({ meta, error: null }), error => on && set({ meta: null, error })); return () => { on = false; }; }, []);
+    useEffect(() => { let on = true; loadMeta().then(meta => on && set({ meta, error: null }), error => on && set({ meta: null, error })); return () => { on = false; }; }, [revision]);
     return s;
 }
 
 /** One page of listing results for the given filters. `data` keeps the previous page while the next one loads. */
 export function usePage(params) {
-    const key = JSON.stringify(params);
+    const key = JSON.stringify(params), revision=useCatalogRevision();
     const [s, set] = useState({ data: null, loading: true, error: null, key });
     useEffect(() => {
         let on = true;
         set(p => ({ ...p, loading: true, error: null }));
         fetchPage(JSON.parse(key)).then(data => on && set({ data, loading: false, error: null, key }), error => on && set(p => ({ ...p, loading: false, error })));
         return () => { on = false; };
-    }, [key]);
+    }, [key, revision]);
     return s;
 }
 

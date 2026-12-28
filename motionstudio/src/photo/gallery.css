@@ -1,0 +1,16 @@
+.art{margin:36px 0;min-width:0;width:100%}.artHead,.artTabs,.trial{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.artHead{justify-content:space-between}.artHead h2{font-size:clamp(23px,3vw,32px);letter-spacing:-.05em;margin:0}.artHead p{font-size:13px;color:#aaaab2;margin:7px 0}.artHead label{cursor:pointer}
+.artTabs{margin:15px 0}.art .artTabs button,.trial button{font:inherit;font-size:13px;background:#212125;color:white;border:1px solid #323236;border-radius:24px;padding:9px 14px;cursor:pointer}
+.art .artTabs button[aria-pressed=true],.trial button:last-child{color:#121215;background:#d7ff54}
+.artCards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.art .artTile{padding:0;min-width:0;border:none;position:relative;border-radius:16px;overflow:hidden;cursor:pointer;background:#17171a;color:white;display:block}
+.artTile canvas{width:100%;display:block;transition:transform .28s}.artTile:hover canvas{transform:scale(1.05)}
+.artTile span{display:block;position:absolute;bottom:0;left:0;width:100%;padding:32px 5px 12px;background:linear-gradient(transparent,#000c);font-size:13px;font-weight:600}
+.artTile[aria-pressed=true]{outline:2px solid #d7ff54;outline-offset:-2px}
+@media(max-width:900px){.artCards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.artCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.art.compact{margin:0}.compact .artTabs,.compact .artCards{display:flex;flex-wrap:nowrap;overflow:auto;margin:4px 0;padding:2px;gap:6px}.compact .artTile{flex:0 0 94px}.compact .artTile span{font-size:11px}.compact .artTabs button{padding:6px 10px;font-size:12px}
+.trial{position:sticky;top:0;z-index:3;background:#19191d;padding:9px;border-radius:12px;font-size:12px}.trial b{flex:1}
+body .pe .pe-tools .art .artTile:not(.btn){padding:0;flex:0 0 94px}
+body .pe .pe-tools .art button[aria-pressed=true]:not(.btn){border-color:#d7ff54;color:white}
+body .pe .pe-tools .trial button:last-child:not(.btn){background:#d7ff54;color:#111}
+body .pe .pe-tools:has(.art){display:block}

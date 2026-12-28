@@ -1,6 +1,10 @@
+import './fonts.js';
 import { createRoot } from 'react-dom/client';
 import App from './pages/App';
 import ErrorBoundary from './components/ErrorBoundary';
 import './styles/global.css';
 import './styles/responsive.css';
+import './styles/studio-theme.css';
+import './styles/refresh.css';
+import './styles/nova.css';
 createRoot(document.getElementById('root')).render(<ErrorBoundary><App /></ErrorBoundary>);

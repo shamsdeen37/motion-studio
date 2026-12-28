@@ -31,7 +31,7 @@ export async function checkPassword(pw, stored) {
 const DUMMY = await hashPassword('not-a-real-password'); // checked when the username does not exist, so timing does not reveal valid names
 
 export function passwordProblem(pw) {
-    if (typeof pw !== 'string' || pw.length < 8) return 'Password must be at least 8 characters.';
+    if (typeof pw !== 'string' || pw.length < 12) return 'Password must be at least 12 characters.';
     if (pw.length > 200) return 'Password is too long.';
     return null;
 }
@@ -50,34 +50,32 @@ export async function ensureUsers({ username = 'admin', password } = {}) {
         created_at    timestamptz not null default now(),
         last_login    timestamptz
     )`);
+    await pool.query('alter table users add column if not exists session_version integer not null default 1');
     // limited admins + per-account access (safe to run on every start)
     await pool.query(`alter table users add column if not exists permissions text[] not null default '{}'`);
-    await pool.query(`alter table users drop constraint if exists users_role_check, add constraint users_role_check check (role in ('admin','manager','creator'))`);
+    await pool.query(`do $$ begin
+      if not exists(select 1 from pg_constraint where conname='users_role_check' and conrelid='users'::regclass and pg_get_constraintdef(oid) like '%manager%') then
+        alter table users drop constraint if exists users_role_check, add constraint users_role_check check (role in ('admin','manager','creator'));
+      end if; end $$`);
     const { rows } = await pool.query("select 1 from users where role = 'admin' and active limit 1");
     if (rows.length) return { created: false };
+    const existing=await pool.query('select 1 from users limit 1');
+    if(existing.rows.length)throw Error('Existing accounts but no active full admin. Use operator recovery; bootstrap will not reset accounts.');
     if (!password) throw new Error('No admin account exists yet. Set ADMIN_PASSWORD (and optionally ADMIN_USERNAME) once so the first admin can be created.');
     const u = String(username).trim().toLowerCase();
     if (!USERNAME_RE.test(u)) throw new Error('ADMIN_USERNAME must be 3-32 characters: a-z, 0-9, _ . -');
     const pp = passwordProblem(password); if (pp) throw new Error('ADMIN_PASSWORD: ' + pp);
     await pool.query(
         `insert into users (username, display_name, role, password_hash) values ($1, $1, 'admin', $2)
-         on conflict (username) do update set role = 'admin', active = true, password_hash = excluded.password_hash`,
+         on conflict (username) do nothing`,
         [u, await hashPassword(password)]);
     return { created: true, username: u };
 }
 
-// Logged-in requests re-check the account, but at most once a minute per user, so a disabled creator is locked out quickly
-// without a database query on every call (matters for Neon's free tier).
-const seen = new Map(); // id -> { user, t }
-const TTL = 60_000;
-export const forget = (id) => seen.delete(id);
-export async function getActive(id) {
-    const c = seen.get(id);
-    if (c && Date.now() - c.t < TTL) return c.user;
-    const { rows } = await pool.query('select id, username, display_name, role, active, permissions from users where id = $1', [id]);
-    const user = rows[0]?.active ? pub(rows[0]) : null;
-    if (user) seen.set(id, { user, t: Date.now() }); else seen.delete(id);
-    return user;
+export async function getActive(id,version) {
+    if(!Number.isInteger(version))return null;
+    const {rows}=await pool.query('select id, username, display_name, role, active, permissions from users where id=$1 and active and session_version=$2',[id,version]);
+    return pub(rows[0])||null;
 }
 
 /** Returns the public user on success, null on any failure (unknown name, wrong password, disabled). */
@@ -87,7 +85,7 @@ export async function verifyLogin(username, password) {
     const ok = await checkPassword(password ?? '', r?.password_hash ?? DUMMY);
     if (!r || !ok || !r.active) return null;
     pool.query('update users set last_login = now() where id = $1', [r.id]).catch(() => { });
-    return pub(r);
+    return {...pub(r),session_version:r.session_version};
 }
 
 export async function listUsers() {
@@ -111,7 +109,11 @@ export async function createUser({ username, displayName, password, role = 'crea
 
 /** patch: { displayName?, role?, active?, password?, permissions? }. Never leaves the system without an active admin. */
 export async function updateUser(id, patch) {
-    const { rows } = await pool.query('select * from users where id = $1', [id]);
+    const client=await pool.connect();
+    try {
+    await client.query("begin");
+    await client.query("lock table users in share row exclusive mode");
+    const { rows } = await client.query('select * from users where id = $1', [id]);
     const cur = rows[0]; if (!cur) throw bad('User not found.', 404);
     const next = { role: patch.role ?? cur.role, active: patch.active ?? cur.active, name: patch.displayName ?? cur.display_name };
     if (!ROLES.includes(next.role)) throw bad('Role must be "admin", "manager" or "creator".');
@@ -120,12 +122,14 @@ export async function updateUser(id, patch) {
     let hash = cur.password_hash;
     if (patch.password !== undefined) { const p = passwordProblem(patch.password); if (p) throw bad(p); hash = await hashPassword(patch.password); }
     if (cur.role === 'admin' && cur.active && (next.role !== 'admin' || !next.active)) {
-        const n = (await pool.query("select count(*)::int as n from users where role = 'admin' and active and id <> $1", [id])).rows[0].n;
+        const n = (await client.query("select count(*)::int as n from users where role = 'admin' and active and id <> $1", [id])).rows[0].n;
         if (!n) throw bad('There must be at least one active admin.', 409);
     }
-    await pool.query('update users set display_name = $2, role = $3, active = $4, password_hash = $5, permissions = $6 where id = $1', [id, String(next.name).trim().slice(0, 80) || cur.username, next.role, next.active, hash, perms]);
-    forget(id);
+    await client.query('update users set display_name = $2, role = $3, active = $4, password_hash = $5, permissions = $6, session_version=session_version+1 where id = $1', [id, String(next.name).trim().slice(0, 80) || cur.username, next.role, next.active, hash, perms]);
+    await client.query("commit");
     return pub({ ...cur, display_name: String(next.name).trim() || cur.username, role: next.role, active: next.active, permissions: perms });
+    } catch(e){await client.query("rollback");throw e}finally{client.release()}
+
 }
 
 /** A user changing their own password. */
@@ -133,5 +137,5 @@ export async function changeOwnPassword(id, current, next) {
     const { rows } = await pool.query('select password_hash from users where id = $1', [id]);
     if (!rows[0] || !(await checkPassword(current ?? '', rows[0].password_hash))) throw bad('Current password is wrong.', 403);
     const p = passwordProblem(next); if (p) throw bad(p);
-    await pool.query('update users set password_hash = $2 where id = $1', [id, await hashPassword(next)]);
+    const changed=await pool.query('update users set password_hash=$2,session_version=session_version+1 where id=$1 and password_hash=$3',[id,await hashPassword(next),rows[0].password_hash]);if(!changed.rowCount)throw bad('Account changed. Sign in again.',409);
 }

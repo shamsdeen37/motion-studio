@@ -29,7 +29,16 @@ async function decode(file) {
         const { heicTo } = await import('heic-to');
         return createImageBitmap(await heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 }));
     }
-    throw new Error('This browser cannot open that picture.');
+    if (/tiff?/i.test(file.type)||['tif','tiff'].includes(ext(file))) {
+        if(file.size>40*1024*1024)throw Error('TIFF exceeds the 40 MB conversion limit.');
+        const {default:UTIF}=await import('utif');
+        const bytes=await file.arrayBuffer(), page=UTIF.decode(bytes)[0];
+        const w=Number(page?.t256?.[0]),h=Number(page?.t257?.[0]);
+        if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w*h>(isPhone?12000000:24000000)||Math.max(w,h)>16384)throw Error('Unsupported or oversized TIFF page.');
+        UTIF.decodeImage(bytes,page);
+        return createImageBitmap(new ImageData(new Uint8ClampedArray(UTIF.toRGBA8(page)),w,h));
+    }
+    throw new Error('This picture could not be decoded. Convert to JPEG, PNG or WebP and retry.');
 }
 
 async function shrinkLarge(file) {
@@ -52,7 +61,7 @@ export async function toUsableImage(file) {
     const src = await decode(file);
     const w = src.naturalWidth || src.width || 1024, h = src.naturalHeight || src.height || 1024;
     const k = Math.min(1, MAX_SIDE / Math.max(w, h));
-    const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     src.close?.();
     const opaque = /hei[cf]|tiff?|bmp|dng/i.test(`${file.type} ${ext(file)}`);

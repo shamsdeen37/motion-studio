@@ -2,7 +2,7 @@
 // Mounts the real Editor page and drives it like a user: drag in the preview, undo, select / delete keyframes.
 // Needs the dev dependencies `jsdom` and `@testing-library/react`.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { waitFor, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Editor from '../../pages/Editor';
 import { templates } from '../../templates';
@@ -12,6 +12,7 @@ const fakeCtx = () => new Proxy({ canvas: {} }, { get: (t, k) => k in t ? t[k] :
 const VIEW = { left: 100, top: 50, width: 540, height: 960 }; // template is 1080x1920 -> 0.5 px per template px
 
 beforeAll(async () => {
+    window.PointerEvent ??= class extends MouseEvent {};
     // the editor now loads its template over fetch; serve it from the bundled test copies and warm the cache so it renders synchronously
     globalThis.fetch = async (url) => { const t = templates.find(x => String(url).endsWith(`/${x.id}.json`)); return { ok: !!t, status: t ? 200 : 404, json: async () => t }; };
     await Promise.all(templates.map(x => getTemplateBody(x.id)));
@@ -32,8 +33,8 @@ const field = (label) => screen.getByText(label, { selector: 'label' }).parentEl
 const keys = (c) => c.container.querySelectorAll('.ed-key').length;
 
 describe('Editor UI', () => {
-    it('drags text in the preview, and one Ctrl+Z undoes the whole drag', () => {
-        const c = open(); scrub(c, 2);
+    it('drags text in the preview, and one Ctrl+Z undoes the whole drag', async () => {
+        const c = open(); await waitFor(() => expect(c.container.querySelector('.ed')).toBeTruthy()); scrub(c, 2);
         const vp = c.container.querySelector('.ed-viewport');
         fireEvent.pointerDown(vp, toClient(540, 1500));            // grab the text
         expect(field('Position Y').value).toBe('1500');             // selected -> inspector shows it
@@ -45,16 +46,17 @@ describe('Editor UI', () => {
         fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
         expect(+field('Position Y').value).toBe(1300);
     });
-    it('clicking empty space deselects; the handles appear for a selected element', () => {
-        const c = open(); scrub(c, 2);
+    it('clicking empty space deselects; the handles appear for a selected element', async () => {
+        const c = open(); await waitFor(() => expect(c.container.querySelector('.ed')).toBeTruthy()); scrub(c, 2);
         const vp = c.container.querySelector('.ed-viewport');
         fireEvent.pointerDown(vp, toClient(540, 1500)); fireEvent.pointerUp(window);
         expect(c.container.querySelectorAll('.ed-h-dot').length).toBe(5); // 4 corners + rotate
-        fireEvent.pointerDown(vp, toClient(60, 60)); fireEvent.pointerUp(window);
+        // The image fills the frame. Use the empty stage margin outside the image.
+        fireEvent.pointerDown(c.container.querySelector('.ed-canvaswrap'), toClient(60,60)); fireEvent.pointerUp(window,toClient(60,60));
         expect(c.container.querySelectorAll('.ed-h-dot').length).toBe(0);
     });
-    it('keyframes: add with K, select by clicking, delete with Del (the layer stays), undo brings it back', () => {
-        const c = open(); scrub(c, 2);
+    it('keyframes: add with K, select by clicking, delete with Del (the layer stays), undo brings it back', async () => {
+        const c = open(); await waitFor(() => expect(c.container.querySelector('.ed')).toBeTruthy()); scrub(c, 2);
         const vp = c.container.querySelector('.ed-viewport');
         fireEvent.pointerDown(vp, toClient(540, 1500)); fireEvent.pointerUp(window); // select the text
         const clips = () => c.container.querySelectorAll('.ed-clip').length;
@@ -70,8 +72,8 @@ describe('Editor UI', () => {
         fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
         expect(keys(c)).toBe(2);
     });
-    it('right-click on a keyframe deletes it; Delete with no key selected deletes the layer', () => {
-        const c = open(); scrub(c, 2);
+    it('right-click on a keyframe deletes it; Delete with no key selected deletes the layer', async () => {
+        const c = open(); await waitFor(() => expect(c.container.querySelector('.ed')).toBeTruthy()); scrub(c, 2);
         const vp = c.container.querySelector('.ed-viewport');
         fireEvent.pointerDown(vp, toClient(540, 1500)); fireEvent.pointerUp(window);
         fireEvent.keyDown(window, { key: 'k' }); scrub(c, 3.5); fireEvent.keyDown(window, { key: 'k' });
@@ -81,16 +83,16 @@ describe('Editor UI', () => {
         fireEvent.keyDown(window, { key: 'Delete' });                // nothing selected key-wise -> deletes the clip
         expect(c.container.querySelectorAll('.ed-clip').length).toBe(n - 1);
     });
-    it('panels can be hidden and shown', () => {
-        const c = open();
+    it('panels can be hidden and shown', async () => {
+        const c = open(); await waitFor(() => expect(c.container.querySelector('.ed')).toBeTruthy());
         expect(c.container.querySelector('.ed-left.off')).toBeNull();
         fireEvent.click(c.container.querySelector('button[title="Show / hide the media panel"]'));
         expect(c.container.querySelector('.ed-left.off')).not.toBeNull();
         fireEvent.click(c.container.querySelector('button[title="Show / hide the inspector"]'));
         expect(c.container.querySelector('.ed-right.off')).not.toBeNull();
     });
-    it('split cuts the selected clip at the playhead (S) and Ctrl+Z puts it back', () => {
-        const c = open(); scrub(c, 2);
+    it('split cuts the selected clip at the playhead (S) and Ctrl+Z puts it back', async () => {
+        const c = open(); await waitFor(() => expect(c.container.querySelector('.ed')).toBeTruthy()); scrub(c, 2);
         const vp = c.container.querySelector('.ed-viewport');
         fireEvent.pointerDown(vp, toClient(540, 1500)); fireEvent.pointerUp(window);
         const n = c.container.querySelectorAll('.ed-clip').length;
@@ -99,9 +101,9 @@ describe('Editor UI', () => {
         fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
         expect(c.container.querySelectorAll('.ed-clip').length).toBe(n);
     });
-    it('music: the clip + beat rows show, selecting it opens the Audio tab, Delete removes it, and nothing crashes', () => {
+    it('music: the clip + beat rows show, selecting it opens the Audio tab, Delete removes it, and nothing crashes', async () => {
         localStorage.setItem(`motionstudio:project:${tpl.id}`, JSON.stringify({ ...tpl, beats: [1, 2], audio: { name: 'song.mp3', start: 0, trimStart: 0, trimEnd: 8, fileDuration: 8, volume: 1, fadeIn: 0, fadeOut: 0 } }));
-        const c = open();
+        const c = open(); await waitFor(() => expect(c.container.querySelector('.ed')).toBeTruthy());
         expect(c.container.querySelector('.ed-audio')).not.toBeNull(); expect(c.container.querySelectorAll('.ed-beatm').length).toBe(2);
         fireEvent.pointerDown(c.container.querySelector('.ed-audio'), { clientX: 400, button: 0 }); fireEvent.pointerUp(window);
         expect(screen.getByText('Beats', { selector: 'h4', exact: false })).toBeTruthy();   // Audio tab is open

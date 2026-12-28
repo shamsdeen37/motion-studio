@@ -66,4 +66,4 @@
 .chart{border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}.adm .chart h3{margin:0 0 14px;font-size:15px}
 .hbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;margin-top:12px;font-size:13px}.hbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hbar i{grid-column:1/-1;height:8px;border-radius:9px;background:var(--p);min-width:2px}
-.bars.users i{background:#ec4899}
+.bars.users i{background:#ffba97}

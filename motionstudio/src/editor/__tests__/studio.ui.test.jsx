@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { fileRefs, newProject, getProject, putProject } from '../projects';
 import { StudioEditor } from '../../pages/Editor';
 
-vi.mock('../projects', async (orig) => ({ ...(await orig()), getProject: vi.fn(), putProject: vi.fn(async () => { }) }));
+vi.mock('../projects', async (orig) => ({ ...(await orig()), loadSaved: async id => { const rec = await getProject(id); return { rec, project: rec?.project }; }, getProject: vi.fn(), putProject: vi.fn(async () => { }) }));
 beforeAll(() => {
     window.PointerEvent ??= class extends MouseEvent {};
     const ctx = new Proxy({ canvas: {} }, { get: (t, k) => k in t ? t[k] : k === 'measureText' ? () => ({ width: 20 }) : String(k).startsWith('create') ? () => ({ addColorStop() { } }) : () => { }, set: () => true });

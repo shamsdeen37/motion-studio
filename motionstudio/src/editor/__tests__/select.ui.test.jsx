@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, expect, it } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { waitFor, cleanup, fireEvent, render } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Editor from '../../pages/Editor';
 import { templates } from '../../templates';
@@ -20,8 +20,9 @@ beforeAll(async () => {
 afterEach(() => { cleanup(); localStorage.clear(); });
 const at = (el) => parseFloat(el.style.left);
 
-it('ctrl-click selects several clips, dragging one moves them all, one undo restores', () => {
+it('ctrl-click selects several clips, dragging one moves them all, one undo restores', async () => {
     const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    await waitFor(() => expect(c.querySelector('[data-item]')).toBeTruthy());
     const q = (s) => c.querySelector(`[data-item="${s}"]`);
     fireEvent.keyDown(window, { key: 'a', ctrlKey: true });
     expect(c.querySelector('.ed-selbar b').textContent).toMatch(/selected/);
@@ -45,8 +46,9 @@ it('ctrl-click selects several clips, dragging one moves them all, one undo rest
     expect([at(q('image:0')), at(q('image:1'))]).toEqual(before);
 });
 
-it('adds a photo from the library and undoes it in one step', () => {
+it('adds a photo from the library and undoes it in one step', async () => {
     const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    await waitFor(() => expect(c.querySelector('[data-item]')).toBeTruthy());
     const count = () => c.querySelectorAll('[data-item^="image:"]').length, n = count();
     fireEvent.click(c.querySelector('[title^="Magnetic photo track"]'));
     fireEvent.click(c.querySelector('.ed-add'));
@@ -55,8 +57,9 @@ it('adds a photo from the library and undoes it in one step', () => {
     expect(count()).toBe(n);
 });
 
-it('adds a sound effect, selects it without crashing, and deletes it', () => {
+it('adds a sound effect, selects it without crashing, and deletes it', async () => {
     const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    await waitFor(() => expect(c.querySelector('[data-item]')).toBeTruthy());
     fireEvent.click([...c.querySelectorAll('.ed-tabs button')].find(b => b.textContent === 'Audio'));
     fireEvent.click(c.querySelector('[data-sfx="pop"]'));
     expect(c.querySelector('[data-item="sound:0"]')).not.toBeNull();
@@ -64,16 +67,18 @@ it('adds a sound effect, selects it without crashing, and deletes it', () => {
     expect(c.querySelector('[data-item="sound:0"]')).toBeNull();
 });
 
-it('hides a whole track from its header', () => {
+it('hides a whole track from its header', async () => {
     const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    await waitFor(() => expect(c.querySelector('[data-item]')).toBeTruthy());
     fireEvent.click(c.querySelector('.ed-eye'));
     expect(c.querySelector('.ed-eye.off')).not.toBeNull();
     fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
     expect(c.querySelector('.ed-eye.off')).toBeNull();
 });
 
-it('closes a panel, brings it back, and switches to the big preview', () => {
+it('closes a panel, brings it back, and switches to the big preview', async () => {
     const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    await waitFor(() => expect(c.querySelector('[data-item]')).toBeTruthy());
     const off = () => c.querySelector('.ed-left').classList.contains('off');
     fireEvent.click(c.querySelector('.ed-left .ed-sheet-x'));
     expect(off()).toBe(true);
@@ -83,7 +88,8 @@ it('closes a panel, brings it back, and switches to the big preview', () => {
     expect(c.querySelector('.ed.big')).not.toBeNull();
 });
 
-it('places the video by its shape: vertical on the right layout', () => {
+it('places the video by its shape: vertical on the right layout', async () => {
     const { container: c } = render(<MemoryRouter initialEntries={[`/editor/${tpl.id}?edit=1`]}><Routes><Route path="editor/:id" element={<Editor />} /></Routes></MemoryRouter>);
+    await waitFor(() => expect(c.querySelector('[data-item]')).toBeTruthy());
     expect(c.querySelector(tpl.height > tpl.width ? '.ed.tall' : '.ed.wide')).not.toBeNull();
 });

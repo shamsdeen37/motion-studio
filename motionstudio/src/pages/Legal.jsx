@@ -1,4 +1,25 @@
-const P = (title, body) => () => <div className="prose"><h1>{title}</h1><p>{body}</p></div>;
-export const About = P('About MotionStudio', 'MotionStudio is a browser-based video template platform. Templates, preview and MP4 export all run locally on your device.');
-export const Privacy = P('Privacy Policy', 'Your photos are never uploaded. They are processed in your browser and discarded when you close the page. If advertising is enabled, ad providers may set cookies per their own policies.');
-export const Terms = P('Terms and Conditions', 'You are responsible for having the rights to the photos you use. The service is provided as is, without warranty.');
+import {useState} from 'react';
+import {Link} from 'react-router-dom';
+const contact=import.meta.env.VITE_PRIVACY_EMAIL;
+export function About(){return <main className="prose"><h1>About MotionStudio</h1><p>Edit pictures and video on your device. Start with a template or a blank project. Your browser stores local projects, so use the same browser profile when you return.</p><p><Link to="/studio">Video editor</Link> · <Link to="/photo">Photo editor</Link> · <Link to="/compatibility">Check media support</Link> · <a href="/notices.txt">Software notices</a></p></main>}
+export function Privacy(){
+ const [allowed,setAllowed]=useState(()=>{try{return localStorage.getItem('ms_analytics')==='yes'}catch{return false}});
+ const [message,setMessage]=useState('');
+ function change(e){
+  try{const enabled=e.target.checked;
+   if(enabled)localStorage.setItem('ms_analytics','yes');
+   else{localStorage.removeItem('ms_analytics');localStorage.removeItem('ms_visitor')}
+   setAllowed(enabled);setMessage(enabled?'Optional counting enabled.':'Counting off. Local visitor ID removed.');
+  }catch{setMessage('Browser storage is blocked. Preference could not be saved.')}
+ }
+ return <main className="prose"><h1>Privacy and local data</h1>
+ <h2>Photos, videos and projects</h2><p>Ordinary edits and export run in this browser. Saved projects, media, thumbnails, recovery copies and templates can remain here after you close the tab. Other people using this browser profile may see them. Export finished videos or photos and keep original media independently before clearing site data. Clearing site data can permanently remove projects, preferences and sign-in information. Downloads stay on your device.</p>
+ <p><Link to="/studio">Manage video projects</Link> · <Link to="/photo">Manage photo projects</Link></p>
+ <h2>Network requests</h2><p>The site and API hosts, database provider, media servers and optional model or codec download providers help deliver the service. Opening external previews or loading remote media can contact their hosts, including Instagram or YouTube. Those services can receive your IP address and browser information and may use their own cookies. Hosting providers may keep request logs.</p>
+ <h2>Template statistics</h2><p>When enabled, opening a template can send its ID and a random browser identifier to the API. The operator can enable deletion of view counts and identifiers older than 90 days. Turning this off stops future counting here. Previous server records remain until cleanup. Global Privacy Control and Do Not Track override this setting.</p>
+ <label className="privacy-choice"><input type="checkbox" checked={allowed} onChange={change}/> Allow optional template visit counting</label><p role="status">{message}</p>
+ <h2>Recording and publishing</h2><p>Voice recording uses microphone permission. You can revoke it in browser settings. Signed-in creators and administrators submit account details, template content, metadata and uploaded library assets to configured services. Approved templates are delivered to browsers for rendering, so technical inspection can still recover their timeline. Redistribution of templates without permission is not allowed. Account and publication records can remain until removed by the operator. A sign-in token is kept in tab storage.</p>
+ <h2>Contact</h2>{contact?<p>For access, correction, deletion or copyright requests, contact <a href={'mailto:'+contact}>{contact}</a>. Include the project or template identifier. Never send passwords.</p>:<p>The operator has not configured a privacy contact for this preview.</p>}
+ </main>
+}
+export function Terms(){return <main className="prose"><h1>Terms of use</h1><p>Use media, music and likenesses you have permission to edit and share. Check any restrictions on commercial or public use before publishing. Keep account credentials private and respect access controls.</p><p>Keep independent copies of your source media and finished videos. Public template JSON downloads are not offered. Browser storage, supported codecs, rendering quality and service availability vary across devices. Review exports before distributing them.</p><p>For content removal or account questions see <Link to="/privacy">Privacy and contact</Link>.</p></main>}

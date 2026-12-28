@@ -1,0 +1,7 @@
+import {useEffect,useRef} from 'react';
+import {X} from 'lucide-react';
+const shortcuts=[['Space','Play / pause'],['Ctrl / Cmd + Z','Undo'],['Ctrl / Cmd + Shift + Z','Redo'],['S','Split selected clip'],['Delete','Delete selection'],['Shift + Delete','Ripple delete'],['Ctrl / Cmd + D','Duplicate'],['Ctrl / Cmd + C / V','Copy / paste layers within editor'],['Alt + ← / →','Step one frame'],['K','Toggle keyframe'],['Q / E','Previous / next keyframe'],['Home / End','Start / end of video']];
+export default function EditorHelp({onClose}){
+ const dialog=useRef(null);useEffect(()=>{const d=dialog.current;if(d.showModal)d.showModal();else d.setAttribute('open','');return()=>{if(d.open){if(d.close)d.close();else d.removeAttribute('open')}};},[]);
+ return <dialog className="ms-help" ref={dialog} onCancel={e=>{e.preventDefault();onClose()}} aria-labelledby="ms-help-title"><header><h2 id="ms-help-title">Editor guide</h2><button aria-label="Close editor guide" className="btn ghost sm" onClick={onClose}><X size={18}/></button></header><p>Use the safe-area button to keep important text away from common social platform overlays. Guides are approximate and never appear in exports.</p><dl>{shortcuts.map(([key,label])=><div key={key}><dt>{label}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl><p>Projects save to this browser. Export finished MP4 files and keep your original media separately.</p><button className="btn" onClick={onClose}>Done</button></dialog>;
+}

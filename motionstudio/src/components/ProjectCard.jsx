@@ -22,10 +22,10 @@ function Thumb({ rec }) {
         return () => { on = false; if (made) URL.revokeObjectURL(made); };
     }, [rec, photo, key]);
     if (photo) return <canvas ref={cv}/>;
-    return url ? <img src={url} alt=""/> : <span>{rec.name.slice(0, 1).toUpperCase()}</span>;
+    return url ? <img src={url} alt="" loading="lazy" decoding="async"/> : <span>{rec.name.slice(0, 1).toUpperCase()}</span>;
 }
 
-export default function ProjectCard({ rec, to, detail, onRename, onDelete, onDownload }) {
+export default function ProjectCard({ rec, to, detail, onRename, onDelete }) {
     return (<article className="pcard">
         <Link to={to} className="pthumb" aria-label={`Open ${rec.name}`}><Thumb rec={rec}/></Link>
         <Link to={to} className="pname">{rec.name}</Link>
@@ -33,7 +33,6 @@ export default function ProjectCard({ rec, to, detail, onRename, onDelete, onDow
         <div className="pacts">
             <Link to={to} className="btn sm">Edit</Link>
             <button className="btn ghost sm" onClick={onRename}>Rename</button>
-            {onDownload && <button className="btn ghost sm" onClick={onDownload}>JSON</button>}
             <button className="btn ghost sm" onClick={onDelete}>Delete</button>
         </div>
     </article>);

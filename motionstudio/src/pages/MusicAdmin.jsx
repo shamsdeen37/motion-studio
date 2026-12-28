@@ -33,8 +33,8 @@ async function render(file, buffer, edit) {
 }
 
 export default function MusicAdmin({ user }) {
-    // full admins write to the music server directly; everyone else goes through the API, which checks their access
-    const base = user?.role === 'admin' ? URL_ : `${API}/music-store`, canManage = can(user, 'music_manage');
+    // Send privileged requests through the configured API.
+    const base = `${API}/music-store`, canManage = can(user, 'music_manage');
     const saveList = (change) => api(base, '/index', { method: 'POST', body: JSON.stringify(change) });
     const putFile = (id, blob) => {
         if (blob.size > 5_000_000) throw new Error('Still over 5 MB. Cut it shorter.');

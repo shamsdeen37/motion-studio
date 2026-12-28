@@ -87,7 +87,7 @@ function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
         <label style={field}>Reel link (optional, leave empty for none)<input className="in" type="url" placeholder="https://www.instagram.com/reel/…" value={obj?.reel?.url ?? (typeof obj?.reel === 'string' ? obj.reel : '')} disabled={!obj}
             onChange={e => edit(o => { const url = e.target.value.trim(); if (url) o.reel = { ...(typeof o.reel === 'object' ? o.reel : {}), url }; else delete o.reel; })}/>
           {obj?.reel && !String(obj.reel.url ?? obj.reel).startsWith('https://') && <span style={{ color: WARN }}>The link must start with https://</span>}</label>
-        <label style={field}>Thumbnail (https:// URL, or path under public/templates/)<input className="in" value={item.meta.thumb ?? ''} onChange={e => setMeta('thumb', e.target.value)}/></label>
+        <label style={field}>Thumbnail (HTTPS image URL or existing data image)<input className="in" value={item.meta.thumb ?? ''} onChange={e => setMeta('thumb', e.target.value)}/></label>
         </section>
         {obj?.imageLayers?.some(l => Number.isInteger(l.slot)) && <section className="tf-card"><h4>What users can add</h4>
           {[...new Set(obj.imageLayers.map(l => l.slot).filter(Number.isInteger))].sort((a, b) => a - b).map(slot => <label key={slot} className="tf-field">Area {slot + 1}
@@ -136,7 +136,7 @@ function ChangePassword({ onClose }) {
     const [cur, setCur] = useState(''), [nx, setNx] = useState(''), [msg, setMsg] = useState(null), [busy, setBusy] = useState(false);
     const submit = async (e) => {
         e.preventDefault(); setBusy(true); setMsg(null);
-        try { await call('/admin/password', { method: 'POST', body: { current: cur, next: nx } }); setCur(''); setNx(''); setMsg({ ok: true, text: 'Password changed.' }); }
+        try { await call('/admin/password', { method: 'POST', body: { current: cur, next: nx } }); setCur(''); setNx(''); setMsg({ ok: true, text: 'Password changed. Sign in again to continue.' }); }
         catch (err) { setMsg({ ok: false, text: err.message }); } finally { setBusy(false); }
     };
     return (<form onSubmit={submit} style={{ ...box, display: 'grid', gap: 8, maxWidth: 360, margin: '8px 0 16px' }}>
@@ -279,7 +279,7 @@ export default function Admin() {
     // ---- 3. edit templates that are already live
     const openLive = (id) => guard(async () => {
         const t = await call(`/admin/templates/${id}`);
-        setLive({ id, status: t.status, meta: metaFrom(t.meta, t.body), text: pretty({ id, ...t.body, id }), check: null }); setCur({ kind: 'live', id }); focusEditor();
+        setLive({ id, status: t.status, meta: metaFrom(t.meta, t.body), text: pretty({ ...t.body, id }), check: null }); setCur({ kind: 'live', id }); focusEditor();
     });
     const saveLive = () => guard(async () => {
         const [body, err] = tryParse(live.text); if (err) throw new Error('Template JSON is not valid JSON.');
@@ -420,7 +420,7 @@ export default function Admin() {
       {tab === 'analytics' && data && <Analytics items={data.items} isAdmin={!isCreator} initial={stat} key={stat}/>}
       {tab === 'home' && !isCreator && can(user, 'categories') && data && <HomeOrder items={data.items} taxonomy={T} busy={busy} onSave={(taxonomy) => guard(async () => { await call('/admin/taxonomy', { method: 'PUT', body: { taxonomy: { ...data.taxonomy, ...taxonomy } } }); await wrote(); setTax(null); setNote('Home page order saved.'); })}/>}
       {tab === 'team' && user?.role === 'admin' && <TeamPanel meId={user.id}/>}
-      {tab === 'music' && can(user, 'music') && <MusicAdmin user={user}/>}
+      {tab === 'music' && can(user, 'music') && (import.meta.env.VITE_MUSIC_URL ? <MusicAdmin user={user}/> : <p>Music hosting is not configured. Local audio import is available in the editor.</p>)}
 
       {tab === 'filters' && can(user, 'categories') && <>
       <h3 style={{ marginTop: 28 }}>Categories, festivals &amp; languages</h3>

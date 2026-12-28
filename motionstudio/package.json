@@ -1,34 +1,68 @@
 {
-  "name": "motionstudio",
+  "name": "motionstudio-web",
+  "version": "2.0.0",
   "private": true,
-  "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "build": "node build.mjs",
     "dev": "vite",
-    "build": "vite build",
+    "test": "node node_modules/vitest/vitest.mjs run --config vitest.ms.config.mjs",
     "preview": "vite preview",
-    "test": "vitest run",
-    "templates": "node scripts/build-template-index.mjs",
-    "predev": "npm run templates",
-    "prebuild": "npm run templates"
+    "prebuild": "node ms-bg-zod-compat.mjs && node notices.mjs",
+    "build:pages": "npm run build && node release.mjs",
+    "predev": "node ms-bg-zod-compat.mjs",
+    "pretest": "node ms-bg-zod-compat.mjs"
   },
   "dependencies": {
-    "@ffmpeg/ffmpeg": "^0.12.15",
-    "@ffmpeg/util": "^0.12.2",
+    "@ffmpeg/ffmpeg": "^0.13.0",
+    "@ffmpeg/util": "^0.13.0",
+    "@fontsource/anton": "^6.0.1",
+    "@fontsource/baloo-thambi-2": "^6.0.1",
+    "@fontsource/bangers": "^6.0.1",
+    "@fontsource/bebas-neue": "^6.0.0",
+    "@fontsource/catamaran": "^6.0.0",
+    "@fontsource/caveat": "^6.0.1",
+    "@fontsource/dancing-script": "^6.0.1",
+    "@fontsource/fredoka": "^6.0.0",
+    "@fontsource/lily-script-one": "^6.0.0",
+    "@fontsource/lobster": "^6.0.1",
+    "@fontsource/montserrat": "^6.0.1",
+    "@fontsource/mukta-malar": "^6.0.0",
+    "@fontsource/noto-sans-tamil": "^6.0.0",
+    "@fontsource/oswald": "^6.0.1",
+    "@fontsource/pacifico": "^6.0.1",
+    "@fontsource/permanent-marker": "^6.0.0",
+    "@fontsource/pirata-one": "^6.0.0",
+    "@fontsource/playfair-display": "^6.0.1",
+    "@fontsource/poppins": "^6.0.0",
+    "@fontsource/righteous": "^6.0.0",
+    "@fontsource/russo-one": "^6.0.0",
     "@huggingface/transformers": "^3.8.1",
     "@imgly/background-removal": "^1.7.0",
-    "@mediapipe/tasks-vision": "^0.10.14",
+    "@mediapipe/tasks-vision": "^1.5.0",
     "heic-to": "^1.6.7",
     "kokoro-js": "^1.2.1",
-    "lucide-react": "^0.460.0",
-    "mediabunny": "^1.0.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0"
+    "lucide-react": "^0.468.0",
+    "mediabunny": "^1.66.8",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
+    "three": "0.188.0",
+    "utif": "^3.1.0"
+  },
+  "engines": {
+    "node": ">=22.12"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^5.4.11",
-    "vitest": "^2.1.5"
+    "@napi-rs/canvas": "^1.2.1",
+    "@testing-library/react": "^16.3.3",
+    "jsdom": "29.1.1",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "sharp": "0.35.6",
+    "tar": "8.2.2",
+    "zod": "4.6.7"
   }
 }

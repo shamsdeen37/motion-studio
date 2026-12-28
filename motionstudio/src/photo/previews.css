@@ -1,0 +1,17 @@
+body .pe .pe-tools:has(.pvList){display:flex;align-items:stretch;flex-direction:column;flex-wrap:nowrap;overflow-x:hidden;overflow-y:auto}
+body .pe .pe-tools:has(.pvList)>*{flex-shrink:0;min-width:0}
+.pvList{display:grid;width:100%;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:3px;box-sizing:border-box}
+body .pe .pe-tools .pvList button.pvTile:not(.btn){position:relative;display:flex;align-items:stretch;flex-direction:column;min-width:0;overflow:hidden;color:#eee;background:#202024;padding:0;border:1px solid #343438;border-radius:12px;cursor:pointer}
+.pvTile canvas{display:block;width:100%;height:clamp(84px,11vh,122px);object-fit:contain;background:#101012}
+.pvTile span{font:600 11px/1.25 system-ui;padding:7px 2px;text-align:center;text-transform:capitalize;white-space:normal;margin:auto 0}
+body .pe .pe-tools .pvList button.pvTile[aria-pressed=true]:not(.btn),body .pe .pe-tools .pvList button.pvTile:hover:not(.btn){border-color:#d7ff54;color:#d7ff54;background:#29301e}
+.pvTile[aria-pressed=true]:after{content:'✓';position:absolute;right:5px;top:5px;color:#121212;background:#d7ff54;border-radius:50%;width:20px;line-height:20px;font-weight:900}
+.pvList.pvStrip{display:flex;overflow-x:auto;gap:8px;scrollbar-width:thin}
+.pvStrip .pvTile{flex:0 0 92px}
+body .pe .pe-tools:has(.pvList) label:not(.pe-add){flex:none}
+@media(max-width:900px),(max-height:500px){
+ .pvList{display:flex;overflow-x:auto;gap:7px;scroll-snap-type:x proximity;scrollbar-width:thin}
+ .pvList .pvTile{flex:0 0 86px;scroll-snap-align:start}
+ .pvTile canvas{height:82px}
+ .pvTile span{padding:5px 2px}
+}

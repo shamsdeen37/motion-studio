@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import pg from 'pg';
 
-export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 20_000 });
-pool.on('error', (e) => console.error('pg pool error:', e.message));
+export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5, statement_timeout: 15000, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 20_000 });
+pool.on('error', (e) => console.error('pg pool error:', e.code||e.name));
 
 /** Adds the review/approve column if the database predates it. Existing templates stay live ('approved'). Runs once at startup, so `npm run migrate` is not required for this. */
 export async function ensureSchema() {
@@ -10,8 +10,11 @@ export async function ensureSchema() {
     await pool.query("alter table templates add column if not exists status text not null default 'approved'");
     await pool.query('alter table templates add column if not exists review_note text'); // why an admin sent it back
     await pool.query('alter table templates add column if not exists created_by int'); // users.id of the author (null = imported / legacy)
-    await pool.query('alter table templates drop constraint if exists templates_status_check');
-    await pool.query("alter table templates add constraint templates_status_check check (status in ('draft','review','approved'))");
+
+    await pool.query(`do $$ begin
+      if not exists(select 1 from pg_constraint where conname='templates_status_check' and conrelid='templates'::regclass) then
+        alter table templates add constraint templates_status_check check (status in ('draft','review','approved'));
+      end if; end $$`);
 }
 
 // ---------------------------------------------------------------- validation (mirrors the editor's schema + engine)
@@ -41,13 +44,15 @@ export function lint(b) {
     for (const k of ['imageLayers', 'textLayers', 'effects']) if (!Array.isArray(b[k])) errors.push(`"${k}" must be an array.`);
     if (errors.length) return { errors, warnings };
     if (!Number.isInteger(b.requiredImages) || b.requiredImages < 1) errors.push('"requiredImages" must be an integer ≥ 1.');
+    if(![b.width,b.height].every(n=>Number.isInteger(n)&&n>0&&n<=8192)||!Number.isFinite(b.duration)||b.duration>36000||!Number.isFinite(b.fps)||b.fps>120||!Number.isInteger(b.requiredImages)||b.requiredImages>500||!Number.isInteger(b.cutouts??0)||(b.cutouts??0)<0||(b.cutouts??0)>500)return {errors:['Unsupported canvas, duration, frame rate or slot count.'],warnings};
+    for(const k of [...Object.keys(TRACKS),'effects'])if(b[k]!==undefined&&(!Array.isArray(b[k])||b[k].length>5000||b[k].some(v=>!v||typeof v!=='object'||Array.isArray(v))))return {errors:['Invalid or oversized '+k],warnings};
     const slots = (b.requiredImages ?? 0) + (b.cutouts ?? 0), D = b.duration;
 
     const keys = (where, k, v) => {
         if (!Array.isArray(v)) return errors.push(`${where}.${k} must be an array of {t,v} keyframes.`);
         let last = -Infinity;
         for (const x of v) {
-            if (typeof x?.t !== 'number' || !Number.isFinite(x.v)) return errors.push(`${where}.${k}: every keyframe needs numeric "t" and "v".`);
+            if (!Number.isFinite(x?.t) || !Number.isFinite(x?.v)) return errors.push(`${where}.${k}: every keyframe needs numeric "t" and "v".`);
             if (x.t < last) return errors.push(`${where}.${k}: keyframes must be sorted by t.`);
             if (x.ease && !EASES.includes(x.ease)) errors.push(`${where}.${k}: unknown ease "${x.ease}".`);
             last = x.t;
@@ -111,11 +116,11 @@ export const FORMATS = { vertical: [1080, 1920], horizontal: [1920, 1080], squar
  * opts: { name, format: vertical|horizontal|square, width?, height?, duration?, fps?, photos? }
  */
 export function blank(opts = {}) {
-    const [fw, fh] = FORMATS[opts.format] ?? FORMATS.vertical;
+    const [fw, fh] = Object.hasOwn(FORMATS, opts.format) ? FORMATS[opts.format] : FORMATS.vertical;
     const num = (v, d, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
     const width = Math.round(num(opts.width, fw, 120, 4000)), height = Math.round(num(opts.height, fh, 120, 4000));
     const duration = num(opts.duration, 8, 1, 36000), fps = Math.round(num(opts.fps, 30, 12, 60)), photos = Math.round(num(opts.photos, 3, 1, 500));
-    const name = String(opts.name ?? '').trim() || 'New template';
+    const name = String(opts.name ?? '').trim().slice(0,160) || 'New template';
     const r = (n) => +n.toFixed(3), seg = duration / photos;
     return {
         id: slug(name) || 'new_template', name, width, height, duration: r(duration), fps, requiredImages: photos, beats: [],
@@ -132,11 +137,14 @@ export function blank(opts = {}) {
 
 // ---------------------------------------------------------------- normalise one template -> DB row
 export const slug = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80);
-const tagsOf = (t) => (Array.isArray(t) ? t : String(t ?? '').split(',')).map(x => String(x).trim().toLowerCase()).filter(Boolean);
+const tagsOf = (t) => (Array.isArray(t) ? t : String(t ?? '').split(',')).slice(0,50).map(x => String(x).trim().toLowerCase().slice(0,80)).filter(Boolean);
 
 /** input: { body?, meta? }. existing (for edits): { id, body, meta }. Returns { id, row, body, warnings } or { errors }. */
 export function build({ body, meta }, existing) {
     const b = body ?? existing?.body;
+    if (b && typeof b==='object') {
+      const todo=[[b,0]];let nodes=0;while(todo.length){const [v,d]=todo.pop();if(++nodes>300000||d>30)return {errors:['Template exceeds safe complexity limits.']};if(v&&typeof v==='object'){for(const [k,x] of Object.entries(v)){if(['__proto__','constructor','prototype'].includes(k))return {errors:['Unsupported property in template.']};todo.push([x,d+1]);}}else if(typeof v==='number'&&!Number.isFinite(v))return {errors:['Non-finite value in template.']};}
+    }
     if (!b || typeof b !== 'object' || Array.isArray(b)) return { errors: ['Not a JSON object.'] };
     const id = existing?.id ?? slug(b.id ?? b.name);
     if (!ID_RE.test(id)) return { errors: ['Template needs an "id" (a-z, 0-9, _ or -) — or an English "name" to derive it from.'] };
@@ -189,15 +197,15 @@ export async function getManifest(fresh = false) {
     return inflight;
 }
 
-const bodies = new Map(); // tiny LRU of template bodies
+
 /** Public read: only APPROVED templates. Anything still in review is invisible here (admins use getOne). */
 export async function getBody(id) {
     if (!ID_RE.test(id)) return null;
-    if (bodies.has(id)) { const v = bodies.get(id); bodies.delete(id); bodies.set(id, v); return v; }
+
     const { rows } = await pool.query("select body from templates where id = $1 and status = 'approved'", [id]);
     if (!rows[0]) return null;
-    bodies.set(id, rows[0].body);
-    if (bodies.size > 100) bodies.delete(bodies.keys().next().value);
+
+
     return rows[0].body;
 }
 
@@ -233,7 +241,7 @@ const UPSERT = `insert into templates (id, name, category, festival, lang, tags,
     body=excluded.body, updated_at=now(),
     status = case when $16::text = 'approved' then 'approved' else templates.status end`; // new rows get $16 + author $17; an existing row keeps its author and its status (unless $16 is 'approved')
 
-const touch = () => { cache = null; bodies.clear(); };
+const touch = () => { cache = null; };
 async function tx(fn) {
     const c = await pool.connect();
     try { await c.query('begin'); const out = await fn(c); await c.query('update catalog_state set version = version + 1 where id = 1'); await c.query('commit'); touch(); return out; }
@@ -242,13 +250,27 @@ async function tx(fn) {
 }
 
 /** items: results of build(). status: 'draft' | 'review' (default) | 'approved' (applies to NEW rows). userId = author of new rows. Returns the ids that already existed (i.e. were replaced). */
-export const saveTemplates = (items, status = 'review', userId = null) => tx(async (c) => {
+export const saveTemplates = (items, status = 'review', userId = null, ownDraftOnly = false) => tx(async (c) => {
     const { rows } = await c.query('select id from templates where id = any($1)', [items.map(i => i.id)]);
-    for (const { row: r, body } of items)
-        await c.query(UPSERT, [r.id, r.name, r.category, r.festival, r.lang, r.tags, r.hook, r.thumb, r.duration, r.width, r.height, r.required_images, r.featured, r.added, JSON.stringify(body), status, userId]);
+    for (const { row: r, body } of items) {
+        const sql=ownDraftOnly ? UPSERT+" where templates.created_by=$17 and templates.status='draft'" : UPSERT;
+        const result=await c.query(sql, [r.id, r.name, r.category, r.festival, r.lang, r.tags, r.hook, r.thumb, r.duration, r.width, r.height, r.required_images, r.featured, r.added, JSON.stringify(body), status, userId]);
+        if(!result.rowCount)throw Object.assign(Error('Template changed. Refresh the catalog.'),{status:409});
+    }
     return new Set(rows.map(r => r.id));
 });
 /** Approve (publish to visitors) or send back to review (hide from visitors). Returns the ids that changed. */
-export const setStatus = (ids, status, note = null) => tx(async (c) => (await c.query('update templates set status = $2, review_note = $3, updated_at = now() where id = any($1) and status <> $2 returning id', [ids, status, note])).rows.map(r => r.id));
-export const deleteTemplate = (id) => tx(async (c) => (await c.query('delete from templates where id = $1', [id])).rowCount);
+export const setStatus = (ids,status,note=null,owner=null)=>tx(async c=>{
+    const {rows}=await c.query("update templates set status=$2,review_note=$3,updated_at=now() where id=any($1) and status<>$2 and ($4::int is null or (created_by=$4 and status<>'approved' and $2<>'approved')) returning id",[ids,status,note,owner]);
+    if(owner!==null){
+        const check=await c.query("select id from templates where id=any($1) and created_by=$2 and status=$3 for update",[ids,owner,status]);
+        if(check.rowCount!==new Set(ids).size)throw Object.assign(Error('Template changed. Refresh the catalog.'),{status:409});
+    }
+    return rows.map(r=>r.id);
+});
+export const deleteTemplate=(id,owner=null)=>tx(async c=>{
+    const result=await c.query("delete from templates where id=$1 and ($2::int is null or (created_by=$2 and status<>'approved'))",[id,owner]);
+    if(!result.rowCount)throw Object.assign(Error('Template changed. Refresh the catalog.'),{status:409});
+    return result.rowCount;
+});
 export const saveTaxonomy = (data) => tx((c) => c.query('insert into taxonomy (id, data) values (1, $1::jsonb) on conflict (id) do update set data = excluded.data', [JSON.stringify(data)]));

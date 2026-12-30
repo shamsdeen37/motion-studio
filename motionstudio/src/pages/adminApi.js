@@ -13,10 +13,12 @@ export const ownOnly = (u) => !!u && !can(u, 'templates');
 export const hasToken = () => { try { return !!sessionStorage.getItem(KEY); } catch { return false; } };
 
 export async function call(path, { method = 'GET', body } = {}) {
-    const token = sessionStorage.getItem(KEY);
-    const r = await fetch(`${API}${path}`, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    let token;
+    try { token = sessionStorage.getItem(KEY); }
+    catch { throw new Error('Allow session storage to use the dashboard.'); }
+    const r = await fetch(`${API}${path}`, { method, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const data = await r.json().catch(() => ({}));
-    if (r.status === 401 && token) clearSession();
+    if (r.status === 401 && token && sessionStorage.getItem(KEY) === token) clearSession();
     if (!r.ok) throw Object.assign(new Error(data.error ?? `Request failed (${r.status})`), { status: r.status });
     return data;
 }

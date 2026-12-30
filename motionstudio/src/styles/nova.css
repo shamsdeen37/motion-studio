@@ -208,3 +208,15 @@ body .ed .ed-quick .ed-hint{white-space:normal;line-height:1.35}
 .ms-online article{display:flex;align-items:center;gap:5px;padding:9px 0;border-bottom:1px solid #ffffff18}
 .ms-online article>div{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
 .ms-songs .ms-online button.btn{min-height:42px;min-width:38px;padding:0 8px;flex:none}
+
+/* Keep the transport visible and expose additional tools on narrow screens. */
+body .ed .ed-stage .ed-transport button.btn[data-play] svg{width:24px;height:24px}
+body .ed :is(.ed-dock,.ed-transport) button:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+body .ed .ed-stage .ed-transport .btn.ghost:focus-visible{background:#393941}
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){
+ body .ed .ed-dock{scrollbar-width:thin;scrollbar-color:#808087 #19191c;scroll-padding-inline:6px}
+ body .ed .ed-dock::-webkit-scrollbar{display:block;height:4px}
+ body .ed .ed-dock::-webkit-scrollbar-thumb{background:#808087;border-radius:5px}
+ body .ed .ed-dock button span{font-size:12px;line-height:1.25}
+ body .ed .ed-stage .ed-transport .btn.ghost{flex-basis:44px;min-width:44px;width:44px}
+}

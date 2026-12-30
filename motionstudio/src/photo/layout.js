@@ -13,8 +13,10 @@ export function getPhoto(s,id){
 export function arrange(c,w,h,s,images){
  const main=document.createElement('canvas');main.width=w;main.height=h;main.getContext('2d').drawImage(c.canvas,0,0);
  const media={...images,primary:main},photos=ordered(s);
- c.save();c.fillStyle=s.paper||'#ffffff';c.fillRect(0,0,w,h);
- if(s.collage==='Free layout'){drawLayers(c,w,h,photos,media);c.restore();return}
+ c.save();
+ try {
+ c.fillStyle=s.paper||'#ffffff';c.fillRect(0,0,w,h);
+ if(s.collage==='Free layout'){drawLayers(c,w,h,photos,media);return}
  const n=photos.length,hero=s.collage.startsWith('Hero')&&n>1;
  const gap=Math.min(w,h)*(s.gap??1.5)/100;
  function tile(l,x,y,b,d){
@@ -22,7 +24,7 @@ export function arrange(c,w,h,s,images){
  const pad=Math.min(gap,b*.35,d*.35);
  x+=pad/2;y+=pad/2;b-=pad;d-=pad;
  const k=Math.max(b/p.width,d/p.height)*(l.zoom??100)/100;
- c.save();c.beginPath();c.roundRect(x,y,b,d,Math.min(b,d)*(s.roundness||0)/100);c.clip();
+ c.save();c.beginPath();if(c.roundRect)c.roundRect(x,y,b,d,Math.min(b,d)*(s.roundness||0)/100);else c.rect(x,y,b,d);c.clip();
  c.drawImage(p,x+(b-p.width*k)*(l.panX??50)/100,y+(d-p.height*k)*(l.panY??50)/100,p.width*k,p.height*k);c.restore()
  }
  const W=w-gap,H=h-gap;
@@ -39,7 +41,7 @@ export function arrange(c,w,h,s,images){
  const row=Math.floor(i/cols),num=fixed?cols:Math.min(cols,count-row*cols);
  tile(l,x+(i%cols)*b/num,y+row*d/rows,b/num,d/rows)
  });
- c.restore()
+ } finally { c.restore(); main.width = main.height = 0; }
 }
 export function inside(l,x,y,w,h,img){
  if(!img)return false;

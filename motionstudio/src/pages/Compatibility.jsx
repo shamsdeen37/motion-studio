@@ -1,10 +1,12 @@
 import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import {isVideoFile,isAudioFile} from '../audio/extract';
+import {identifyPhoto} from '../media/phonePhotos';
 import {isImageFile,toUsableImage} from '../media/formats';
 const types=[['MP4 · H.264','video/mp4; codecs="avc1.42E01E"'],['WebM · VP9','video/webm; codecs="vp9"'],['HEVC','video/mp4; codecs="hvc1.1.6.L93.B0"'],['MP3','audio/mpeg'],['AAC','audio/mp4; codecs="mp4a.40.2"'],['Opus','audio/ogg; codecs="opus"']];
 async function probe(f){
  if(!f.size)throw Error('This file is empty.');
+ f = await identifyPhoto(f);
  if(isImageFile(f)){
   const file=await toUsableImage(f),url=URL.createObjectURL(file);
   try{const im=new Image();im.src=url;await im.decode();return 'Image decoded · '+im.naturalWidth+' × '+im.naturalHeight}finally{URL.revokeObjectURL(url)}

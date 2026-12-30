@@ -100,6 +100,7 @@ export function transcodeToMp4(file, { onProgress } = {}) {
  */
 export async function extractAudio(file, { onProgress, keepBlob = true } = {}) {
     if (!isMediaFile(file) && file.type) throw new Error('Choose an audio or video file.');
+    if (file.size === 0) throw Error('Download the file to this device before importing it.');
     const video = isVideoFile(file);
     // Small plain-audio files decode natively (instant). Videos use the native path only when small, to keep memory sane.
     if (!video || file.size < 80 * 1024 * 1024) {

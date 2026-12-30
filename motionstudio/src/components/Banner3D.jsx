@@ -4,6 +4,10 @@ export default function Banner3D(){
  const host=useRef(null),[status,set]=useState('loading');
  useEffect(()=>{
   const el=host.current,section=el.closest('section')||el,reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  if(reduce.matches || navigator.connection?.saveData || typeof WebGL2RenderingContext==='undefined'){
+   set('fallback');
+   return;
+  }
   let dead=false,scene;
   const motion=()=>scene?.setPaused(reduce.matches);
   const reset=()=>scene?.reset();

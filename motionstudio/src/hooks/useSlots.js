@@ -1,6 +1,7 @@
+import { classifyMedia, identifyPhoto } from '../media/phonePhotos';
 import { useEffect, useRef, useState } from 'react';
 import { demoSlot } from '../demo/demoImages';
-import { isImageFile, toUsableImage } from '../media/formats';
+import { photoLimit, isImageFile, toUsableImage } from '../media/formats';
 import { guarded } from '../cache/crashGuard';
 
 
@@ -58,13 +59,23 @@ export function useSlots(count, fillLimit = count, { demo = false, extra = null 
         if (t.done >= t.total) { t.done = 0; t.total = 0; setAdding(null); }
         else setAdding({ done: t.done, total: t.total });
     };
-    async function load(i, f) {
+    const alive = useRef(true);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+    const queue = useRef(Promise.resolve());
+    function load(i,f) {
+        const task = queue.current.then(() => alive.current && openSlot(i,f));
+        queue.current = task.catch(() => false);
+        return task;
+    }
+    async function openSlot(i, f) {
+        f = await identifyPhoto(f);
         if (!isImageFile(f))
             return false;
         const bitmap = await guarded('photo', async () => {
-            f = await toUsableImage(f);
+            f = await toUsableImage(f, photoLimit(Math.max(count, ref.current.filter(s => s && !s.demo).length + 1, tally.current.total)));
             return createImageBitmap(f, { imageOrientation: 'from-image' });
         });
+        if (!alive.current) { bitmap.close(); return false; }
         setSlots(p => {
             const n = [...p];
             while (n.length <= i) n.push(demoFor(n.length)); // a slot past the end (extras): pad, never with demo images for extras
@@ -84,7 +95,7 @@ export function useSlots(count, fillLimit = count, { demo = false, extra = null 
         return failed;
     }
     async function loadMany(files, from = 0) {
-        const list = files.filter(isImageFile), pairs = [];
+        const list = (await classifyMedia(files)).filter(isImageFile), pairs = [];
         for (let i = from; i < fillLimit && pairs.length < list.length; i++) {
             if (i === from || empty(ref.current[i])) pairs.push([i, list[pairs.length]]);
         }
@@ -93,7 +104,7 @@ export function useSlots(count, fillLimit = count, { demo = false, extra = null 
     /** Extra photos beyond the template. Returns the slot numbers used, in the order of the files (skips non-images). */
     async function addExtras(files) {
         if (!extra) return [];
-        const list = files.filter(isImageFile), used = [];
+        const list = (await classifyMedia(files)).filter(isImageFile), used = [];
         let j = 0, seen = 0;
         if (list.length) progress(0, list.length);
         for (const f of list) {

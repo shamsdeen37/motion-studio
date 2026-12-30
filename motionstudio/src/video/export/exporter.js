@@ -1,4 +1,4 @@
-import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, canEncodeVideo, getFirstEncodableAudioCodec } from 'mediabunny';
+import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, WebMOutputFormat, Output, QUALITY_HIGH, canEncodeVideo, getFirstEncodableAudioCodec } from 'mediabunny';
 import { renderFrame, preloadStickers } from '../../engine/renderer';
 import { exportFrames } from './videoFrames';
 /** mix = an AudioBuffer already rendered to the video length (see audio.mixdown), or null for a silent video. */
@@ -8,8 +8,17 @@ export async function exportMp4(tpl, images, onProgress, signal, mix = null, onW
     const width = even(tpl.width), height = even(tpl.height);
     if (typeof VideoEncoder === 'undefined')
         throw new Error('WebCodecs is not available in this browser. Use a recent Chrome, Edge or Safari 16.4+ on desktop.');
-    if (!(await canEncodeVideo('avc', { width, height })))
-        throw new Error('This browser cannot encode H.264 at ' + width + 'x' + height + '. Choose a lower resolution.');
+    let codec;
+    for (const candidate of ['avc', 'vp9', 'vp8']) {
+        if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
+        if (await canEncodeVideo(candidate, { width, height }).catch(() => false)) {
+            codec = candidate;
+            break;
+        }
+    }
+    if (!codec) throw Error('No supported video encoder at ' + width + '×' + height + '. Try a lower resolution or another browser.');
+    const webm = codec !== 'avc';
+    if (webm) onWarning('MP4 unavailable at this size. Exporting WebM instead.');
     if (tpl.fonts)
         await Promise.all(tpl.fonts.map(f => document.fonts.load(f)));
     const canvas = document.createElement('canvas');
@@ -21,8 +30,8 @@ export async function exportMp4(tpl, images, onProgress, signal, mix = null, onW
     if (scaled) { target.width = width; target.height = height; }
     const tg = scaled ? target.getContext('2d') : null;
     if (tg) tg.imageSmoothingQuality = 'high';
-    const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
-    const source = new CanvasSource(target, { codec: 'avc', bitrate: QUALITY_HIGH });
+    const output = new Output({ format: webm ? new WebMOutputFormat() : new Mp4OutputFormat(), target: new BufferTarget() });
+    const source = new CanvasSource(target, { codec, bitrate: QUALITY_HIGH });
     output.addVideoTrack(source, { frameRate: fps });
     let audioSource = null;
     if (mix) {
@@ -31,16 +40,15 @@ export async function exportMp4(tpl, images, onProgress, signal, mix = null, onW
         else if (!window.confirm('This browser cannot encode the soundtrack. Export a silent video?')) throw new DOMException('Export cancelled','AbortError');
     }
     const video = await exportFrames(rtpl, videoBlobs);
-    const sources = Object.assign([...images], { video: video.frame });
-    await preloadStickers(tpl);
-    await output.start();
-    if (audioSource) { await audioSource.add(mix); audioSource.close(); }
-    const total = Math.round(tpl.duration * fps);
-    const t0 = performance.now();
     try {
+        const sources = Object.assign([...images], { video: video.frame });
+        await preloadStickers(tpl);
+        await output.start();
+        if (audioSource) { await audioSource.add(mix); audioSource.close(); }
+        const total = Math.round(tpl.duration * fps);
+        const t0 = performance.now();
         for (let f = 0; f < total; f++) {
             if (signal.aborted) {
-                await output.cancel();
                 throw new DOMException('Export cancelled', 'AbortError');
             }
             await video.step(f);
@@ -53,12 +61,15 @@ export async function exportMp4(tpl, images, onProgress, signal, mix = null, onW
         await output.finalize();
     }
     catch (e) {
-        if (!signal.aborted)
-            await output.cancel().catch(() => { });
+        await output.cancel().catch(() => { });
         throw e;
+    }
+    finally {
+        canvas.width = canvas.height = target.width = target.height = 0;
+        await video.dispose();
     }
     const buf = output.target.buffer;
     if (!buf || buf.byteLength < 1024)
         throw new Error('Export produced an empty file.');
-    return new Blob([buf], { type: 'video/mp4' });
+    return new Blob([buf], { type: webm ? 'video/webm' : 'video/mp4' });
 }

@@ -8,9 +8,9 @@ import Explore from './Explore';
 const Editor=lazy(()=>import('./Editor'));
 const StudioEditor=lazy(()=>import('./Editor').then(m=>({default:m.StudioEditor})));
 const Compatibility=lazy(()=>import('./Compatibility'));
-import Studio from './Studio';
+const Studio=lazy(()=>import('./Studio'));
 import { About, Privacy, Terms } from './Legal';
-import PhotoHome from '../photo/PhotoHome';
+const PhotoHome=lazy(()=>import('../photo/PhotoHome'));
 const PhotoEditor=lazy(()=>import('../photo/PhotoEditor'));
 const Admin = lazy(() => import('./Admin')); // admin code is never shipped to normal visitors
 export default function App() {

@@ -143,9 +143,9 @@ function ChangePassword({ onClose }) {
     return (<form onSubmit={submit} style={{ ...box, display: 'grid', gap: 8, maxWidth: 360, margin: '8px 0 16px' }}>
       <b>Change my password</b>
       <input className="in" type="password" autoComplete="current-password" placeholder="Current password" value={cur} onChange={e => setCur(e.target.value)}/>
-      <input className="in" type="password" autoComplete="new-password" placeholder="New password (8+ characters)" value={nx} onChange={e => setNx(e.target.value)}/>
+      <input className="in" type="password" autoComplete="new-password" required minLength={12} maxLength={200} placeholder="New password (12–200 characters)" value={nx} onChange={e => setNx(e.target.value)}/>
       {msg && <span style={{ fontSize: 13, color: msg.ok ? OK : BAD }}>{msg.text}</span>}
-      <div style={{ display: 'flex', gap: 8 }}><button className="btn sm" disabled={busy || !cur || nx.length < 8}>Save password</button><button type="button" className="btn ghost sm" onClick={onClose}>Close</button></div>
+      <div style={{ display: 'flex', gap: 8 }}><button className="btn sm" disabled={busy || !cur || nx.length < 12 || nx.length > 200}>Save password</button><button type="button" className="btn ghost sm" onClick={onClose}>Close</button></div>
     </form>);
 }
 

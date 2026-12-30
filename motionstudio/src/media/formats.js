@@ -1,9 +1,9 @@
 // One place for "what can the user pick": anything comes in, a browser-safe file comes out.
-// HEIC needs:  npm i heic-to
+import { identifyPhoto, photoAdvice } from './phonePhotos';
 import { VIDEO_EXT } from '../audio/extract';
 import { isPhone } from './device';
 
-const IMAGE_EXT = ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif', 'tif', 'tiff', 'svg', 'ico', 'dng'];
+const IMAGE_EXT = ['jpg', 'jpeg', 'jfif', 'jpe', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif', 'hif', 'heics', 'heifs', 'tif', 'tiff', 'svg', 'ico', 'dng'];
 export const IMAGE_ACCEPT = ['image/*', ...IMAGE_EXT.map(e => '.' + e)].join(',');
 export const VIDEO_ACCEPT = ['video/*', ...VIDEO_EXT.map(e => '.' + e)].join(',');
 
@@ -25,12 +25,25 @@ async function viaImgTag(file) {
 async function decode(file) {
     try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { /* next */ }
     try { return await viaImgTag(file); } catch { /* next */ }
-    if (/hei[cf]/i.test(`${file.type} ${ext(file)}`)) { // Chrome, Firefox, older Safari
-        const { heicTo } = await import('heic-to');
-        return createImageBitmap(await heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 }));
+    if (/hei[cf]|\bhif\b/i.test(`${file.type} ${ext(file)}`)) {
+        // Decode once and scale before JPEG encoding. Avoid a full-size JPEG round trip.
+        let timer;
+        let expired = false;
+        try {
+            const convert = import('heic-to/csp').then(({heicTo}) =>
+                heicTo({blob:file, type:'bitmap'})).then(bitmap => {
+                    if (expired) bitmap.close();
+                    return bitmap;
+                });
+            return await Promise.race([convert, new Promise((_, reject) => {
+                timer = setTimeout(() => { expired = true; reject(Error('Timeout')); }, 60000);
+            })]);
+        } catch {
+            throw Error('Could not convert this HEIC or HEIF photo. ' + photoAdvice);
+        } finally { clearTimeout(timer); }
     }
     if (/tiff?/i.test(file.type)||['tif','tiff'].includes(ext(file))) {
-        if(file.size>40*1024*1024)throw Error('TIFF exceeds the 40 MB conversion limit.');
+
         const {default:UTIF}=await import('utif');
         const bytes=await file.arrayBuffer(), page=UTIF.decode(bytes)[0];
         const w=Number(page?.t256?.[0]),h=Number(page?.t257?.[0]);
@@ -41,33 +54,39 @@ async function decode(file) {
     throw new Error('This picture could not be decoded. Convert to JPEG, PNG or WebP and retry.');
 }
 
-async function shrinkLarge(file) {
-    let bmp;
-    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { return file; }
-    const k = MAX_SIDE / Math.max(bmp.width, bmp.height);
-    if (k >= 1) { bmp.close(); return file; }
-    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    bmp.close();
-    const blob = await new Promise(res => c.toBlob(res, file.type, 0.92));
-    c.width = c.height = 0; // iOS frees canvas memory only this way
-    if (!blob) throw new Error('Could not resize that picture.');
-    return new File([blob], file.name ?? 'photo', { type: blob.type });
+// Validate even pass-through images before saving them to a project.
+export function photoLimit(count, mobile = isPhone) {
+    if (!mobile || count <= 1) return MAX_SIDE;
+    // Budget the decoded pixels across all the slots, including cutout layers.
+    return Math.min(1920, Math.floor(Math.sqrt(18000000 / count)));
 }
-
-/** JPG/PNG/WebP pass through (phones shrink very large ones). Everything else becomes JPEG (photos) or PNG (may be transparent). */
-export async function toUsableImage(file) {
-    if (SAFE.test(file.type)) return isPhone ? shrinkLarge(file) : file;
+export async function toUsableImage(file, limit = MAX_SIDE) {
+    if (!file?.size) throw Error('Choose a non-empty picture.');
+    file = await identifyPhoto(file);
+    if (/tiff?/i.test(file.type) || ['tif','tiff'].includes(ext(file))) {
+        if (file.size > 40*1024*1024) throw Error('TIFF exceeds the 40 MB conversion limit.');
+    }
     const src = await decode(file);
-    const w = src.naturalWidth || src.width || 1024, h = src.naturalHeight || src.height || 1024;
-    const k = Math.min(1, MAX_SIDE / Math.max(w, h));
-    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
-    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
-    src.close?.();
-    const opaque = /hei[cf]|tiff?|bmp|dng/i.test(`${file.type} ${ext(file)}`);
-    const type = opaque ? 'image/jpeg' : 'image/png';
-    const blob = await new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Could not convert that picture.'))), type, 0.92));
-    c.width = c.height = 0;
-    return new File([blob], `${String(file.name ?? 'photo').replace(/\.[^.]+$/, '')}.${opaque ? 'jpg' : 'png'}`, { type });
+    let canvas;
+    try {
+        const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
+        if (!(w > 0 && h > 0)) throw Error('Invalid image dimensions.');
+        const k = Math.min(1, (Number.isFinite(limit) && limit > 0 ? limit : MAX_SIDE) / Math.max(w, h));
+        if (k === 1 && SAFE.test(file.type)) return file;
+        canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(w * k));
+        canvas.height = Math.max(1, Math.round(h * k));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw Error('Insufficient memory. Try a smaller picture.');
+        ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+        const type = SAFE.test(file.type) ? file.type :
+            /hei[cf]|hif|dng/i.test(file.type + ' ' + ext(file)) ? 'image/jpeg' : 'image/png';
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, type, 0.92));
+        if (!blob) throw Error('Could not convert that picture.');
+        const suffix = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png';
+        return new File([blob], String(file.name || 'photo').replace(/\.[^.]+$/, '') + '.' + suffix, {type: blob.type});
+    } finally {
+        src.close?.();
+        if (canvas) canvas.width = canvas.height = 0;
+    }
 }
-

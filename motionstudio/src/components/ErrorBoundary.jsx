@@ -18,13 +18,13 @@ function CrashNotice() {
 export default class ErrorBoundary extends Component {
     state = { error: null };
     static getDerivedStateFromError(error) { return { error }; }
-    componentDidCatch(error, info) { report('crash');console.error(error, info.componentStack); }
+    componentDidCatch(error, info) { report('crash');if (import.meta.env.DEV) console.error(error, info.componentStack); }
     render() {
         const { error } = this.state;
         if (!error) return <>{this.props.children}<CrashNotice /></>;
         return (<div role="alert" style={{ ...box, inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center' }}>
             <h2 style={{ margin: 0 }}>Something went wrong</h2>
-            <p style={{ margin: 0, opacity: 0.8, wordBreak: 'break-word' }}>{String(error?.message || error)}</p>
+            <p style={{ margin: 0, opacity: 0.8, wordBreak: 'break-word' }}>{import.meta.env.DEV ? String(error?.message || error) : 'Reload to try again, or return home to reopen your project.'}</p>
             <button style={btn} onClick={() => window.location.reload()}>Reload</button>
             <a href="/" style={{ color: '#a5b4fc' }}>Go to home</a>
         </div>);

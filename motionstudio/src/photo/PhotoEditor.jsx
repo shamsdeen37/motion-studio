@@ -1,3 +1,6 @@
+import Loader from '../components/Loader';
+import { photoLimit } from '../media/formats';
+import { isPhone } from '../media/device';
 import StickerSheet from '../editor/StickerSheet';
 import Previews,{PhotoSource} from './Previews';
 import {Collage,Selective} from './Tools';
@@ -29,21 +32,41 @@ const RATIOS = [['Full', 0], ['1:1', 1], ['4:5', 4 / 5], ['9:16', 9 / 16], ['16:
 export default function PhotoEditor() {
     const { pid } = useParams();
     const [data, setData] = useState(null);
+    const [step, setStep] = useState('Opening photo…');
     useEffect(() => {
         let on = true;
+        const opened = [];
+        const release = () => opened.splice(0).forEach(b => b.close?.());
         (async () => {
             const { rec, project } = await loadSaved(pid);
-            const file = rec && await loadFile(rec.files.images[0].key);
-            const bmp = file && await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
-            const read = async (key) => { const f = await loadFile(key); return f ? createImageBitmap(f).catch(() => null) : null; };
-            const mask = rec && await read(`${rec.id}:mask`), images = {};
-            for (const { key } of rec?.files.images.slice(2) ?? []) images[key] = await read(key);
-            if (on) setData(bmp ? { rec, project, bmp, file, start: { mask, images } } : { missing: true });
-        })();
-        return () => { on = false; };
+            if (!rec || !on) throw Error();
+            const refs = rec.files.images, layers = refs.slice(2), total = 1 + layers.length;
+            const read = async (key, optional = false) => {
+                const f = await loadFile(key);
+                if (!f && optional) return null;
+                if (!on || !f) throw Error();
+                const bitmap = await createImageBitmap(f);
+                if (!on) { bitmap.close(); throw Error(); }
+                opened.push(bitmap);
+                return bitmap;
+            };
+            const file = await loadFile(refs[0].key);
+            if (!file || !on) throw Error();
+            const bmp = await createImageBitmap(file, {imageOrientation:'from-image'});
+            opened.push(bmp);
+            if (!on) throw Error();
+            const mask = await read(rec.id+':mask', true), images = {};
+            for (const {key} of layers) {
+                if (!on) throw Error();
+                setStep('Opening photo ' + (Object.keys(images).length+2) + ' of ' + total);
+                images[key] = await read(key);
+            }
+            if (on) setData({pid,rec,project,bmp,file,start:{mask,images}});
+        })().catch(() => { release(); if(on)setData({pid,missing:true}); });
+        return () => { on = false; release(); };
     }, [pid]);
-    if (!data) return <p className="wrap">Loading photo…</p>;
-    if (data.missing) return <div className="wrap"><p>This photo was not found in this browser.</p><Link to="/photo" className="btn">My photos</Link></div>;
+    if (data?.pid !== pid) return <Loader text={step}/>;
+    if (data.missing) return <div className="wrap"><p>Could not open all project photos. Check local storage and reopen the project in the original browser.</p><Link to="/photo" className="btn">My photos</Link></div>;
     return <Inner key={pid} {...data}/>;
 }
 
@@ -103,8 +126,9 @@ function Inner({ rec, project, bmp, file, start }) {
         try { localStorage.setItem(journalKey(rec.id), JSON.stringify({ updated, project: s })); } catch { /* IndexedDB still saves */ }
         const key = `${rec.id}:edited`;
         clearTimeout(copy.current); // keep a finished copy of the edited photo, once changes pause
-        copy.current = setTimeout(() => { const out = document.createElement('canvas'); draw(out, bmp, s, 4096, false, s.hd ? 2 : 1, assets); out.toBlob(async b => { if (!b || !(await saveFile(key, b))) setSaved('Edited copy not saved: storage is full or blocked'); }, s.bgRemoved || s.strokes?.some(x => x.mode === 'erase') ? 'image/png' : 'image/jpeg', 0.92); }, 900);
+        copy.current = setTimeout(() => { const out = document.createElement('canvas'); draw(out, bmp, s, isPhone ? 1920 : 4096, false, s.hd ? 2 : 1, assets); out.toBlob(async b => { out.width = out.height = 0; if (!b || !(await saveFile(key, b))) setSaved('Edited copy not saved: storage is full or blocked'); }, s.bgRemoved || s.strokes?.some(x => x.mode === 'erase') ? 'image/png' : 'image/jpeg', 0.92); }, 900);
         putProject({ ...rec, updated, edited: true, project: s, files: { ...rec.files, images: [rec.files.images[0], { key }, ...extra.current.map(k => ({ key: k }))] } }).then(() => setSaved('Saved on this device'), () => setSaved('Not saved: browser storage is full or blocked'));
+        return () => clearTimeout(copy.current);
     }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const point = (e) => { const r = cv.current.getBoundingClientRect(), c = (v) => Math.min(1, Math.max(0, v)); return [c((e.clientX - r.left) / r.width), c((e.clientY - r.top) / r.height)]; };
@@ -151,9 +175,12 @@ function Inner({ rec, project, bmp, file, start }) {
         if(!files.length)return;
         const added=[],images={};let failed=0;
         setBusy('Opening photos…');
+        let position = 0;
         for(const picked of files){
+            setBusy('Opening photo ' + (++position) + ' of ' + files.length);
+            await new Promise(resolve => setTimeout(resolve, 16));
             try{
-                const img=await toUsableImage(picked),bitmap=await createImageBitmap(img);
+                const img=await toUsableImage(picked, photoLimit(1 + extra.current.length + files.length - added.length)),bitmap=await createImageBitmap(img);
                 const id=crypto.randomUUID(),key=rec.id+':layer:'+id;
                 if(!(await saveFile(key,img))){bitmap.close();throw Error('storage')}
                 extra.current.push(key);images[key]=bitmap;
@@ -185,11 +212,13 @@ function Inner({ rec, project, bmp, file, start }) {
         const out = document.createElement('canvas');
         draw(out, bmp, s, 4096, false, s.hd ? 2 : 1, assets);
         if (type === 'jpeg') { const c = out.getContext('2d'); c.globalCompositeOperation = 'destination-over'; c.fillStyle = '#fff'; c.fillRect(0, 0, out.width, out.height); }
-        out.toBlob(b => b && downloadBlob(b, `${rec.name}.${type === 'jpeg' ? 'jpg' : 'png'}`), `image/${type}`, 0.92);
+        out.toBlob(b => { out.width = out.height = 0; if (!b) return setBusy("Unable to save the photo. Try a smaller canvas."); downloadBlob(b, `${rec.name}.${type === 'jpeg' ? 'jpg' : 'png'}`); }, `image/${type}`, 0.92);
     }
     const c = s.crop;
 
     return (<div className="pe">
+        {(busy.startsWith('Opening') || busy.startsWith('Removing')) ? <Loader text={busy}/> :
+            busy && <button className="btn" role="alert" style={{position:'fixed',top:'15%',left:'5%',width:'90%',zIndex:300,whiteSpace:'normal'}} onClick={()=>setBusy('')}>{busy} · Dismiss</button>}
         <header>
             <Link to="/photo" className="btn ghost sm" aria-label="Back"><GoBack size={17}/><span>Back</span></Link><small>{saved}</small>
             <button className="btn ghost sm" aria-label="Undo" disabled={!h.past.length} onClick={() => set(undoState(cur.current))}><UndoPhoto size={17}/><span>Undo</span></button>

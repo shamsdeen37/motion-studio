@@ -23,7 +23,7 @@ export function catalogErrorText(error){
     if(error?.status===403)return 'The template service refused this site origin. Check the backend CORS configuration.';
     if(error?.status===404||error?.code==='response')return 'The configured server is not returning a valid template catalog. Check the API address and version.';
     if(error?.status>=500)return 'The template service or database is temporarily unavailable.';
-    return 'Could not connect to the template service. Make sure your backend is running and try again.';
+    return 'Could not connect to the template service. Check your connection and try again in a moment.';
 }
 const getJSON=async(url)=>{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90_000);
@@ -120,9 +120,13 @@ async function fetchBody(id) {
     if (!API) return getJSON(`${BASE}templates/data/${id}.json`);
     const item = (await loadManifest()).items.find(t => t.id === id);
     if (!item) throw Object.assign(new Error('missing'), { status: 404 }); // deleted (or never existed)
-    const r=await fetch(`${API}/templates/${encodeURIComponent(id)}/open`,{method:'POST',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json','X-MotionStudio-Client':'editor-v2'},body:'{}',signal:AbortSignal.timeout(90000)});
-    if(!r.ok)throw Object.assign(Error(r.status===429?'Too many template opens. Wait a minute and retry.':'Could not open template.'),{status:r.status});
-    return r.json();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 90000);
+    try {
+        const r=await fetch(`${API}/templates/${encodeURIComponent(id)}/open`,{method:'POST',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json','X-MotionStudio-Client':'editor-v2'},body:'{}',signal:controller.signal});
+        if(!r.ok)throw Object.assign(Error(r.status===429?'Too many template opens. Wait a minute and retry.':'Could not open template.'),{status:r.status});
+        return await r.json();
+    } finally { clearTimeout(timer); }
 }
 
 const bodies = new Map(), ready = new Map();

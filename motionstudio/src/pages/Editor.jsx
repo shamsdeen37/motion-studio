@@ -1,3 +1,4 @@
+import { classifyMedia, photoAdvice } from '../media/phonePhotos';
 import {motion as stickerMotion} from '../stickers/packs';
 import {primeSticker} from '../engine/renderer';
 import TrackMix from '../editor/TrackMix';
@@ -7,7 +8,7 @@ import { useStagedAudio } from '../editor/AudioPick';
 import StickerSheet from '../editor/StickerSheet';
 import { stopPreview } from '../audio/preview';
 import useBack from '../hooks/useBack';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Sticker, ChevronLeft, ChevronRight, MoreHorizontal, Diamond, Eraser, Download, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, SkipForward, Grid3X3, CircleHelp, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard, PictureInPicture2, ArrowDownToLine, CopyPlus, ClipboardPaste } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
@@ -226,7 +227,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const [dtab, setDtab] = useState('Filter');
     const [sel, setSelRaw] = useState(null), [trackKey, setTrackKey] = useState('scale');
     const [time, setTime] = useState(0), [playing, setPlaying] = useState(false), [pps, setPps] = useState(80), [over, setOver] = useState(-1);
-    const [prog, setProg] = useState(null), [url, setUrl] = useState(null), [err, setErr] = useState(CRASH_MESSAGE), [msg, setMsg] = useState(null);
+    const [extension, setExtension] = useState('mp4');
+    const [prog, setProg] = useState(null), [url, setUrl] = useState(null), [err, setErr] = useState(null), [msg, setMsg] = useState(null);
     const [userPresets, setUserPresetsState] = useState(loadUserPresets);
     const [fontTick, setFontTick] = useState(0);
     const abort = useRef(null), pick = useRef(null), target = useRef(0), clipboard = useRef(null), [hasClip, setHasClip] = useState(false);
@@ -354,7 +356,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             const { buffer: buf, blob } = cut ?? await extractAudio(file, { onProgress: progressMsg(file.name) });
             if (!admin || track || cut) { // visitors and studio: every song is a normal clip, so all edit tools work on it
                 const src = track ? `lib:${track.id}` : uid('file'), title = track?.name ?? baseName(file.name);
-                keep(src, buf); if (!track) saveAudio(`${base.id}:${src}`, blob);
+                if (!track && !await saveAudio(`${base.id}:${src}`, blob)) throw Error('Unable to save music. Check browser storage.');
+                keep(src, buf);
                 let ni = -1;
                 commit(d => {
                     if (replace) { delete d.audio; d.audioClips = (d.audioClips ?? []).filter(c => !String(c.id).startsWith('music')); }
@@ -375,7 +378,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             const name = isVideoFile(file) ? `${baseName(file.name)} (music)` : file.name;
             commit(d => { d.audio = { name, start: 0, trimStart: 0, trimEnd: +buf.duration.toFixed(2), fileDuration: +buf.duration.toFixed(2), volume: 1, fadeIn: 0, fadeOut: 0 }; });
             setMsg(`Added “${name}” (${buf.duration.toFixed(1)}s). Use “Detect beats” in the Audio tab to sync effects to it.`);
-        } catch (e) { setMsg(e.message); }
+        } catch (e) { setMsg(e.message); return false; }
     }
     function removeAudio() { commit(d => { delete d.audio; }); setAudioBuf(null); deleteAudio(base.id); setSelRaw(r => (r?.kind === 'audio' ? null : r)); }
 
@@ -407,12 +410,14 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         return t;
     }
     async function addMedia(files) { // videos first, so the pictures land after them
+        files = await classifyMedia(files);
         const vids = files.filter(f => !isImageFile(f)), pics = files.filter(isImageFile);
         const after = vids.length ? await addVideos(vids, time) : time;
         if (pics.length) await addMoreImages(pics, after);
     }
     // picture-in-picture: goes on its own row above the main track, starting at the playhead
     async function addOverlay(files) {
+        files = await classifyMedia(files);
         const at = +time.toFixed(3), put = (d, i) => { d.imageLayers[i].row = -1; d.duration = Math.max(d.duration, d.imageLayers[i].end); };
         for (const f of files.filter(f => !isImageFile(f))) {
             try { const info = await videos.add(f, uid('video')); commit(d => put(d, addVideoLayer(d, info, at, uid('vclip')))); } catch (e) { setMsg(e.message); }
@@ -439,6 +444,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     useEffect(() => { const pause = () => setPlaying(false); window.addEventListener('preview-start', pause); return () => window.removeEventListener('preview-start', pause); }, []);
     useEffect(() => { if (playing) stopPreview(); }, [playing]);
     async function addMoreImages(files, from = time) {
+        files = await classifyMedia(files);
         const n = files.filter(isImageFile).length;
         if (!n) return setMsg('Choose pictures.');
         const used = await addExtras(files);
@@ -455,7 +461,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             const end = Math.max(...d.imageLayers.map(l => l.end));
             d.duration = only ? end : Math.max(d.duration, end);
         });
-        setMsg(used.length < n ? `Added ${used.length} of ${n} pictures: the limit is ${EXTRA_MAX} extra images.` : `Added ${used.length} extra ${used.length === 1 ? 'image' : 'images'}. They are on the timeline.`);
+        setMsg(used.length < n ? `Added ${used.length} of ${n} pictures. Check the ${EXTRA_MAX}-image limit or try a JPEG copy.` : `Added ${used.length} extra ${used.length === 1 ? 'image' : 'images'}. They are on the timeline.`);
     }
     /** Turns the sound of a video clip already on the timeline into a music clip (or downloads it). */
     function clipSoundAsMusic(l) {
@@ -557,8 +563,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             setMsg(`Reading “${file.name}”…`);
             const { buffer: buf, blob } = await extractAudio(file, { onProgress: progressMsg(file.name) }), src = uid('file');
             const name = isVideoFile(file) ? `${baseName(file.name)} (music)` : file.name;
-            keep(src, buf); saveAudio(`${base.id}:${src}`, blob); placeSound(src, name, buf.duration, at); setMsg(null);
-        } catch (e) { setMsg(e.message); }
+            if (!await saveAudio(`${base.id}:${src}`, blob)) throw Error('Unable to save music. Check browser storage.');
+            keep(src, buf); placeSound(src, name, buf.duration, at); setMsg(null);
+        } catch (e) { setMsg(e.message); return false; }
     }
     const addSfx = (id, at) => { const s = SFX.find(x => x.id === id); placeSound(`sfx:${id}`, s.name, s.len, at); };
     function beatCut(step) {
@@ -684,7 +691,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     // keyboard: Space play/pause · Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo/redo · S split · Del delete (a selected keyframe first) · Ctrl+D duplicate
     //           Ctrl+C / Ctrl+V copy/paste layer · arrows nudge the selected element (Shift = 10px), or step a frame when nothing is selected
     //           Alt+← / Alt+→ or , / . always step a frame · K add/remove keyframe · Q / E previous / next keyframe · B tap a beat · Home / End · Esc deselect
-    useEffect(() => {
+    // Install shortcuts in the same commit as the timeline, before the first visible frame.
+    useLayoutEffect(() => {
         const onKey = (e) => {
             const el = e.target, tag = el.tagName;
             if (document.querySelector('.ms-help[open]') || el.closest?.('dialog[open]') || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) return;
@@ -822,7 +830,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         setErr(null); setUrl(null); setPlaying(false); abort.current = new AbortController();
         try {
             const sounds = tracksFor(tpl, audioBuf, allBuffers), mix = sounds.length ? await mixTracks(sounds, tpl.duration) : null;
-            setUrl(URL.createObjectURL(await exportMp4(tpl, exportSources, setProg, abort.current.signal, mix, setMsg, Object.fromEntries(Object.entries(videos.files).map(([k, f]) => [k, f.blob])), out)));
+            const result = await exportMp4(tpl, exportSources, setProg, abort.current.signal, mix, setMsg, Object.fromEntries(Object.entries(videos.files).map(([k, f]) => [k, f.blob])), out);
+            setExtension(result.type === 'video/webm' ? 'webm' : 'mp4');
+            setUrl(URL.createObjectURL(result));
         }
         catch (e) { if(e.name!=='AbortError')report('export');setErr(e.name === 'AbortError' ? 'Export cancelled.' : e.message); }
         setProg(null);
@@ -1085,8 +1095,9 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             return { filled: !!v || (accept !== 'video' && !!(p && !p.demo)), canPhoto: accept !== 'video', note: accept === 'video' ? 'Video needed' : accept === 'recommend' && !cutNeeded.includes(n) ? 'Video recommended' : '', photo: !v && !!(p && !p.demo), thumb: v ? videos.files[v.vid]?.thumb : p?.url, canVideo: accept !== 'photo' && !cutNeeded.includes(n) };
         });
         const dropVideo = (n) => commit(d => { for (const l of d.imageLayers) if (l.swap && l.slot === n) { delete l.vid; delete l.vidDur; delete l.swap; delete l.volume; delete l.offset; } });
-        const onPhoto = async (n, file) => { if (swapped(n)) dropVideo(n); if (!(await load(n, file).catch(() => false))) setMsg('Could not open that picture.'); };
+        const onPhoto = async (n, file) => { if (await load(n, file).catch(() => false)) { if (swapped(n)) dropVideo(n); } else setMsg('Could not open that picture. ' + photoAdvice); };
         const onPhotos = async (files) => {
+            files = await classifyMedia(files);
             const list = files.filter(isImageFile).slice(0, base.requiredImages);
             list.forEach((_, n) => { if (swapped(n)) dropVideo(n); });
             const failed = await loadInto(list.map((f, n) => [n, f]));
@@ -1102,6 +1113,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         };
         // several photos and videos at once, starting at the tapped spot; videos take the video spots first
         const onFiles = async (files, from = 0) => {
+            files = await classifyMedia(files);
             const free = items.map((_, k) => (from + k) % items.length);
             const take = (ok) => { const n = free.find(ok); if (n !== undefined) free.splice(free.indexOf(n), 1); return n; };
             const videoFiles = files.filter(f => !isImageFile(f));
@@ -1127,7 +1139,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             }} reel={base.reel} items={items} stage={{ tpl, sources: stageSources, time, fontTick: fontTick + videos.tick }}
             playing={playing} setPlaying={setPlaying} onPhoto={onPhoto} onPhotos={onFiles}
             onVideo={onVideo} onMusic={(file, track, cut) => importAudio(file, track, cut, true)} music={(tpl.audioClips ?? []).find(c => String(c.id).startsWith('music'))?.name ?? tpl.audio?.name}
-            ready={restored && items.every(x => x.filled)} busy={busyCount > 0} prog={prog} url={url} fileName={`${tpl.id}.mp4`}
+            ready={restored && items.every(x => x.filled)} busy={busyCount > 0} prog={prog} url={url} fileName={`${tpl.id}.${extension}`}
             onExport={doExport} onCancel={() => abort.current?.abort()} onEdit={() => { setPlaying(false); setQuery(q => { q.set('edit', '1'); return q; }); }} status={err ?? msg} saved={saved}/>
         </>;
     }
@@ -1245,12 +1257,12 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           {!ready && !prog && <p className="err">To export, first replace all {base.requiredImages} demo photos with your own.</p>}
           <h4>Export · {tpl.width}×{tpl.height} · {tpl.fps}fps</h4>
           {!prog && <ExportOptions project={tpl} value={out} onChange={setOut} onCover={saveCover}/>}
-          {!prog && <button className="btn" style={{ width: '100%', justifyContent: 'center' }} disabled={!ready} onClick={doExport}><Download size={16}/> Export MP4</button>}
+          {!prog && <button className="btn" style={{ width: '100%', justifyContent: 'center' }} disabled={!ready} onClick={doExport}><Download size={16}/> Export video</button>}
           {prog && <><div className="prog"><div style={{ width: `${(prog.frame / prog.total) * 100}%` }}/></div>
             <p className="ed-hint">{prog.frame}/{prog.total} frames · {Math.round((prog.frame / prog.total) * 100)}%{prog.etaSec != null && ` · ~${Math.ceil(prog.etaSec)}s left`}</p>
             <button className="btn ghost sm" onClick={() => abort.current?.abort()}>Cancel</button></>}
           {err && <p className="err">{err}</p>}
-          {url && <><video src={url} controls style={{ width: '100%', borderRadius: 10, marginTop: 12 }}/><a className="btn" style={{ marginTop: 10, width: '100%', justifyContent: 'center' }} href={url} download={`${tpl.id}.mp4`}>Download MP4</a><AdSlot label="Export page"/></>}
+          {url && <><video src={url} controls style={{ width: '100%', borderRadius: 10, marginTop: 12 }}/><a className="btn" style={{ marginTop: 10, width: '100%', justifyContent: 'center' }} href={url} download={`${tpl.id}.${extension}`}>Download {extension === 'webm' ? 'WebM' : 'MP4'}</a><AdSlot label="Export page"/></>}
         </>}
       </aside>
 

@@ -20,6 +20,7 @@ const RolePick = ({ value, ...props }) => (<select className="in" style={{ maxWi
 export default function TeamPanel({ meId }) {
     const [users, setUsers] = useState(null), [f, setF] = useState(blank);
     const [msg, setMsg] = useState(null), [busy, setBusy] = useState(false);
+    const [resetId, setResetId] = useState(null);
     const load = async () => setUsers((await call('/admin/users')).users);
     async function run(fn, ok) {
         setBusy(true); setMsg(null);
@@ -37,9 +38,9 @@ export default function TeamPanel({ meId }) {
         <form onSubmit={add} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
             {field('username', { placeholder: 'Username', autoCapitalize: 'none', autoComplete: 'off' })}
             {field('displayName', { placeholder: 'Display name' })}
-            {field('password', { placeholder: 'Password (8+ characters)', type: 'password', autoComplete: 'new-password' })}
+            {field('password', { required: true, minLength: 12, maxLength: 200, placeholder: 'Password (12–200 characters)', type: 'password', autoComplete: 'new-password' })}
             <RolePick value={f.role} onChange={e => setF({ ...f, role: e.target.value, permissions: [] })}/>
-            <button className="btn sm" disabled={busy || !f.username.trim() || f.password.length < 8}>Create account</button>
+            <button className="btn sm" disabled={busy || !f.username.trim() || f.password.length < 12 || f.password.length > 200}>Create account</button>
             <div style={{ width: '100%' }}><Access role={f.role} value={f.permissions} onChange={permissions => setF({ ...f, permissions })}/></div>
         </form>
         {msg && <p className={msg.ok ? '' : 'err'} role="status">{msg.text}</p>}
@@ -51,7 +52,18 @@ export default function TeamPanel({ meId }) {
                 <td style={{ whiteSpace: 'nowrap' }}>{u.id === meId ? <small>You</small> : <>
                     <RolePick value={u.role} disabled={busy} onChange={e => patch(u, { role: e.target.value }, 'Role changed.')}/>{' '}
                     <button className="btn ghost sm" disabled={busy} onClick={() => patch(u, { active: !u.active })}>{u.active ? 'Disable' : 'Enable'}</button>{' '}
-                    <button className="btn ghost sm" disabled={busy} onClick={() => { const p = window.prompt(`New password for ${u.username} (8+ characters)`); if (p) patch(u, { password: p }, 'Password reset.'); }}>Reset password</button>
+                    {resetId === u.id ? <form key={u.id} onSubmit={event => {
+                        event.preventDefault();
+                        const password = event.currentTarget.elements.namedItem('next').value;
+                        setResetId(null);
+                        patch(u, {password}, 'Password reset.');
+                    }}>
+                        <label>New password for {u.username} (12–200 characters)
+                            <input className="in" name="next" required type="password" autoComplete="new-password" minLength={12} maxLength={200}/>
+                        </label>
+                        <button className="btn sm" disabled={busy}>Save password</button>
+                        <button className="btn ghost sm" type="button" onClick={() => setResetId(null)}>Cancel</button>
+                    </form> : <button className="btn ghost sm" disabled={busy} onClick={() => setResetId(u.id)}>Reset password</button>}
                 </>}</td>
             </tr>))}
         </tbody></table></div>}

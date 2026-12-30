@@ -8,11 +8,12 @@ const write = () => store(s => {
     if (job) s.setItem(KEY, job); else s.removeItem(KEY);
 });
 
-export const crashedDuring = store(s => s.getItem(KEY));
+const previous = store(s => s.getItem(KEY));
+export const crashedDuring = ['photo','cutout'].includes(previous) ? previous : null;
 store(s => s.removeItem(KEY));
 export const CRASH_MESSAGE = !crashedDuring ? null
-    : crashedDuring === 'cutout' ? 'The app crashed while removing a photo background (the device likely ran out of memory). Automatic removal is paused; you can retry it one photo at a time.'
-        : 'The app crashed while processing your photos (the device likely ran out of memory). Try adding fewer photos at once.';
+    : crashedDuring === 'cutout' ? 'Background removal was interrupted. Automatic removal is paused. Retry one photo at a time.'
+        : 'Your last photo import was interrupted. Check your project before adding the remaining photos in smaller batches.';
 
 if (typeof window !== 'undefined') { // a normal reload or leaving the page is not a crash
     window.addEventListener('pagehide', () => store(s => s.removeItem(KEY)));

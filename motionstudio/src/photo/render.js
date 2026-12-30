@@ -101,7 +101,7 @@ export function draw(cv, bmp, s, max, full = false, scale = 1, assets = {}) {
     overlays(ctx, cv.width, cv.height, s);
     compose(ctx,cv.width,cv.height,s);
     colour(ctx,s,assets.mask,matrix,bmp.width*k,bmp.height*k);
-    if (shape) { ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(shape, 0, 0); ctx.restore(); }
+    if (shape) { ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(shape, 0, 0); ctx.restore(); shape.width = shape.height = 0; }
     if (s.bgColor) { ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = s.bgColor; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); }
     if (full) return;
     if (s.collage) arrange(ctx, cv.width, cv.height, s, assets.images);

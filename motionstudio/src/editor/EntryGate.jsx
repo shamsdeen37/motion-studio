@@ -33,7 +33,7 @@ export default function EntryGate({ step, name, template, slots, adding, onFillR
     const filled = items.filter(s => s.filled).length,
         advised = items.flatMap((s, i) => (s.note ? [i + 1] : [])), cutting = filled === slots.length && cutDone < cutTotal;
     const r = reelOf(reel);
-    const [choose, staged] = useStagedAudio(async (file,track,cut) => { setBusy(true); try { await onImport(file,track,cut); } finally { setBusy(false); } });
+    const [choose, staged] = useStagedAudio(async (file,track,cut) => { setBusy(true); try { return await onImport(file,track,cut); } finally { setBusy(false); } });
     const pickMusic = (e) => { const file = e.target.files[0]; e.target.value = ''; if (file) choose(file); };
     return (<dialog ref={ref} className="gate" aria-label={step === 'photos' ? 'Add your photos' : 'Reference reel and music'}
         onKeyDown={e => e.stopPropagation()}

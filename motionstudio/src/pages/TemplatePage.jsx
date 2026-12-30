@@ -65,7 +65,7 @@ export default function TemplatePage({ commit, setTime, templateId, recordId, re
                 <button className="btn" disabled={busy || !!adding || !ready} onClick={onExport}><Download size={16}/> Export</button>
             </div>}
             {prog && <><progress max={prog.total} value={prog.frame}/><button className="btn ghost sm" onClick={onCancel}>Cancel export</button></>}
-            {url && <><video src={url} controls playsInline/><a className="btn" href={url} download={fileName}>Download MP4</a></>}
+            {url && <><video src={url} controls playsInline/><a className="btn" href={url} download={fileName}>Download {fileName?.endsWith('.webm') ? 'WebM' : 'MP4'}</a></>}
             {reelUrl && <section><ReelPlayer reel={reel} small/></section>}
             <section>
                 <h2>Music</h2>

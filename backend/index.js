@@ -1,3 +1,4 @@
+import {prepareReports,reports} from './reports.js';
 import {installPreviews} from './preview/route.mjs';
 import 'dotenv/config';
 import crypto from 'node:crypto';
@@ -69,6 +70,7 @@ app.use((req,res,next)=>{
  if(/^\/api\/admin\/(templates|validate|taxonomy)(\/|$)/i.test(req.path))return auth(req,res,()=>large(req,res,next));
  return small(req,res,next);
 });
+reports(app,S.pool,admin,h,throttle);
 const fails = new Map(); // "ip" or "user:name" -> { n, until }
 setInterval(() => { const now = Date.now(); for (const [k, v] of fails) if (now > v.until) fails.delete(k); }, 10 * 60_000).unref();
 const locked = (k, max) => { const f = fails.get(k); return !!f && f.n >= max && Date.now() < f.until; };
@@ -349,7 +351,7 @@ app.use((e,_req,res,next)=>{
  res.status(500).json({error:'Server error.'});
 });
 try{
- await S.ensureSchema();await M.ensureMusic();await U.ensureUsers({username:ADMIN_USERNAME,password:ADMIN_PASSWORD});
+ await S.ensureSchema();await prepareReports(S.pool);await M.ensureMusic();await U.ensureUsers({username:ADMIN_USERNAME,password:ADMIN_PASSWORD});
  const prune=()=>S.pool.query("delete from template_views where day < current_date - 89").catch(()=>console.error('Analytics cleanup failed'));
  if(process.env.ANALYTICS_RETENTION_ENABLED==='1'){await prune();setInterval(prune,86400000).unref();}
  const host=process.env.BIND_HOST || (production?'0.0.0.0':'127.0.0.1');

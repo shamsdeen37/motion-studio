@@ -73,7 +73,7 @@ export function writeTrack(d, sel, k, keys) {
 export function buildRows(p) {
     const rows = [{ kind: 'scene', i: 0, label: 'Camera', start: 0, end: p.duration }];
     for (const kind of ['image', 'text', 'line', 'sticker', 'shape'])
-        (p[KINDS[kind].list] ?? []).forEach((l, i) => rows.push({ kind, i, label: kind === 'text' ? `“${l.text}”` : kind === 'image' ? (l.vid ? `Video · ${l.name}` : `Photo ${l.slot + 1}${l.id ? ' · ' + l.id : ''}`) : (l.id ?? KINDS[kind].label), start: l.start, end: l.end }));
+        (p[KINDS[kind].list] ?? []).forEach((l, i) => rows.push({ kind, i, label: kind === 'text' ? `“${l.text}”` : kind === 'image' ? (l.vid ? `Video · ${l.name}` : `Photo ${l.slot + 1}${l.id ? ' · ' + l.id : ''}`) : (kind === 'sticker' && l.stickerName || l.id || KINDS[kind].label), start: l.start, end: l.end }));
     (p.effects ?? []).forEach((e, i) => rows.push({ kind: 'effect', i, label: `FX · ${e.type}`, start: e.start ?? 0, end: (e.start ?? 0) + e.duration, beat: e.trigger === 'beat' }));
     return rows;
 }
@@ -149,7 +149,7 @@ const TRACK_LABEL = { image: 'Photos', text: 'Text', line: 'Lines', sticker: 'St
 
 const clipsOf = (p, kind) => (p[KINDS[kind].list] ?? []).map((l, i) => {
     if (kind === 'effect') { const s = l.start ?? 0; return { kind, i, start: s, end: s + l.duration, label: l.type, beat: l.trigger === 'beat', hidden: !!l.hidden }; }
-    const label = kind === 'text' ? `“${l.text}”` : kind === 'image' ? (l.vid ? `Video · ${l.name}` : `Photo ${(l.slot ?? 0) + 1}`) : (l.id ?? KINDS[kind].label);
+    const label = kind === 'text' ? `“${l.text}”` : kind === 'image' ? (l.vid ? `Video · ${l.name}` : `Photo ${(l.slot ?? 0) + 1}`) : (kind === 'sticker' && l.stickerName || l.id || KINDS[kind].label);
     return { kind, i, start: l.start, end: l.end, slack: l.txInBak?.dur, label, slot: kind === 'image' ? (l.vid ?? l.slot) : undefined, hidden: !!l.hidden };
 });
 

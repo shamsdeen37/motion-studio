@@ -164,3 +164,47 @@ body .pe nav button:not(.btn){min-height:58px;justify-content:center;line-height
 }
 @media(max-height:500px){body .pe .pe-tools{max-height:32dvh}body .pe .pe-head{padding:3px 10px}body .pe header{padding:4px}}
 @media(min-width:901px) and (min-height:501px){body .ed .ed-tools{left:176px;padding-inline:10px}}
+
+body .ed .ed-transport button[data-play],body .ed .ed-fsbar button[aria-label="Play"],body .ed .ed-fsbar button[aria-label="Pause"],body .tp .ms-transport button:first-child{
+ display:inline-grid;place-items:center;flex:0 0 50px;min-width:50px;width:50px;height:50px;min-height:50px;padding:0;border-radius:50%;background:var(--p,#d7ff51);color:#0e100d;touch-action:manipulation}
+body .ed .ed-transport button[data-play] svg{width:24px;height:24px}
+body .ed .ed-transport button[data-play]:focus-visible{outline:3px solid white;outline-offset:2px}
+body .ed .ed-transport input[type=range]{min-width:35px;width:0;flex:1}
+.ms-feedback{display:inline-flex;gap:6px;align-items:center;color:var(--p);min-height:44px;border:none;background:transparent;font:inherit;cursor:pointer}
+dialog.ms-report{margin:auto;width:min(430px,94vw);border:1px solid #ffffff30;border-radius:22px;padding:22px;background:#19191e;color:#fff}
+.ms-report::backdrop{background:#000b}
+.ms-report form,.ms-inbox{display:grid;gap:14px}
+.ms-report textarea{width:100%;padding:12px;border:1px solid #54545b;border-radius:12px;resize:vertical;background:#101012;color:#fff;font:inherit}
+.ms-report form>div,.ms-inbox>div{display:flex;gap:8px;flex-wrap:wrap}
+.ms-report form>div{justify-content:flex-end}
+.ms-report small,.ms-inbox small{color:#bdbdc8}
+.ms-inbox article{padding:16px;background:#17171b;border-radius:15px;overflow-wrap:anywhere}
+.ms-inbox article button{display:block;margin-top:10px}
+.ms-inbox article p{white-space:pre-wrap;margin-top:10px}
+
+/* The preview can be narrow even on a wide screen with both sidebars open. */
+body .ed .ed-stage .ed-transport{display:flex;align-items:center;gap:5px;padding:4px;min-width:0;container:playbar / inline-size}
+body .ed .ed-stage .ed-transport button.btn{box-sizing:border-box;display:inline-grid;place-items:center;flex:0 0 42px;min-width:42px;width:42px;height:44px;min-height:44px;padding:0;border-radius:13px;touch-action:manipulation}
+body .ed .ed-stage .ed-transport button.btn svg{width:20px;height:20px;flex:none;max-width:none}
+body .ed .ed-stage .ed-transport button.btn[data-play]{border-radius:50%;flex-basis:46px;min-width:46px;width:46px;height:46px}
+body .ed .ed-stage .ed-transport .time{min-width:0;font-size:12px;white-space:nowrap;line-height:1.4}
+body .ed .ed-stage .ed-transport input[type=range]{flex:1 1 0;min-width:32px;width:0;height:32px;margin:0 4px;padding:0;cursor:pointer}
+body .ed .ed-quick .ed-hint{white-space:normal;line-height:1.35}
+@container playbar (max-width:450px){
+ body .ed .ed-stage .ed-transport .time small{display:block;font-size:10px}
+}
+@container playbar (max-width:290px){
+ body .ed .ed-stage .ed-transport .time{display:none}
+}
+.ms-songs{min-width:0;width:100%;margin:10px 0}
+.ms-switch,.ms-online>div:first-child{display:flex;align-items:center;gap:6px;margin:6px 0}
+.ms-switch{padding:4px;border-radius:14px;background:#0d0e12}
+.ms-switch button{flex:1;border:none;background:none;color:#cccdd5;cursor:pointer;min-height:42px;font-weight:650;border-radius:11px}
+.ms-switch button[aria-pressed=true]{background:#292b30;color:#d1ff51}
+.ms-online input.in{min-width:0;width:0;flex:1;font-size:16px}
+.ms-online small{display:block;color:#c0c0c8;line-height:1.45;font-size:12px}
+.ms-online a{color:#d1ff51;text-decoration:underline}
+.ms-online section{max-height:min(260px,40dvh);overflow:auto}
+.ms-online article{display:flex;align-items:center;gap:5px;padding:9px 0;border-bottom:1px solid #ffffff18}
+.ms-online article>div{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.ms-songs .ms-online button.btn{min-height:42px;min-width:38px;padding:0 8px;flex:none}

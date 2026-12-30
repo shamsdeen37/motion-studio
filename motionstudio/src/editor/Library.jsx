@@ -48,7 +48,7 @@ const QUICK = ['pop', 'slide-up', 'fade-in', 'punch', 'drop', 'spin-in', 'rise',
 export function QuickBar({ photo,project, sel, commit, onSplit, onDuplicate, onDelete, onPreview }) {
     const layer = getLayer(project, sel);
     if (!sel || !layer || sel.kind === 'scene' || sel.kind === 'audio')
-        return <div className="ed-quick"><span className="ed-hint">Click an element in the video or the timeline. Drag to move · corner handle to resize · round handle to rotate · double-click text to retype.</span></div>;
+        return <div className="ed-quick"><span className="ed-hint">Select a clip to edit it.</span></div>;
     const kind = sel.kind, list = KINDS[kind].list;
     const motions = kind === 'effect' ? [] : motionsFor(kind).filter(m => QUICK.includes(m.id));
     return (<div className="ed-quick">

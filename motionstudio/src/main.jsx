@@ -1,4 +1,6 @@
 import './fonts.js';
+import {startReports} from './reports';
+startReports();
 import { createRoot } from 'react-dom/client';
 import App from './pages/App';
 import ErrorBoundary from './components/ErrorBoundary';

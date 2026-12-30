@@ -1,3 +1,4 @@
+import {report} from '../reports';
 import { Component, useState } from 'react';
 import { CRASH_MESSAGE } from '../cache/crashGuard';
 
@@ -17,7 +18,7 @@ function CrashNotice() {
 export default class ErrorBoundary extends Component {
     state = { error: null };
     static getDerivedStateFromError(error) { return { error }; }
-    componentDidCatch(error, info) { console.error(error, info.componentStack); }
+    componentDidCatch(error, info) { report('crash');console.error(error, info.componentStack); }
     render() {
         const { error } = this.state;
         if (!error) return <>{this.props.children}<CrashNotice /></>;

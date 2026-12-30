@@ -1,4 +1,5 @@
 import { withDefaults } from './taxonomyData';
+import {report} from '../reports';
 import { API } from './apiConfig';
 import { validateTemplate } from '../editor/ops';
 import { idbDel, idbGet, idbKeys, idbSet } from '../cache/cache';
@@ -25,7 +26,7 @@ export function catalogErrorText(error){
     return 'Could not connect to the template service. Make sure your backend is running and try again.';
 }
 const getJSON=async(url)=>{
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45_000);
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90_000);
     try{
       let r;try{r=await fetch(url,{signal:controller.signal,cache:'no-cache'})}catch(e){throw issue(controller.signal.aborted?'timeout':'network','Could not connect to the template service.')}
       if(!r.ok)throw issue('http','Template request failed.',r.status);
@@ -69,7 +70,7 @@ export function loadManifest(){
     if(API&&manifestP&&Date.now()-loadedAt>REVALIDATE_MS)manifestP=null;
     if(!manifestP){
       const force=forceNext;forceNext=false;loadedAt=Date.now();
-      const p=Promise.resolve().then(()=>{needAPI();return API?loadApiManifest(force):getJSON(BASE+'templates/manifest.json').then(cleanManifest)}).catch(e=>{if(manifestP===p)manifestP=null;throw e});
+      const p=Promise.resolve().then(()=>{needAPI();return API?loadApiManifest(force):getJSON(BASE+'templates/manifest.json').then(cleanManifest)}).catch(e=>{report('catalog');if(manifestP===p)manifestP=null;throw e});
       manifestP=p;
     }
     return manifestP;
@@ -119,7 +120,7 @@ async function fetchBody(id) {
     if (!API) return getJSON(`${BASE}templates/data/${id}.json`);
     const item = (await loadManifest()).items.find(t => t.id === id);
     if (!item) throw Object.assign(new Error('missing'), { status: 404 }); // deleted (or never existed)
-    const r=await fetch(`${API}/templates/${encodeURIComponent(id)}/open`,{method:'POST',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json','X-MotionStudio-Client':'editor-v2'},body:'{}',signal:AbortSignal.timeout(30000)});
+    const r=await fetch(`${API}/templates/${encodeURIComponent(id)}/open`,{method:'POST',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json','X-MotionStudio-Client':'editor-v2'},body:'{}',signal:AbortSignal.timeout(90000)});
     if(!r.ok)throw Object.assign(Error(r.status===429?'Too many template opens. Wait a minute and retry.':'Could not open template.'),{status:r.status});
     return r.json();
 }

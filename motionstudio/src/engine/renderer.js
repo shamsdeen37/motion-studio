@@ -20,6 +20,10 @@ function fillFor(ctx, fill, size) {
 
 // Image stickers (layer.kind === 'image', layer.src = data: URI or https URL). Cached; preloadStickers() makes sure they are ready before an export.
 const stickerImgs = new Map();
+export function primeSticker(src,im){
+    if(stickerImgs.size>=64)stickerImgs.delete(stickerImgs.keys().next().value);
+    stickerImgs.set(src,{im,ready:Promise.resolve()});
+}
 function stickerImg(src) {
     let e = stickerImgs.get(src);
     if (!e) { const im = new Image(); e = { im, ready: new Promise(r => { im.onload = im.onerror = r; }) }; im.src = src; stickerImgs.set(src, e); }

@@ -1,3 +1,4 @@
+import StickerSheet from '../editor/StickerSheet';
 import Previews,{PhotoSource} from './Previews';
 import {Collage,Selective} from './Tools';
 import {getPhoto,ordered,inside} from './layout';
@@ -24,7 +25,6 @@ import './photo.css';
 const TABS = ['Art', 'Collage', 'Colour', 'Templates', 'Crop', 'Cut out', 'Brush', 'Layers', 'Enhance', 'Light', 'Effects', 'Looks', 'Gradients', 'Adjust', 'Curves', 'Colour mix', 'Frames', 'Text', 'Stickers'];
 const ICONS = { Colour: Pipette, Art: Sparkles, Templates: LayoutTemplate, Crop, 'Cut out': Scissors, Brush: Paintbrush, Layers, Enhance: Wand2, Light: Sun, Effects: Sparkles, Looks: Contrast, Gradients: Droplets, Adjust: SlidersHorizontal, Curves: Spline, 'Colour mix': Pipette, Frames: Frame, Collage: LayoutGrid, Text: Type, Stickers: Smile };
 const RATIOS = [['Full', 0], ['1:1', 1], ['4:5', 4 / 5], ['9:16', 9 / 16], ['16:9', 16 / 9]];
-const STICKERS = ['❤️', '🔥', '✨', '🎉', '😂', '😍', '👑', '⭐', '🌸', '🎂', '🪔', '👍'];
 
 export default function PhotoEditor() {
     const { pid } = useParams();
@@ -169,6 +169,16 @@ function Inner({ rec, project, bmp, file, start }) {
         setBusy(failed?failed+' files failed. Check file format and browser storage.':'');
     }
     const layer = s.layers?.find(x => x.id === sel), inLayer = (d) => d.layers.find(i => i.id === sel);
+    async function insertSticker(item){
+        if(item.emoji){add(item.emoji,true);return}
+        const id=crypto.randomUUID(),key=rec.id+':sticker:'+id;
+        const blob=new Blob([Uint8Array.from(atob(item.src.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'});
+        if(!(await saveFile(key,blob)))throw Error('Storage full');
+        extra.current.push(key);
+        setAssets(a=>({...a,images:{...a.images,[key]:item.image}}));
+        commit(d=>d.texts.push({id,key,aspect:item.aspect,text:item.name,sticker:true,x:.5,y:.5,size:item.aspect<1?55:25}));
+        setSel(id);
+    }
     const add = (value, sticker) => { if (!value.trim()) return; const id = Date.now().toString(36); commit(d => { d.texts.push({ id, text: value.trim(), sticker, x: 0.5, y: 0.5, size: sticker ? 20 : 10, color: '#ffffff' }); }); setSel(id); setText(''); };
     const turn = (fn) => commit(d => { fn(d); d.crop = FRESH.crop; });
     function save(type) {
@@ -242,7 +252,7 @@ function Inner({ rec, project, bmp, file, start }) {
                 {tab==='Collage'&&<Collage {...{s,commit,bmp,assets,sel,setSel,slide}} add={addPhotos} busy={busy.startsWith('Opening')}/>}
                 {tab==='Colour'&&<Selective s={display} bmp={bmp} mask={assets.mask} detect={()=>cutOut(false)} busy={busy.startsWith('Removing')} trial={trial}/>}
                 {tab === 'Text' && <><input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && add(text, false)} placeholder="Type text"/><button onClick={() => add(text, false)}>Add</button></>}
-                {tab === 'Stickers' && STICKERS.map(x => <button key={x} onClick={() => add(x, true)}>{x}</button>)}
+                {tab === 'Stickers' && <StickerSheet photo onPick={insertSticker} onDone={()=>setTab('')}/>}
                 {t && !cropping && <><label>Size<input type="range" min={3} max={60} value={t.size} onPointerDown={() => { merging.current = 'armed'; }} onPointerUp={end} onChange={e => commit(d => { d.texts.find(i => i.id === sel).size = +e.target.value; })}/></label>
                     {!t.sticker && <input type="color" aria-label="Text colour" value={t.color} onChange={e => commit(d => { d.texts.find(i => i.id === sel).color = e.target.value; })}/>}
                     <button onClick={() => { commit(d => { d.texts = d.texts.filter(i => i.id !== sel); }); setSel(null); }}>Delete</button></>}

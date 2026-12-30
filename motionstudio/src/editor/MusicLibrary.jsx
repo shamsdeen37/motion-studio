@@ -16,7 +16,16 @@ export function rankTracks(tracks, template) {
 }
 
 /** limit: show only this many (best matches for `template` first) until "More music" is pressed. */
-export default function MusicLibrary({ onPick, disabled, template, limit, title = 'Our music' }) {
+import OnlineMusic from './OnlineMusic';
+
+export default function MusicLibrary(props){
+    const [online,switchTo]=useState(false);
+    return <div className="ms-songs">
+        <div className="ms-switch">{['Featured','Online'].map((x,i)=><button key={x} type="button" aria-pressed={online===!!i} onClick={()=>{stopPreview();switchTo(!!i)}}>{x}</button>)}</div>
+        {online?<OnlineMusic {...props}/>:<Featured {...props}/>}
+    </div>;
+}
+function Featured({ onPick, disabled, template, limit, title = 'Our music' }) {
     const [all, setAll] = useState(false);
     const [items, setItems] = useState([]), [q, setQ] = useState(''), [loading, setLoading] = useState(''), [err, setErr] = useState('');
     useEffect(() => {
@@ -38,7 +47,7 @@ export default function MusicLibrary({ onPick, disabled, template, limit, title 
         } catch { setErr(`Could not add “${t.name}”. Try again.`); }
         setLoading('');
     }
-    if (!items.length) return err ? <p className="ed-hint">{err}</p> : null;
+    if (!items.length) return <p className="ed-hint">{err||'No featured tracks loaded. Try Online or upload audio.'}</p>;
     const s = q.trim().toLowerCase(), songs = limit ? items.filter(t => t.kind !== 'sfx') : items;
     const { list, matched } = rankTracks(songs, template);
     const found = list.filter(t => !s || `${t.name} ${t.mood} ${(t.tags ?? []).join(' ')}`.toLowerCase().includes(s));

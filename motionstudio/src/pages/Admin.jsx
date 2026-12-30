@@ -6,6 +6,7 @@ import { CheckCircle2, Copy, Eye, Pencil, Star, Trash2, Undo2, Upload } from 'lu
 import { labelOf } from '../templates/meta';
 import { resetCatalog, setDraftBody } from '../templates/catalog';
 import { API, DKEY, KEY, UKEY, call, clearSession, getUser, setSession, can, ownOnly } from './adminApi';
+import Reports from './Reports';
 import TeamPanel from './TeamPanel';
 import MusicAdmin from './MusicAdmin';
 import TemplateLibrary from './TemplateLibrary';
@@ -338,7 +339,7 @@ export default function Admin() {
         </>;
     };
     const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ...(isCreator ? [['analytics', 'Analytics']] : []), ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(!isCreator ? [['analytics', 'Analytics'], ['creators', 'Creators']] : []), ...(!isCreator && can(user, 'categories') ? [['home', 'Home page']] : []),
-        ...(user?.role === 'admin' ? [['team', 'Team']] : []), ...(can(user, 'music') ? [['music', 'Music']] : []), ...(can(user, 'categories') ? [['filters', 'Categories']] : [])];
+        ...(user?.role === 'admin' ? [['team', 'Team'],['reports','Reports']] : []), ...(can(user, 'music') ? [['music', 'Music']] : []), ...(can(user, 'categories') ? [['filters', 'Categories']] : [])];
     const idCount = drafts.reduce((m, d) => (d.check?.ok ? (m[d.check.id] = (m[d.check.id] ?? 0) + 1, m) : m), {});
     const okCount = drafts.filter(d => d.check?.ok).length;
 
@@ -419,6 +420,7 @@ export default function Admin() {
       {tab === 'creators' && !isCreator && data && <CreatorBoard items={data.items} busy={busy} onApprove={approve} onUnpublish={(ids) => setStatus(ids, 'review')} onOpen={(n) => { setCreator(n); setTab('library'); }}/>}
       {tab === 'analytics' && data && <Analytics items={data.items} isAdmin={!isCreator} initial={stat} key={stat}/>}
       {tab === 'home' && !isCreator && can(user, 'categories') && data && <HomeOrder items={data.items} taxonomy={T} busy={busy} onSave={(taxonomy) => guard(async () => { await call('/admin/taxonomy', { method: 'PUT', body: { taxonomy: { ...data.taxonomy, ...taxonomy } } }); await wrote(); setTax(null); setNote('Home page order saved.'); })}/>}
+      {tab === 'reports' && user?.role === 'admin' && <Reports/>}
       {tab === 'team' && user?.role === 'admin' && <TeamPanel meId={user.id}/>}
       {tab === 'music' && can(user, 'music') && (import.meta.env.VITE_MUSIC_URL ? <MusicAdmin user={user}/> : <p>Music hosting is not configured. Local audio import is available in the editor.</p>)}
 

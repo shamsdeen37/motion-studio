@@ -1,3 +1,5 @@
+import {motion as stickerMotion} from '../stickers/packs';
+import {primeSticker} from '../engine/renderer';
 import TrackMix from '../editor/TrackMix';
 import {MotionTile} from '../editor/MotionThumb';
 import '../editor/trial.css';
@@ -7,10 +9,11 @@ import { stopPreview } from '../audio/preview';
 import useBack from '../hooks/useBack';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Sticker, ChevronLeft, ChevronRight, MoreHorizontal, Diamond, Eraser, Download, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Grid3X3, CircleHelp, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard, PictureInPicture2, ArrowDownToLine, CopyPlus, ClipboardPaste } from 'lucide-react';
+import { Sticker, ChevronLeft, ChevronRight, MoreHorizontal, Diamond, Eraser, Download, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, SkipForward, Grid3X3, CircleHelp, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard, PictureInPicture2, ArrowDownToLine, CopyPlus, ClipboardPaste } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
 import { DKEY, call, getUser, hasToken, ownOnly } from './adminApi';
+import {report} from '../reports';
 import {allowExport} from '../video/export/audioCheck';
 import { exportMp4 } from '../video/export/exporter';
 import { useSlots } from '../hooks/useSlots';
@@ -417,18 +420,22 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const used = await addExtras(files.filter(isImageFile));
         if (used.length) commit(d => { for (const slot of used) { const i = addLayer(d, 'image', 0); Object.assign(d.imageLayers[i], { slot, start: at, end: +(at + 5).toFixed(3) }); put(d, i); } });
     }
-    const addSticker = (emoji) => {
+    const addSticker = (asset) => {
         let ni = -1;
+        if(asset?.src)primeSticker(asset.src,asset.image);
         commit(d => {
             ni = addLayer(d, 'sticker', +Math.min(time, Math.max(0, d.duration - 0.5)).toFixed(2));
-            if (typeof emoji !== 'string') return; // the animated heart
             const l = d.stickerLayers[ni];
-            delete l.arrow; delete l.heart;
-            Object.assign(l, { kind: 'emoji', emoji, size: Math.round(d.width * 0.22), end: +Math.min(d.duration, l.start + 3).toFixed(3) });
+            l.end = Math.min(d.duration, l.start + (asset ? 3 : 1.7));
+            if (!asset) return;
+            delete l.arrow; delete l.heart; l.stickerName=asset.name;
+            const size=Math.round(Math.min(d.width,d.height)*(asset.aspect < 1 ? .56 : .25));
+            Object.assign(l, asset.src ? {kind:'image',src:asset.src,aspect:asset.aspect} : {kind:'emoji',emoji:asset.emoji},
+                {size}, stickerMotion(asset.mode,l.end-l.start));
         });
         setSheet(null); setSel({ kind: 'sticker', i: ni });
     };
-    const openStickers = () => { setSel(null); setSheet('stickers'); };
+    const openStickers = () => { setPlaying(false); setSel(null); setSheet('stickers'); };
     useEffect(() => { const pause = () => setPlaying(false); window.addEventListener('preview-start', pause); return () => window.removeEventListener('preview-start', pause); }, []);
     useEffect(() => { if (playing) stopPreview(); }, [playing]);
     async function addMoreImages(files, from = time) {
@@ -478,7 +485,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         for (const src of new Set(srcKey.split(',').filter(Boolean))) {
             if (buffers_[src]) continue;
             if (src.startsWith('sfx:')) keep(src, makeSfx(src.slice(4)));
-            else (src.startsWith('lib:') ? loadSong(src.slice(4)) : loadAudio(`${base.id}:${src}`)).then(b => b && decodeFile(b)).then(buf => keep(src, buf)).catch(() => { });
+            else (src.startsWith('lib:') ? loadSong(src.slice(4)) : loadAudio(`${base.id}:${src}`)).then(b => b && decodeFile(b)).then(buf => buf?keep(src, buf):report('audio')).catch(() => report('audio'));
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [srcKey]);
@@ -817,7 +824,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             const sounds = tracksFor(tpl, audioBuf, allBuffers), mix = sounds.length ? await mixTracks(sounds, tpl.duration) : null;
             setUrl(URL.createObjectURL(await exportMp4(tpl, exportSources, setProg, abort.current.signal, mix, setMsg, Object.fromEntries(Object.entries(videos.files).map(([k, f]) => [k, f.blob])), out)));
         }
-        catch (e) { setErr(e.name === 'AbortError' ? 'Export cancelled.' : e.message); }
+        catch (e) { if(e.name!=='AbortError')report('export');setErr(e.name === 'AbortError' ? 'Export cancelled.' : e.message); }
         setProg(null);
     }
     // ---- admin only: write the edited template back (live -> database, draft -> the admin's review list)
@@ -1278,11 +1285,11 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         <ApplyAllButton sel={selOk} project={tpl} commit={commitM}/>
         <QuickBar photo={previewPhoto} project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del} onPreview={previewAnim}/>
         <div className="ed-transport">
-          <button className="btn sm ghost" onClick={() => { setTime(0); setPlaying(false); }} title="Back to start (Home)"><SkipBack size={14}/></button>
-          <button className="btn sm" onClick={() => setPlaying(p => !p)} title="Play / pause (Space)">{playing ? <Pause size={14}/> : <Play size={14}/>}</button>
+          <button className="btn sm ghost" onClick={() => { setTime(0); setPlaying(false); }} aria-label="Go to start" title="Back to start (Home)"><SkipBack size={20}/></button>
+          <button className="btn sm" onClick={() => setPlaying(p => !p)} title="Play / pause (Space)" aria-label={playing?"Pause":"Play"} data-play="primary">{playing ? <Pause size={24} fill="currentColor"/> : <Play size={24} fill="currentColor"/>}</button>
           <span className="time">{fmtTime(time)} <small>/ {fmtTime(tpl.duration)}</small></span>
-          <input type="range" min={0} max={tpl.duration} step={1 / tpl.fps} value={time} onChange={e => { setPlaying(false); setTime(+e.target.value); }}/>
-          <button className="btn sm ghost" onClick={() => { setTime(0); setPlaying(false); }} title="Reset playhead"><RotateCcw size={13}/></button>
+          <input aria-label="Scrub video" type="range" min={0} max={tpl.duration} step={1 / tpl.fps} value={time} onChange={e => { setPlaying(false); setTime(+e.target.value); }}/>
+          <button className="btn sm ghost" onClick={() => { setTime(Math.max(0,tpl.duration-1/tpl.fps)); setPlaying(false); }} aria-label="Go to last frame" title="Last frame"><SkipForward size={20}/></button>
         </div>
       </main>
 

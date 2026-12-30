@@ -111,6 +111,11 @@ export function draw(cv, bmp, s, max, full = false, scale = 1, assets = {}) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     for (const t of s.texts) {
         const size = (t.size / 100) * Math.min(cv.width, cv.height);
+        if(t.sticker && t.key){
+            const image=assets.images?.[t.key],h=size*t.aspect;
+            if(image)ctx.drawImage(image,t.x*cv.width-size/2,t.y*cv.height-h/2,size,h);
+            continue;
+        }
         ctx.font = `800 ${size}px Inter, "Noto Sans Tamil", system-ui, sans-serif`;
         ctx.lineWidth = size / 10; ctx.strokeStyle = '#0009'; ctx.fillStyle = t.color;
         if (!t.sticker) ctx.strokeText(t.text, t.x * cv.width, t.y * cv.height);

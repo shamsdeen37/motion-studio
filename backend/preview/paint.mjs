@@ -3,7 +3,7 @@ import {parentPort,workerData} from 'node:worker_threads';
 import {sampleSources} from './sources.mjs';
 import {renderFrame,resizeProject} from './engine.mjs';
 globalThis.OffscreenCanvas=function(w,h){return createCanvas(w,h)};
-const tpl=workerData;
+const tpl=parentPort ? workerData : await new Promise(resolve=>process.once('message',resolve));
 if(!(tpl.duration>0&&tpl.width>0&&tpl.height>0))throw Error('Invalid dimensions');
 const ratio=tpl.width/tpl.height;
 const edge=tpl.compactPreview===true?192:256;
@@ -23,4 +23,6 @@ for(let i=0;i<64;i++){
  ctx.save();renderFrame(ctx,tpl,sources,time);ctx.restore();
  dst.drawImage(frame,(i%8)*w,Math.floor(i/8)*h);
 }
-parentPort.postMessage(sheet.toBuffer('image/jpeg',76));
+const jpeg=sheet.toBuffer('image/jpeg',76);
+if(parentPort)parentPort.postMessage(jpeg);
+else process.send(jpeg,error=>process.exit(error?1:0));

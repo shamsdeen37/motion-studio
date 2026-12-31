@@ -1,11 +1,11 @@
-import {Worker} from 'node:worker_threads';
+import {fork} from 'node:child_process';
 import {throttle,concurrency} from '../policy.js';
-// Two render workers at most. Queue short bursts without starting excess workers.
+// One isolated renderer. Queue short bursts without starting excess workers.
 function createQueue(){
  const waiting=[];
  let running=0;
  function pump(){
-  while(running<2 && waiting.length){
+  while(running<1 && waiting.length){
    const {work,resolve,reject}=waiting.shift();
    running++;
    Promise.resolve().then(work).then(resolve,reject).finally(()=>{running--;pump()});
@@ -15,11 +15,27 @@ function createQueue(){
 }
 function render(body,compact){
  return new Promise((resolve,reject)=>{
- const worker=new Worker(new URL('./paint.mjs',import.meta.url),{workerData:{...body,compactPreview:compact},resourceLimits:{maxOldGenerationSizeMb:72}});
- const timer=setTimeout(()=>{reject(Error('Preview timeout'));void worker.terminate()},8500);
- worker.once('message',data=>{clearTimeout(timer);resolve(Buffer.from(data));void worker.terminate()});
- worker.once('error',e=>{clearTimeout(timer);reject(e)});
- worker.once('exit',()=>{clearTimeout(timer);reject(Error('Preview ended'))});
+  // Native canvas allocations are outside the JS heap. Wait for process
+  // closure before admitting another render so their lifetimes never overlap.
+  const child=fork(new URL('./paint.mjs',import.meta.url),[],{
+   serialization:'advanced',execArgv:['--max-old-space-size=72'],
+   env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,MALLOC_ARENA_MAX:'2'}
+  });
+  let bytes,failure;
+  const abort=error=>{
+   failure??=error;
+   if(child.pid && !child.killed)child.kill('SIGKILL');
+  };
+  const timer=setTimeout(()=>abort(Error('Preview timeout')),8500);
+  child.on('error',error=>{failure??=error});
+  child.once('message',data=>{if(Buffer.isBuffer(data))bytes=data});
+  child.once('close',(code,signal)=>{
+   clearTimeout(timer);
+   if(!failure && code===0 && bytes?.length)return resolve(bytes);
+   console.warn('Preview renderer stopped',{code,signal,rssMiB:Math.round(process.memoryUsage().rss/1048576)});
+   reject(failure||Error('Preview ended'));
+  });
+  child.send({...body,compactPreview:compact},error=>{if(error)abort(error)});
  });
 }
 export function installPreviews(app,store){
@@ -46,7 +62,7 @@ export function installPreviews(app,store){
       if(!body||!job.clients.size)return null;
       const buf=await render(body,compact);
       if(buf.length<=900000){
-       if(cache.size>=28)cache.delete(cache.keys().next().value);
+       if(cache.size>=12)cache.delete(cache.keys().next().value);
        cache.set(key,buf);
       }
       return buf;

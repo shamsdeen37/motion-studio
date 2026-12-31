@@ -26,6 +26,9 @@ import {guidePath,steps,related} from './src/reelGuide.mjs';
 const escapeHTML=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const guideHTML=steps.map(([heading,body],i)=>'<h2>'+(i+1)+'. '+escapeHTML(heading)+'</h2><p>'+escapeHTML(body)+'</p>').join('')+
  related.map(([href,label])=>'<p><a href="'+escapeHTML(href)+'">'+escapeHTML(label)+'</a></p>').join('');
+import {verification,checkVerification} from './adsense.mjs';
+const ads=verification(process.env.ADSENSE_PUBLISHER_ID);
+if(ads)writeFileSync(join(out,'ads.txt'),ads.record);
 const shell=readFileSync(join(out,'index.html'),'utf8');
 import {published,writeCatalog} from './catalogBuild.mjs';
 const api=process.env.VITE_TEMPLATE_API||loadEnv('production',root).VITE_TEMPLATE_API;
@@ -38,9 +41,11 @@ const nav='<a href="/reels/">Reel template directory</a> · '+Object.entries(pag
 for(const [path,[title,description]] of Object.entries(pages)){
  const url=site?new URL(path,site).href:'';
  const identity=path==='/'?'<script type="application/ld+json" id="editminute-website">'+JSON.stringify(siteIdentity(site))+'</script>':'';
- const extra=identity+'<meta name="twitter:card" content="summary"><meta property="og:image:alt" content="EditMinute logo"><meta property="og:site_name" content="EditMinute">'+'<meta property="og:type" content="website"><meta property="og:title" content="'+title+'"><meta property="og:description" content="'+description+'">'+(url?'<link rel="canonical" href="'+url+'"><meta property="og:url" content="'+url+'"><meta property="og:image" content="'+new URL('/icon-512.png',site).href+'">':'');
+ const extra=(path==='/'&&ads?ads.meta:'')+identity+'<meta name="twitter:card" content="summary"><meta property="og:image:alt" content="EditMinute logo"><meta property="og:site_name" content="EditMinute">'+'<meta property="og:type" content="website"><meta property="og:title" content="'+title+'"><meta property="og:description" content="'+description+'">'+(url?'<link rel="canonical" href="'+url+'"><meta property="og:url" content="'+url+'"><meta property="og:image" content="'+new URL('/icon-512.png',site).href+'">':'');
  const html=shell.replace(/<title>.*?<\/title>/,'<title>'+title+'</title>'+extra).replace(/<meta name="description" content="[^"]*">/,'<meta name="description" content="'+description+'">').replace('<div id="root"></div>','<div id="root"><main><h1>'+title.split(' | ')[0]+'</h1><p>'+description+'</p>'+(path===guidePath?guideHTML:'')+'<nav>'+nav+'</nav></main></div>');
  writeFileSync(join(out,path==='/'?'index.html':path.slice(1)+'.html'),html)
 }
 writeFileSync(join(out,'robots.txt'),'User-agent: *\nAllow: /\n'+(site?'Sitemap: '+new URL('/sitemap.xml',site).href+'\n':''));
 if(site)writeFileSync(join(out,'sitemap.xml'),'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+[...Object.keys(pages),...paths].map(p=>'<url><loc>'+new URL(p,site).href+'</loc></url>').join('')+'</urlset>');
+checkVerification(ads,readFileSync(join(out,'index.html'),'utf8'),existsSync(join(out,'ads.txt'))?readFileSync(join(out,'ads.txt'),'utf8'):null);
+console.log(ads?'AdSense verification tag and ads.txt generated.':'AdSense verification disabled.');

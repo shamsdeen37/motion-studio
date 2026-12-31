@@ -6,7 +6,8 @@ const root=process.cwd(),out=resolve(root,'dist'),pub=resolve(root,'public');
 if(relative(root,out)!=='dist')throw Error('Unexpected build target');
 // Copy only ordinary public assets after bundling. Local template fixtures never enter the deploy directory.
 await build({build:{outDir:out,emptyOutDir:true,copyPublicDir:false,sourcemap:false}});
-const allow=(p)=>{const rel=relative(pub,p).split(/[\\/]/);return !rel.some(s=>s.startsWith('.')||['templates','node_modules','src','test'].includes(s.toLowerCase()))&&!/\.(?:json|map|sql|zip|env|pem|key|bak)$/i.test(p)};
+import {isPublicAsset} from './publicAssets.mjs';
+const allow=p=>relative(pub,p)==='brand'||isPublicAsset(relative(pub,p));
 function copy(dir){for(const e of readdirSync(dir,{withFileTypes:true})){const p=join(dir,e.name);if(p===join(pub,'brand','hero.webp')||!allow(p))continue;if(e.isSymbolicLink())throw Error('Linked public asset not allowed: '+e.name);if(e.isDirectory())copy(p);else if(e.isFile()){const dest=resolve(out,relative(pub,p));mkdirSync(dirname(dest),{recursive:true});cpSync(p,dest);}}}
 if(existsSync(pub))copy(pub);
 for(const p of readdirSync(out,{recursive:true})){const f=join(out,p);if(statSync(f).isFile()&&(/\.map$/i.test(p)||/(^|[/\\])templates([/\\]|$)/i.test(p)))throw Error('Private asset in build: '+p);}

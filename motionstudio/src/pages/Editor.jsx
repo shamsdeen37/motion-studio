@@ -14,7 +14,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Sticker, ChevronLeft, ChevronRight, MoreHorizontal, Diamond, Eraser, Download, Image as ImageIcon, Layers, Music, PanelLeft, PanelRight, Pause, Play, Plus, Redo2, SkipForward, Grid3X3, CircleHelp, SkipBack, SlidersHorizontal, Sparkles, Type as TypeIcon, Undo2, Upload, Volume2, VolumeX, X, Check, Scissors, Copy, Trash2, RefreshCw, Shuffle, Crop, Maximize, Gauge, Snowflake, Blend, Ratio, Contrast, Pipette, Captions, AudioWaveform, Clapperboard, PictureInPicture2, ArrowDownToLine, CopyPlus, ClipboardPaste } from 'lucide-react';
 import { useTemplateBody } from '../hooks/useCatalog';
 import { getTemplateBody, resetCatalog } from '../templates/catalog';
-import { DKEY, call, getUser, hasToken, ownOnly } from './adminApi';
+import { draftListKey, call, getUser, hasToken, ownOnly } from './adminApi';
 import {report} from '../reports';
 import {allowExport} from '../video/export/audioCheck';
 import { exportMp4 } from '../video/export/exporter';
@@ -865,11 +865,13 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
                 const where = ownOnly(getUser()) ? 'Saved as a draft. Go back to My templates and press “Send to review” when it is ready.' : admin.state === 'review' ? 'Saved. It is still in review — approve it on the Admin page to publish.' : 'Saved — the live JSON is updated. Visitors see it within a few minutes.';
                 setMsg((r.warnings?.length ? `${where} Warnings: ${r.warnings.join(' ')}` : where) + musicNote);
             } else {
-                const list = JSON.parse(sessionStorage.getItem(DKEY) ?? '[]'), d = list.find(x => x.key === admin.draftKey);
+                const accountKey=draftListKey();
+                if(!accountKey)throw Error('Sign in to save this draft.');
+                const list = JSON.parse(sessionStorage.getItem(accountKey) ?? '[]'), d = list.find(x => x.key === admin.draftKey);
                 if (!d) throw new Error('This template is no longer in the admin review list.');
                 let origId = tpl.id; try { origId = JSON.parse(d.text).id ?? origId; } catch { /* keep */ }
                 d.text = JSON.stringify({ ...tpl, id: origId }, null, 2);
-                sessionStorage.setItem(DKEY, JSON.stringify(list));
+                sessionStorage.setItem(accountKey, JSON.stringify(list));
                 setMsg('Saved to your upload list. Go back to the Admin page and upload it from there.' + musicNote);
             }
             setSavedSig(JSON.stringify(tpl));

@@ -11,7 +11,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Copy, Eye, Pencil, Star, Trash2, Undo2, Upload } from 'lucide-react';
 import { labelOf } from '../templates/meta';
 import { resetCatalog, setDraftBody } from '../templates/catalog';
-import { API, DKEY, KEY, UKEY, call, clearSession, getUser, setSession, can, ownOnly } from './adminApi';
+import { API, draftListKey, sessionEvent, KEY, UKEY, call, clearSession, getUser, setSession, can, ownOnly } from './adminApi';
 import Reports from './Reports';
 import Assignments from './Assignments';
 import TeamPanel from './TeamPanel';
@@ -44,7 +44,7 @@ async function checkMany(list) {
     return out;
 }
 
-const loadDrafts = () => { try { return JSON.parse(sessionStorage.getItem(DKEY) ?? '[]').map(d => ({ ...d, check: null })); } catch { return []; } };
+const loadDrafts = () => { try { return JSON.parse((draftListKey() && sessionStorage.getItem(draftListKey())) ?? '[]').map(d => ({ ...d, check: null })); } catch { return []; } };
 
 // every newly imported template gets its own id, so an upload never overwrites an older one
 const autoId = (name) => `${String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'template'}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -159,6 +159,16 @@ function ChangePassword({ onClose }) {
 
 // ---------------------------------------------------------------- page
 export default function Admin() {
+    const [epoch,change]=useState(0);
+    useLayoutEffect(()=>{
+      const reset=()=>change(n=>n+1);
+      window.addEventListener(sessionEvent,reset);
+      return ()=>window.removeEventListener(sessionEvent,reset);
+    },[]);
+    return <AdminSession key={epoch}/>;
+}
+function AdminSession() {
+    const [draftKeyForAccount]=useState(draftListKey);
     const nav = useNavigate();
     const [resume]=useState(readAdmin);
     const library=useRef(resume?.library), latest=useRef(null);
@@ -225,7 +235,7 @@ export default function Admin() {
     const closeDetails=()=>{setCur(null);requestAnimationFrame(()=>window.scrollTo({top:priorY.current,behavior:'instant'}))};
     useBack(!!cur,closeDetails);
     // drafts survive a refresh and the trip to the editor preview (sessionStorage = this tab only)
-    useEffect(() => { try { sessionStorage.setItem(DKEY, JSON.stringify(drafts.map(({ check, ...d }) => d))); } catch { /* ignore */ } }, [drafts]);
+    useEffect(() => { try { if(draftKeyForAccount && draftKeyForAccount===draftListKey())sessionStorage.setItem(draftKeyForAccount, JSON.stringify(drafts.map(({ check, ...d }) => d))); } catch { /* ignore */ } }, [drafts,draftKeyForAccount]);
     useEffect(() => { if (authed && drafts.some(d => !d.check)) guard(async () => setDrafts(await checkMany(drafts))); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [authed]);
 
     // what is open in the editor panel, and how to change it

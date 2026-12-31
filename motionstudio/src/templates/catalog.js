@@ -129,15 +129,20 @@ async function fetchBody(id) {
 }
 
 const bodies = new Map(), ready = new Map();
+if(typeof window!=='undefined')window.addEventListener('editminute:session-change',()=>{
+ for(const id of bodies.keys())if(id.startsWith(DRAFT)){bodies.delete(id);ready.delete(id)}
+});
 /** Already-loaded body, or undefined — lets the editor render synchronously when reopening a template. */
 export const peekTemplateBody = (id) => ready.get(id);
 /** Full template (layers, keyframes…) — fetched only when the editor opens it. Rejects on 404 / invalid. */
 export function getTemplateBody(id) {
     if (!/^[a-z0-9_-]{1,100}$/.test(id)) return Promise.reject(Object.assign(new Error('bad id'), { status: 404 }));
     if (!bodies.has(id)) {
-        bodies.set(id, Promise.all([fetchBody(id), import('../editor/ops')]).then(([t,{validateTemplate}]) => {
+        const pending=Promise.all([fetchBody(id), import('../editor/ops')]).then(([t,{validateTemplate}]) => {
+            if(bodies.get(id)!==pending)throw Error("Template session changed");
             const bad = validateTemplate(t); if (bad) throw new Error(bad); ready.set(id,t); if(API&&ready.size>5){const oldest=ready.keys().next().value;ready.delete(oldest);bodies.delete(oldest);} return t;
-        }).catch(e => { bodies.delete(id); throw e; }));
+        }).catch(e => { if(bodies.get(id)===pending)bodies.delete(id); throw e; });
+        bodies.set(id,pending);
     }
     return bodies.get(id);
 }

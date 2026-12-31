@@ -10,7 +10,7 @@ export async function submit(kind,note=''){
 }
 export function report(kind){
  try{
-  if(!API||location.pathname.startsWith('/admin')||navigator.globalPrivacyControl||navigator.doNotTrack==='1'||localStorage.getItem('ms_diagnostics')==='off'||sent.has(kind))return;
+  if(!API||/^\/(admin|creator)(\/|$)/i.test(location.pathname)||navigator.globalPrivacyControl||navigator.doNotTrack==='1'||localStorage.getItem('ms_diagnostics')!=='on'||sent.has(kind))return;
   sent.add(kind);submit(kind).catch(()=>{});
  }catch{}
 }

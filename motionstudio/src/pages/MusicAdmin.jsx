@@ -14,8 +14,11 @@ const MUSIC_TAGS = ['love', 'romantic', 'sad', 'happy', 'mass', 'attitude', 'bir
 const URL_ = (import.meta.env?.VITE_MUSIC_URL ?? '').replace(/\/$/, '');
 const fileUrl = (s) => `${URL_}/file/${s.id}?v=${s.v ?? 0}`;
 const api = async (base, path, options = {}) => {
-    const r = await fetch(`${base}${path}`, { ...options, headers: { Authorization: `Bearer ${sessionStorage.getItem(KEY)}` } });
+    const token=sessionStorage.getItem(KEY);
+    if(!token)throw Error('Sign in to use the music library.');
+    const r = await fetch(`${base}${path}`, { ...options, redirect:'error', cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer', headers: { Authorization: `Bearer ${token}` } });
     const data = await r.json().catch(() => ({}));
+    if(sessionStorage.getItem(KEY)!==token)throw Error('Session changed.');
     if (!r.ok) throw new Error(data.error ?? `Request failed (${r.status})`);
     return data;
 };
@@ -85,7 +88,8 @@ export default function MusicAdmin({ user }) {
     const edit = (song) => run(async () => {
         setMsg(`Opening ${song.name}…`);
         const r = await fetch(fileUrl(song), { cache: 'no-store' });
-        if (!r.ok) throw new Error('Could not download that song.');
+        if(sessionStorage.getItem(KEY)!==token)throw Error('Session changed.');
+    if (!r.ok) throw new Error('Could not download that song.');
         const blob = await r.blob(), buffer = await decodeFile(blob);
         setOpen({ ...song, tags: song.tags.join(', '), blob, buffer, edit: fresh(buffer) });
         setMsg('');

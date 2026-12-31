@@ -19,7 +19,9 @@ it('touch waits for Play, plays concurrent cards and offers retry after timeout'
  act(()=>vi.advanceTimersByTime(300));expect(document.querySelector('canvas')).toBeNull();
  fireEvent.click(screen.getByLabelText('Play preview of Clip'));fireEvent.click(screen.getByLabelText('Play preview of Other'));
  expect(document.querySelectorAll('canvas')).toHaveLength(2);
- act(()=>vi.advanceTimersByTime(15000));expect(screen.getByLabelText('Retry preview of Other')).toBeTruthy()
+ act(()=>vi.advanceTimersByTime(15000));
+ expect(screen.queryByLabelText('Retry preview of Other')).toBeNull();
+ act(()=>vi.advanceTimersByTime(68000));expect(screen.getByLabelText('Retry preview of Other')).toBeTruthy()
 });
 it('opens the editor from the poster and keeps action buttons outside the link',()=>{
  mount();

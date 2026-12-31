@@ -62,3 +62,25 @@ it('defers speculative downloads while a user request is pending',()=>{
  release();vi.advanceTimersByTime(900);expect(requests).toHaveLength(2);
  requests[1].onload();close();vi.advanceTimersByTime(500);
 });
+it('allows four players but starts deadlines only when a transfer begins',()=>{
+ const fail=vi.fn(),ok=vi.fn();
+ for(const id of ['one','two','three','four'])requestSheet(id,ok,fail);
+ expect(requests).toHaveLength(2);
+ vi.advanceTimersByTime(25000);
+ requests[0].onload();requests[1].onload();
+ expect(requests).toHaveLength(4);
+ vi.advanceTimersByTime(20000);
+ requests[2].onload();requests[3].onload();
+ expect(ok).toHaveBeenCalledTimes(4);
+ expect(fail).not.toHaveBeenCalled();
+});
+it('prioritizes play over warming and drops cancelled queued cards',()=>{
+ for(const id of ['left','right'])requestSheet(id,vi.fn(),vi.fn());
+ requestSheet('warm',vi.fn(),vi.fn(),'low');
+ requestSheet('gone',vi.fn(),vi.fn())();
+ requestSheet('chosen',vi.fn(),vi.fn());
+ requests[0].onload();expect(requests[2].url).toBe('chosen');
+ requests[1].onload();expect(requests[3].url).toBe('warm');
+ requests[2].onload();requests[3].onload();
+ expect(requests).toHaveLength(4);
+});

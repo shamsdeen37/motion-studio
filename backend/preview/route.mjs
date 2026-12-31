@@ -26,13 +26,13 @@ function render(body,compact){
    failure??=error;
    if(child.pid && !child.killed)child.kill('SIGKILL');
   };
-  const timer=setTimeout(()=>abort(Error('Preview timeout')),8500);
+  const timer=setTimeout(()=>abort(Object.assign(Error('Preview timeout'),{code:'PREVIEW_TIMEOUT'})),16000);
   child.on('error',error=>{failure??=error});
   child.once('message',data=>{if(Buffer.isBuffer(data))bytes=data});
   child.once('close',(code,signal)=>{
    clearTimeout(timer);
    if(!failure && code===0 && bytes?.length)return resolve(bytes);
-   console.warn('Preview renderer stopped',{code,signal,rssMiB:Math.round(process.memoryUsage().rss/1048576)});
+   console.warn('Preview renderer stopped',{id:body.id,reason:failure?.code||failure?.name||'exit',code,signal,compact,rssMiB:Math.round(process.memoryUsage().rss/1048576)});
    reject(failure||Error('Preview ended'));
   });
   child.send({...body,compactPreview:compact},error=>{if(error)abort(error)});
@@ -69,7 +69,11 @@ export function installPreviews(app,store,archive=null){
      const buf=await render(body,compact);
      if(archive?.remove&&(await lookup(item.id))?.v!==item.v)return null;
      remember(key,buf);
-     if(archive&&buf.length<=900000)await archive.write(item,compact,buf).catch(warn);
+     if(archive&&buf.length<=900000){
+      // The network archive has its own timeout. Don't hold the renderer during a KV upload.
+      const write=archive.write(item,compact,buf).catch(warn);
+      if(!archive.remove)await write;
+     }
      return buf;
     });
    }).finally(()=>jobs.delete(key));
@@ -79,7 +83,17 @@ export function installPreviews(app,store,archive=null){
   client?.once('close',release);
   try{return await job.result}finally{client?.off('close',release);release()}
  }
- app.get('/api/templates/:id/preview.jpg',throttle(45,60000),concurrency(5),async(req,res)=>{
+ function observe(req,res,next){
+  const started=Date.now();
+  res.once('finish',()=>{
+   const ms=Date.now()-started;
+   if(res.statusCode>=400||ms>=5000)console.info('Preview response',{
+    status:res.statusCode,ms,compact:req.query.size==='compact',jobs:jobs.size
+   });
+  });
+  next();
+ }
+ app.get('/api/templates/:id/preview.jpg',observe,throttle(45,60000),concurrency(5),async(req,res)=>{
   const {id}=req.params;
   try{
    if(!store.ID_RE.test(id))return res.sendStatus(404);

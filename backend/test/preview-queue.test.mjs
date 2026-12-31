@@ -69,3 +69,25 @@ test('prepares approved sizes, reuses saved sheets after restart and refreshes o
   assert.equal(await fetchSheet(),404);
  }finally{server.close()}
 });
+
+import {frameSpan} from '../preview/sampling.mjs';
+test('slow previews reduce work while covering all 64 positions and both ends',()=>{
+ function simulate(ms){
+  const frames=[];
+  let count=0;
+  while(frames.length<64){
+   const i=frames.length;
+   const span=frameSpan(i,count,count*ms);
+   assert.ok(span>=1&&span<=8);
+   frames.push(...Array(span).fill(i));
+   count++;
+  }
+  assert.equal(frames.length,64);
+  assert.equal(frames[0],0);
+  assert.equal(frames[63],63);
+  return count;
+ }
+ assert.equal(simulate(10),64);
+ assert.ok(simulate(200)*200<10000);
+ assert.ok(simulate(500)*500<12000);
+});

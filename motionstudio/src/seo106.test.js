@@ -42,3 +42,32 @@ it('stops an incomplete release on malformed catalog data',async()=>{
  await expect(published(site+'/api',async()=>({ok:true,json:async()=>({items:[{id:'x'}]})}))).rejects.toThrow('Cannot refresh');
  expect(await published('')).toEqual({items:[]});
 });
+
+import {profileURL} from './profile.mjs';
+import {siteIdentity} from './siteIdentity.mjs';
+import {posterURL} from './catalogPages.mjs';
+it('only includes the configured public Instagram profile and full-size logo',()=>{
+ expect(siteIdentity(site).publisher.sameAs).toBeUndefined();
+ expect(profileURL()).toBe('https://www.instagram.com/edit.minute/');
+ expect(siteIdentity(site,profileURL('@test.account')).publisher).toMatchObject({
+  logo:site+'/icon-512.png',sameAs:['https://www.instagram.com/test.account/']
+ });
+ for(const input of ['https://instagram.com/reel/abc/','https://other.example/name','"bad"','../x'])expect(profileURL(input)).toBe('');
+});
+it('limits poster URLs to approved current detail pages without external covers',()=>{
+ const current={...template,v:123},api='https://api.editminute.com/api';
+ const pages=publicCatalog({items:[current]},api);
+ const image=api+'/templates/dance_1/poster/123.jpg';
+ expect(pages.get(detail(template.id)).item.image).toBe(image);
+ expect(pages.get(collection('dance')).list[0].image).not.toBe(image);
+ for(const value of [{status:'draft'},{id:'../test'},{v:0}])expect(posterURL({...current,...value},api)).toBe('');
+ expect(posterURL(current,'https://example.org/api?token=abc')).toBe('');
+ const out=mkdtempSync(join(tmpdir(),'poster-')),images=new Map();
+ try{
+  writeCatalog({site,out,images,api,manifest:{items:[current]},shell:'<title>x</title><div id="root"></div>'});
+  expect([...images]).toEqual([[detail(template.id),image]]);
+  const html=readFileSync(join(out,'reels/t-dance_1/index.html'),'utf8');
+  expect(html).toContain('src="'+image+'"');
+  expect(html).toContain('property="og:image" content="'+image+'"');
+ }finally{rmSync(out,{recursive:true,force:true})}
+});

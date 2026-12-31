@@ -13,11 +13,11 @@ function createQueue(){
  }
  return work=>new Promise((resolve,reject)=>{waiting.push({work,resolve,reject});pump()});
 }
-function render(body,compact,resize=false){
+function render(body,compact,mode="paint"){
  return new Promise((resolve,reject)=>{
   // Native canvas allocations are outside the JS heap. Wait for process
   // closure before admitting another render so their lifetimes never overlap.
-  const child=fork(new URL(resize?'./compact.mjs':'./paint.mjs',import.meta.url),[],{
+  const child=fork(new URL(mode==='poster'?'./poster.mjs':mode==='compact'?'./compact.mjs':'./paint.mjs',import.meta.url),[],{
    serialization:'advanced',execArgv:['--max-old-space-size=72'],
    env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,MALLOC_ARENA_MAX:'2'}
   });
@@ -72,7 +72,7 @@ export function installPreviews(app,store,archive=null){
      let buf;
      if(full){
       try{
-       buf=await render({id:item.id,width:item.width,height:item.height,full},true,true);
+       buf=await render({id:item.id,width:item.width,height:item.height,full},true,'compact');
       }catch{console.warn('Preview resize failed',item.id)}
      }
      if(!buf){
@@ -107,7 +107,45 @@ export function installPreviews(app,store,archive=null){
   });
   next();
  }
- app.get('/api/templates/:id/preview.jpg',observe,throttle(45,60000),concurrency(5),async(req,res)=>{
+ // Only these approved, revision-specific stills are indexable. Share the preview
+ // budget and single child process. Never send the contact sheet as a poster.
+ const posters=new Map(),posterJobs=new Map();
+ const limit=throttle(45,60000),slots=concurrency(5);
+ app.get('/api/templates/:id/poster/:revision.jpg',limit,slots,throttle(12,60000),concurrency(2),async(req,res)=>{
+  const {id,revision}=req.params;
+  try{
+   if(!store.ID_RE.test(id)||!/^\d{1,16}$/.test(revision))return res.sendStatus(404);
+   const item=await lookup(id);
+   if(!item||String(item.v)!==revision)return res.sendStatus(404);
+   const key=id+':'+revision;
+   let bytes=posters.get(key);
+   if(!bytes){
+    let task=posterJobs.get(key);
+    if(!task){
+     if(posterJobs.size>=2)return res.set('Retry-After','5').sendStatus(503);
+     task=(async()=>{
+      const small=keyOf(item,true),large=keyOf(item,false);
+      const sheet=cache.get(large)||cache.get(small)||await obtain(item,jobs.has(small),null);
+      if(!sheet)return;
+      const result=await enqueue(()=>render({id,sheet},false,'poster'));
+      if(result.length<=100000){
+       if(posters.size>=32)posters.delete(posters.keys().next().value);
+       posters.set(key,result);
+      }
+      return result;
+     })().finally(()=>posterJobs.delete(key));
+     posterJobs.set(key,task);
+    }
+    bytes=await task;
+   }
+   if(res.destroyed)return;
+   if((await lookup(id))?.v!==item.v)return res.sendStatus(404);
+   if(!bytes)return res.set('Retry-After','5').sendStatus(503);
+   res.removeHeader('X-Robots-Tag');
+   res.set('Cache-Control','public, max-age=120').type('image/jpeg').send(bytes);
+  }catch(e){warn(e);if(!res.headersSent)res.sendStatus(503)}
+ });
+ app.get('/api/templates/:id/preview.jpg',observe,limit,slots,async(req,res)=>{
   const {id}=req.params;
   try{
    if(!store.ID_RE.test(id))return res.sendStatus(404);

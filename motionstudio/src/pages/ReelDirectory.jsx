@@ -2,6 +2,7 @@ import {useLocation,Link} from 'react-router-dom';
 import {useEffect,useState} from 'react';
 import {publicCatalog,directory,collection,normalizePath,tips,guide} from '../catalogPages.mjs';
 import {loadManifest,CATALOG_REFRESH} from '../templates/catalog';
+import {API} from '../templates/apiConfig';
 import Seo from '../Seo';
 import TemplateCard from '../components/TemplateCard';
 import CatalogState from '../components/CatalogState';
@@ -15,7 +16,7 @@ export default function ReelDirectory(){
   function load(){
    const id=++seq;
    loadManifest().then(m=>{
-    if(id===seq)set({pages:publicCatalog(m),items:new Map(m.items.map(t=>[t.id,t])),stale:m.stale});
+    if(id===seq)set({pages:publicCatalog(m,API),items:new Map(m.items.map(t=>[t.id,t])),stale:m.stale});
    }).catch(error=>{if(id===seq)set({error})});
   }
   load();window.addEventListener(CATALOG_REFRESH,load);
@@ -35,7 +36,7 @@ export default function ReelDirectory(){
    <div><h1>{page.heading}</h1>
    {item?<><p>{item.facts}</p>{item.hook&&<p>{item.hook}</p>}<Link className="btn" to={'/editor/'+item.id}>Use this template</Link></>:<p>{page.description}</p>}
    </div>
-   {item&&<TemplateCard key={item.id} t={state.items.get(item.id)} warm/>}
+   {item&&<TemplateCard key={item.id} t={state.items.get(item.id)} poster={item.poster} warm/>}
   </div>
   {categories&&<div className="em-groups">{categories.map(g=><Link key={g.path} to={g.path}><strong>{g.name}</strong><span>{g.list.length} →</span></Link>)}</div>}
   {categories&&!categories.length&&<Link to="/explore">Check the latest templates</Link>}

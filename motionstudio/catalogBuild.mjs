@@ -17,19 +17,20 @@ export async function published(api,request=fetch){
   }catch(e){if(i)throw Error('Cannot refresh published catalog. Check VITE_TEMPLATE_API and retry the build.',{cause:e})}
  }
 }
-export function writeCatalog({manifest,site,out,shell}){
- const catalog=publicCatalog(manifest);
+export function writeCatalog({manifest,site,out,shell,api='',images=new Map()}){
+ const catalog=publicCatalog(manifest,api);
  for(const [path,page] of catalog){
   const {item,title,heading,description,list,categories}=page;
   const url=new URL(path,site).href;
   const image=new URL(item?.image||'/icon-512.png',site).href;
+  if(item?.poster)images.set(path,image);
   const schema=JSON.stringify(crumbs(page,site)).replaceAll('<','\\u003c');
-  const head='<title>'+esc(title)+'</title><link rel="canonical" href="'+esc(url)+'">'+
+  const head='<meta name="robots" content="index, follow, max-image-preview:large"><title>'+esc(title)+'</title><link rel="canonical" href="'+esc(url)+'">'+
    Object.entries({'og:url':url,'og:type':'website','og:site_name':'EditMinute','og:title':title,'og:description':description,'og:image':image,'og:image:alt':item?.name||'EditMinute'}).map(([k,v])=>'<meta property="'+k+'" content="'+esc(v)+'">').join('')+
    '<meta name="twitter:card" content="'+(item?'summary_large_image':'summary')+'"><script type="application/ld+json" id="em-crumbs">'+schema+'</script>';
   const intro='<nav>'+link('/','EditMinute')+' · '+link('/explore','Explore')+' · '+link(directory,'Reel templates')+(item?' · '+link(collection(item.cat),item.label):'')+'</nav><h1>'+esc(heading)+'</h1><p>'+esc(description)+'</p>';
   const body=intro+(categories||[]).map(c=>'<p>'+link(c.path,c.name+' ('+c.list.length+')')+'</p>').join('')+
-   (item?'<img width="260" src="'+esc(item.image)+'" alt="'+esc(item.name)+'"><p>'+link('/editor/'+item.id,'Use this template')+'</p>'+tips.map(([h,t])=>'<h2>'+h+'</h2><p>'+t+'</p>').join(''):'')+
+   (item?'<img width="260" src="'+esc(item.image)+'" alt="'+esc(item.name)+' reel template preview"><p>'+link('/editor/'+item.id,'Use this template')+'</p>'+tips.map(([h,t])=>'<h2>'+h+'</h2><p>'+t+'</p>').join(''):'')+
    (categories?'<h2>How to choose a reel template</h2>'+guide.map(([h,t])=>'<h3>'+esc(h)+'</h3><p>'+esc(t)+'</p>').join(''):'')+
    list.map(t=>'<p>'+link(t.path,t.name)+' · '+esc(t.facts)+'</p>').join('')+link('/how-to-make-a-reel','How to make a reel');
   const html=shell.replace(/<title>.*?<\/title>/,()=>head).replace(/<meta name="description" content="[^"]*">/,()=>'<meta name="description" content="'+esc(description)+'">').replace('<div id="root"></div>',()=>'<div id="root"><main data-em-fallback class="wrap sec">'+body+'</main></div>');

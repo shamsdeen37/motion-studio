@@ -2,6 +2,7 @@ import {crumbs,normalizePath} from './catalogPages.mjs';
 import {useEffect} from 'react';
 import {useLocation} from 'react-router-dom';
 import {siteIdentity} from './siteIdentity.mjs';
+import {instagram} from './profile.mjs';
 import {pages} from './publicPages.mjs';
 export default function Seo({entry}){
  const {pathname}=useLocation();
@@ -11,7 +12,7 @@ export default function Seo({entry}){
  const page=entry?[entry.title,entry.description]:Object.hasOwn(pages,path)?pages[path]:null;
  const [title,description]=page||['EditMinute','EditMinute workspace'];
  document.title=title;
- for(const [name,value] of Object.entries({description,robots:page?'index, follow':'noindex, nofollow','og:title':title,'og:description':description})){
+ for(const [name,value] of Object.entries({description,robots:page?'index, follow, max-image-preview:large':'noindex, nofollow','og:title':title,'og:description':description})){
  const attr=name.startsWith('og:')?'property':'name';
  let node=document.head.querySelector('meta['+attr+'="'+name+'"]');
  if(!node){node=document.createElement('meta');node.setAttribute(attr,name);document.head.append(node)}
@@ -37,7 +38,7 @@ export default function Seo({entry}){
   const script=identity||document.createElement('script');
   script.id='editminute-website';
   script.type='application/ld+json';
-  script.textContent=JSON.stringify(siteIdentity(site));
+  script.textContent=JSON.stringify(siteIdentity(site,instagram));
   if(!identity)document.head.append(script);
  }else identity?.remove();
  if(page&&site){

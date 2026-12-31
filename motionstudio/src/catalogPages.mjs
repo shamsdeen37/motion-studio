@@ -12,9 +12,9 @@ export function cover(t){
  }catch{}
  return '/brand/sample'+([...t.id].reduce((s,c)=>s+c.charCodeAt(0),0)%6)+'.jpg';
 }
-export function publicCatalog(manifest){
+export function publicCatalog(manifest,api=''){
  if(!Array.isArray(manifest?.items))throw Error('Invalid public manifest');
- const labels=new Map(),groups=new Map(),items=new Map();
+ const labels=new Map(),groups=new Map(),items=new Map(),posters=new Map();
  for(const c of manifest.taxonomy?.categories??[]){
   if(c?.id)labels.set(c.id,text(c.label?.en||c.label));
  }
@@ -28,6 +28,7 @@ export function publicCatalog(manifest){
   const facts=[t.lang==='ta'?'Tamil':'',format,seconds>0&&Number.isFinite(seconds)?seconds+' sec':'',Number.isInteger(slots)&&slots>=0?slots+' media slot'+(slots===1?'':'s'):''].filter(Boolean).join(' · ');
   const item={id:t.id,path:detail(t.id),name:text(t.name),hook:text(t.hook,140),image:cover(t),facts,cat,label};
   items.set(t.id,item);
+  if(item.image.startsWith('/brand/'))posters.set(t.id,posterURL(t,api));
   if(!groups.has(cat))groups.set(cat,{name:label,path:collection(cat),list:[]});
   groups.get(cat).list.push(item);
  }
@@ -39,8 +40,9 @@ export function publicCatalog(manifest){
   const heading=g.name+' reel templates';
   pages.set(g.path,{heading,title:heading+' | EditMinute',description:'Explore '+g.name+' templates. Compare media slots and timing, preview a layout and open it in the online editor.',list:g.list});
   for(const item of g.list){
+   const poster=posters.get(item.id);
    const description=[item.hook,item.facts,'Customize '+item.name+' in EditMinute.'].filter(Boolean).join(' · ');
-   pages.set(item.path,{heading:item.name,title:item.name+' – '+g.name+' reel template | EditMinute',description,item,
+   pages.set(item.path,{heading:item.name,title:item.name+' – '+g.name+' reel template | EditMinute',description,item:poster?{...item,image:poster,poster}:item,
     list:g.list.slice(0,5).filter(t=>t!==item).slice(0,4)});
   }
  }
@@ -63,3 +65,13 @@ export const guide=[
  ['Match the number of shots','Count the distinct photos and clips you want to use. For a birthday reel with four slots, try a scene of the party, a close-up of the cake, the candle moment and a group photo. Replay the preview to see which shot gets the longest pause.'],
  ['Keep a voice while changing the picture','In the video editor, select a video and choose Extract audio. The sound moves to its own track and the original clip is muted. You can now trim the picture while the voice continues. Play across the cut to check the timing.']
 ];
+
+// Only individual detail pages request a poster. No gallery-wide render burst.
+export function posterURL(t,api){
+ if(!api||t?.status!=='approved'||!slug.test(t.id)||!Number.isSafeInteger(t.v)||t.v<=0)return '';
+ try{
+  const u=new URL(api);
+  if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)return '';
+  return u.href.replace(/\/+$/,'')+'/templates/'+t.id+'/poster/'+t.v+'.jpg';
+ }catch{return ''}
+}

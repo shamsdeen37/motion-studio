@@ -5,7 +5,7 @@ import {ArrowUpRight,Images,Play,Pause,RotateCw,LoaderCircle} from 'lucide-react
 import Wishlist from './Wishlist';
 import TemplatePreview from './TemplatePreview';
 const active=new Set();
-function TemplateCard({t,warm=false}){
+function TemplateCard({t,warm=false,poster=''}){
  const root=useRef(null),timer=useRef(),[state,set]=useState('idle'),[broken,mark]=useState(false);
  const [locked,lock]=useState(false);
  const pinned=useRef(false);
@@ -38,8 +38,8 @@ function TemplateCard({t,warm=false}){
  return <article className={'template-card pulse-card '+state} ref={root} onPointerEnter={hover} onPointerLeave={e=>{if(e.pointerType==='mouse'&&!pinned.current)stop()}} onKeyDown={e=>{if(e.key==='Escape')stop()}}>
  <Link className="em-open" to={'/editor/'+encodeURIComponent(t.id)} aria-label={'Open '+t.name}>
  <div className="pulse-poster">
- <img src={has?t.thumb:import.meta.env.BASE_URL+'brand/sample'+seed+'.jpg'} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>mark(true)}/>
- {!has&&<strong>{t.hook||t.name}</strong>}
+ <img src={poster&&!broken?poster:has?t.thumb:import.meta.env.BASE_URL+'brand/sample'+seed+'.jpg'} alt={poster&&!broken?t.name+" reel template preview":""} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>mark(true)}/>
+ {!has&&(!poster||broken)&&<strong>{t.hook||t.name}</strong>}
  {on&&<TemplatePreview t={t} ready={ready} fail={fail}/>}
  <span className="pulse-time">{Math.floor(duration/60)}:{String(duration%60).padStart(2,'0')}</span>
  </div>

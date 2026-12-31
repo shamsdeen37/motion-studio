@@ -97,3 +97,28 @@ test('slow previews reduce work while covering all 64 positions and both ends',(
  assert.ok(simulate(200)*200<10000);
  assert.ok(simulate(500)*500<12000);
 });
+
+test('indexes only current approved stills and shares work with the preview pool',async()=>{
+ const app=express(),item={id:'sample',v:123,status:'approved'};
+ let reads=0;
+ app.use((req,res,next)=>{res.set('X-Robots-Tag','noindex, nofollow');next()});
+ installPreviews(app,{ID_RE:/^[a-z]+$/,getManifest:async()=>({items:[{...item}]}),
+  getBody:async id=>{reads++;return {id,width:1080,height:1920,duration:3,imageLayers:[]}}});
+ const server=app.listen(0,'127.0.0.1');
+ await new Promise(resolve=>server.once('listening',resolve));
+ try{
+  const get=path=>fetch('http://127.0.0.1:'+server.address().port+'/api/templates/sample/'+path);
+  assert.equal((await get('poster/99.jpg')).status,404);
+  const results=await Promise.all([get('poster/123.jpg'),get('poster/123.jpg'),get('preview.jpg')]);
+  for(const r of results.slice(0,2)){
+   assert.equal(r.status,200);
+   assert.equal(r.headers.get('x-robots-tag'),null);
+   const im=await loadImage(Buffer.from(await r.arrayBuffer()));
+   assert.deepEqual([im.width,im.height],[144,256]);
+  }
+  assert.match(results[2].headers.get('x-robots-tag'),/noindex/);
+  assert.equal(reads,1);
+  item.status='draft';
+  assert.equal((await get('poster/123.jpg')).status,404);
+ }finally{server.close()}
+});

@@ -15,6 +15,7 @@ console.log('Production output excludes local template JSON and source maps.');
 
 import {readFileSync,writeFileSync} from 'node:fs';
 import {loadEnv} from 'vite';
+import {profileURL} from './src/profile.mjs';
 import {siteIdentity} from './src/siteIdentity.mjs';
 import {pages} from './src/publicPages.mjs';
 const site=process.env.VITE_SITE_URL||loadEnv('production',root).VITE_SITE_URL||'https://editminute.com';
@@ -35,17 +36,20 @@ const api=process.env.VITE_TEMPLATE_API||loadEnv('production',root).VITE_TEMPLAT
 const local=!api||/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(api);
 if(local&&process.env.RENDER==='true')throw Error('Set the public VITE_TEMPLATE_API before deploying');
 const manifest=await published(local?'':api);
-const paths=writeCatalog({manifest,site,out,shell});
+const images=new Map();
+const paths=writeCatalog({manifest,site,out,shell,api,images});
+const instagram=profileURL(process.env.VITE_INSTAGRAM_HANDLE??loadEnv('production',root).VITE_INSTAGRAM_HANDLE);
+const social=instagram?'<a rel="me noreferrer" href="'+instagram+'">Instagram</a> · ':'';
 console.log('Directory pages generated:',paths.length);
-const nav='<a href="/reels/">Reel template directory</a> · '+Object.entries(pages).map(([path,[title]])=>'<a href="'+path+'">'+title.split(' | ')[0]+'</a>').join(' · ');
+const nav=social+'<a href="/reels/">Reel template directory</a> · '+Object.entries(pages).map(([path,[title]])=>'<a href="'+path+'">'+title.split(' | ')[0]+'</a>').join(' · ');
 for(const [path,[title,description]] of Object.entries(pages)){
  const url=site?new URL(path,site).href:'';
- const identity=path==='/'?'<script type="application/ld+json" id="editminute-website">'+JSON.stringify(siteIdentity(site))+'</script>':'';
+ const identity=path==='/'?'<script type="application/ld+json" id="editminute-website">'+JSON.stringify(siteIdentity(site,instagram))+'</script>':'';
  const extra=(path==='/'&&ads?ads.meta:'')+identity+'<meta name="twitter:card" content="summary"><meta property="og:image:alt" content="EditMinute logo"><meta property="og:site_name" content="EditMinute">'+'<meta property="og:type" content="website"><meta property="og:title" content="'+title+'"><meta property="og:description" content="'+description+'">'+(url?'<link rel="canonical" href="'+url+'"><meta property="og:url" content="'+url+'"><meta property="og:image" content="'+new URL('/icon-512.png',site).href+'">':'');
  const html=shell.replace(/<title>.*?<\/title>/,'<title>'+title+'</title>'+extra).replace(/<meta name="description" content="[^"]*">/,'<meta name="description" content="'+description+'">').replace('<div id="root"></div>','<div id="root"><main data-em-fallback><h1>'+title.split(' | ')[0]+'</h1><p>'+description+'</p>'+(path===guidePath?guideHTML:'')+'<nav>'+nav+'</nav></main></div>');
  writeFileSync(join(out,path==='/'?'index.html':path.slice(1)+'.html'),html)
 }
 writeFileSync(join(out,'robots.txt'),'User-agent: *\nAllow: /\n'+(site?'Sitemap: '+new URL('/sitemap.xml',site).href+'\n':''));
-if(site)writeFileSync(join(out,'sitemap.xml'),'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+[...Object.keys(pages),...paths].map(p=>'<url><loc>'+new URL(p,site).href+'</loc></url>').join('')+'</urlset>');
+if(site)writeFileSync(join(out,'sitemap.xml'),'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'+[...Object.keys(pages),...paths].map(p=>'<url><loc>'+new URL(p,site).href+'</loc>'+(images.has(p)?'<image:image><image:loc>'+escapeHTML(images.get(p))+'</image:loc></image:image>':'')+'</url>').join('')+'</urlset>');
 checkVerification(ads,readFileSync(join(out,'index.html'),'utf8'),existsSync(join(out,'ads.txt'))?readFileSync(join(out,'ads.txt'),'utf8'):null);
 console.log(ads?'AdSense verification tag and ads.txt generated.':'AdSense verification disabled.');

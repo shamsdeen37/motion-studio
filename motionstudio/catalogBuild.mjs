@@ -32,7 +32,7 @@ export function writeCatalog({manifest,site,out,shell}){
    (item?'<img width="260" src="'+esc(item.image)+'" alt="'+esc(item.name)+'"><p>'+link('/editor/'+item.id,'Use this template')+'</p>'+tips.map(([h,t])=>'<h2>'+h+'</h2><p>'+t+'</p>').join(''):'')+
    (categories?'<h2>How to choose a reel template</h2>'+guide.map(([h,t])=>'<h3>'+esc(h)+'</h3><p>'+esc(t)+'</p>').join(''):'')+
    list.map(t=>'<p>'+link(t.path,t.name)+' · '+esc(t.facts)+'</p>').join('')+link('/how-to-make-a-reel','How to make a reel');
-  const html=shell.replace(/<title>.*?<\/title>/,()=>head).replace(/<meta name="description" content="[^"]*">/,()=>'<meta name="description" content="'+esc(description)+'">').replace('<div id="root"></div>',()=>'<div id="root"><main class="wrap sec">'+body+'</main></div>');
+  const html=shell.replace(/<title>.*?<\/title>/,()=>head).replace(/<meta name="description" content="[^"]*">/,()=>'<meta name="description" content="'+esc(description)+'">').replace('<div id="root"></div>',()=>'<div id="root"><main data-em-fallback class="wrap sec">'+body+'</main></div>');
   const dir=join(out,path.slice(1));mkdirSync(dir,{recursive:true});writeFileSync(join(dir,'index.html'),html);
  }
  return [...catalog.keys()];

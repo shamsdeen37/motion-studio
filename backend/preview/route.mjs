@@ -38,44 +38,87 @@ function render(body,compact){
   child.send({...body,compactPreview:compact},error=>{if(error)abort(error)});
  });
 }
-export function installPreviews(app,store){
- const cache=new Map(),jobs=new Map(),enqueue=createQueue();
+export function installPreviews(app,store,archive=null){
+ const cache=new Map(),jobs=new Map(),enqueue=createQueue(),pending=new Set();
+ const keyOf=(item,compact)=>item.id+':'+item.v+':'+compact;
+ const lookup=async id=>(await store.getManifest()).items.find(x=>x.id===id&&x.status==='approved');
+ const warn=e=>console.warn('Preview cache unavailable',e.code||e.name);
+ function remember(key,buf){
+  if(buf.length>900000)return;
+  if(cache.size>=12)cache.delete(cache.keys().next().value);
+  cache.set(key,buf);
+ }
+ async function obtain(item,compact,client){
+  const key=keyOf(item,compact);
+  if(cache.has(key))return cache.get(key);
+  let job=jobs.get(key);
+  if(!job){
+   if(jobs.size>=6)return false;
+   job={clients:new Set()};
+   jobs.set(key,job);
+   job.result=Promise.resolve().then(async()=>{
+    // Stored images can be served concurrently, even during a costly render.
+    if(archive){
+     const saved=await archive.read(item,compact).catch(warn);
+     if(saved){remember(key,saved);return saved}
+    }
+    return enqueue(async()=>{
+     if(!job.clients.size)return null;
+     const body=await store.getBody(item.id);
+     if(!body||!job.clients.size)return null;
+     const buf=await render(body,compact);
+     remember(key,buf);
+     if(archive&&buf.length<=900000)await archive.write(item,compact,buf).catch(warn);
+     return buf;
+    });
+   }).finally(()=>jobs.delete(key));
+  }
+  const release=()=>job.clients.delete(client);
+  job.clients.add(client);
+  client?.once('close',release);
+  try{return await job.result}finally{client?.off('close',release);release()}
+ }
  app.get('/api/templates/:id/preview.jpg',throttle(45,60000),concurrency(5),async(req,res)=>{
   const {id}=req.params;
   try{
    if(!store.ID_RE.test(id))return res.sendStatus(404);
-   const item=(await store.getManifest()).items.find(x=>x.id===id&&x.status==='approved');
+   const item=await lookup(id);
    if(res.destroyed)return;
    if(!item)return res.sendStatus(404);
-   const compact=req.query.size==='compact';
-   const key=id+':'+item.v+(compact?':compact':'');
-   let bytes=cache.get(key);
-   if(!bytes){
-    let job=jobs.get(key);
-    if(!job){
-     if(jobs.size>=5)return res.set('Retry-After','2').sendStatus(503);
-     job={clients:new Set()};
-     jobs.set(key,job);
-     job.result=enqueue(async()=>{
-      if(!job.clients.size)return null;
-      const body=await store.getBody(id);
-      if(!body||!job.clients.size)return null;
-      const buf=await render(body,compact);
-      if(buf.length<=900000){
-       if(cache.size>=12)cache.delete(cache.keys().next().value);
-       cache.set(key,buf);
-      }
-      return buf;
-     }).finally(()=>jobs.delete(key));
-    }
-    const release=()=>job.clients.delete(res);
-    job.clients.add(res);
-    res.once('close',release);
-    try{bytes=await job.result}finally{res.off('close',release);release()}
-    if(res.destroyed)return;
-   }
+   const bytes=await obtain(item,req.query.size==='compact',res);
+   if(res.destroyed)return;
+   if(bytes===false)return res.set('Retry-After','2').sendStatus(503);
    if(!bytes)return res.sendStatus(404);
    res.set('Cache-Control','private, max-age=120').type('image/jpeg').send(bytes);
   }catch(e){console.warn('Preview failed',e.code||e.name);if(!res.headersSent)res.sendStatus(503)}
  });
+ let scheduled=false;
+ function schedule(){
+  if(!pending.size||scheduled)return;
+  scheduled=true;
+  setTimeout(async()=>{
+   try{
+    if(jobs.size)return;
+    const task=pending.values().next().value;
+    pending.delete(task);
+    const item=await lookup(task.slice(1));
+    if(item)await obtain(item,task[0]==='1',null);
+   }catch(e){console.warn('Preview preparation failed',e.code||e.name)}
+   finally{scheduled=false;schedule()}
+  },500).unref();
+ }
+ if(process.env.PREVIEW_MEMORY_LOG==='1'){
+  setInterval(()=>console.info('Preview stats',{
+   apiRssMiB:Math.round(process.memoryUsage().rss/1048576),jobs:jobs.size,
+   pending:pending.size,cached:cache.size
+  }),60000).unref();
+ }
+ return ids=>{
+  for(const id of ids){
+   if(pending.size>=64)break;
+   pending.add('0'+id);
+   pending.add('1'+id);
+  }
+  schedule();
+ };
 }

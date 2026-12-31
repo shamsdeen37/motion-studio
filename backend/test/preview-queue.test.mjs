@@ -40,3 +40,32 @@ test('queues bursts and shares repeated requests for approved templates only',as
   assert.equal(reads,5);
  }finally{server.close()}
 });
+test('prepares approved sizes, reuses saved sheets after restart and refreshes on edit',async()=>{
+ const saved=new Map(),key=(item,c)=>item.id+':'+item.v+':'+c;
+ const archive={read:async(i,c)=>saved.get(key(i,c)),write:async(i,c,b)=>saved.set(key(i,c),b)};
+ const item={id:'a',status:'approved',v:1};
+ let reads=0;
+ const store={ID_RE:/^[a-z]+$/,getManifest:async()=>({items:[{...item}]}),
+  getBody:async id=>{reads++;return {id,width:300,height:400,duration:2,imageLayers:[]}}};
+ const warm=installPreviews(express(),store,archive);
+ warm(['a','a']);
+ for(let i=0;i<150&&saved.size<2;i++)await new Promise(r=>setTimeout(r,100));
+ assert.equal(saved.size,2);
+ const app=express();
+ installPreviews(app,store,archive);
+ const server=app.listen(0,'127.0.0.1');
+ await new Promise(r=>server.once('listening',r));
+ try{
+  const fetchSheet=async()=>{
+   const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/templates/a/preview.jpg');
+   await r.arrayBuffer();return r.status;
+  };
+  assert.equal(await fetchSheet(),200);
+  assert.equal(reads,2);
+  item.v++;
+  assert.equal(await fetchSheet(),200);
+  assert.equal(reads,3);
+  item.status='draft';
+  assert.equal(await fetchSheet(),404);
+ }finally{server.close()}
+});

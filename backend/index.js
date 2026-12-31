@@ -1,5 +1,6 @@
 import {assignments,prepareAssignments} from './assignments.js';
 import {prepareReports,reports} from './reports.js';
+import {previewArchive} from './preview/archive.mjs';
 import {installPreviews} from './preview/route.mjs';
 import 'dotenv/config';
 import crypto from 'node:crypto';
@@ -117,7 +118,7 @@ app.get('/api/templates/manifest', h(async (req, res) => {
 }));
 
 // Anonymous browser editor needs the approved timeline. No public GET or bulk timeline endpoint.
-installPreviews(app,S);
+const warmPreviews=installPreviews(app,S,process.env.PREVIEW_DB_CACHE==='1'?previewArchive(S.pool):null);
 app.get('/api/templates/:id', (_req,res)=>res.status(410).json({error:'Open this template in the current MotionStudio editor.'}));
 app.post('/api/templates/:id/open', editorRequest(trusted,production), throttle(12,60000), throttle(60,3600000), throttle(240,60000,{keyFor:()=> 'all',capacity:1}), concurrency(5), h(async (req, res) => {
     if (!S.ID_RE.test(req.params.id)) return res.status(404).json({error:'Not found.'});
@@ -266,6 +267,7 @@ app.post('/api/admin/templates', auth, h(async (req, res) => {
         // a creator changing something already in review pulls it back to draft, so an admin never approves a version that changed under them
         const back = !isAdmin(req.user) ? [...replaced].filter(id => info.get(id)?.status === 'review') : [];
         if (back.length) await S.setStatus(back, 'draft');
+        if (isAdmin(req.user)) warmPreviews([...replaced]);
     }
     res.json({ results });
 }));
@@ -288,7 +290,10 @@ app.post('/api/admin/status', auth, h(async (req, res) => {
         ok.push(id); results.push({ id, ok: true });
     }
     const note = isAdmin(req.user) && status === 'draft' ? String(req.body.note ?? '').trim().slice(0, 500) || null : null; // only an admin can leave a note
-    if (ok.length) await S.setStatus(ok, status, note, isAdmin(req.user)?null:req.user.id);
+    if (ok.length) {
+        const changed = await S.setStatus(ok, status, note, isAdmin(req.user)?null:req.user.id);
+        if (status === 'approved') warmPreviews(changed);
+    }
     res.json({ results });
 }));
 
@@ -303,6 +308,7 @@ app.put('/api/admin/templates/:id', auth, h(async (req, res) => {
     const miss = await M.missing(r.body);
     if (miss.length) return res.status(422).json({ error: miss.join(' '), errors: miss });
     await S.saveTemplates([r], ex.status, ex.createdBy, !isAdmin(req.user));
+    if (ex.status === 'approved') warmPreviews([ex.id]);
     let status = ex.status;
     if (!isAdmin(req.user) && ex.status === 'review') { await S.setStatus([ex.id], 'draft'); status = 'draft'; }
     res.json({ ok: true, warnings: r.warnings, status });

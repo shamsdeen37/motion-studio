@@ -42,7 +42,7 @@ for(const [path,[title,description]] of Object.entries(pages)){
  const url=site?new URL(path,site).href:'';
  const identity=path==='/'?'<script type="application/ld+json" id="editminute-website">'+JSON.stringify(siteIdentity(site))+'</script>':'';
  const extra=(path==='/'&&ads?ads.meta:'')+identity+'<meta name="twitter:card" content="summary"><meta property="og:image:alt" content="EditMinute logo"><meta property="og:site_name" content="EditMinute">'+'<meta property="og:type" content="website"><meta property="og:title" content="'+title+'"><meta property="og:description" content="'+description+'">'+(url?'<link rel="canonical" href="'+url+'"><meta property="og:url" content="'+url+'"><meta property="og:image" content="'+new URL('/icon-512.png',site).href+'">':'');
- const html=shell.replace(/<title>.*?<\/title>/,'<title>'+title+'</title>'+extra).replace(/<meta name="description" content="[^"]*">/,'<meta name="description" content="'+description+'">').replace('<div id="root"></div>','<div id="root"><main><h1>'+title.split(' | ')[0]+'</h1><p>'+description+'</p>'+(path===guidePath?guideHTML:'')+'<nav>'+nav+'</nav></main></div>');
+ const html=shell.replace(/<title>.*?<\/title>/,'<title>'+title+'</title>'+extra).replace(/<meta name="description" content="[^"]*">/,'<meta name="description" content="'+description+'">').replace('<div id="root"></div>','<div id="root"><main data-em-fallback><h1>'+title.split(' | ')[0]+'</h1><p>'+description+'</p>'+(path===guidePath?guideHTML:'')+'<nav>'+nav+'</nav></main></div>');
  writeFileSync(join(out,path==='/'?'index.html':path.slice(1)+'.html'),html)
 }
 writeFileSync(join(out,'robots.txt'),'User-agent: *\nAllow: /\n'+(site?'Sitemap: '+new URL('/sitemap.xml',site).href+'\n':''));

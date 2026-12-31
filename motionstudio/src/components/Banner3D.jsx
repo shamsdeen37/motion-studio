@@ -20,5 +20,5 @@ export default function Banner3D(){
   for(const [k,f] of Object.entries(events))section.addEventListener(k,f,{passive:true});
   return()=>{dead=true;scene?.dispose();reduce.removeEventListener?.('change',motion);for(const [k,f] of Object.entries(events))section.removeEventListener(k,f)};
  },[]);
- return <div className={'ms3-hero-art '+status} aria-hidden="true"><img className="ms3-art-fallback" alt="" src={import.meta.env.BASE_URL+'brand/hero.webp'}/><div className="ms3-art-stage" ref={host}/></div>;
+ return <div className={'ms3-hero-art '+status} aria-hidden="true"><div className="em-deck">{[0,1,2].map(i=><img key={i} alt="" src={import.meta.env.BASE_URL+'brand/sample'+i+'.jpg'}/>)}</div><div className="ms3-art-stage" ref={host}/></div>;
 }

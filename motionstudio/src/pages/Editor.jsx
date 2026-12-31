@@ -165,6 +165,9 @@ function PublicEditor({ id }) {
 }
 
 function SavedTemplate({ base }) {
+    const initial = useMemo(() => ({...base, imageLayers: (base.imageLayers || []).map(layer =>
+        layer.vid != null ? layer : {...layer, fit: 'contain'}
+    )}), [base]);
     const [sp] = useSearchParams();
     const p = sp.get('p'); // which project of this template; none = the first one
     const rid = templateRecordId(base.id) + (p ? `:${p}` : '');
@@ -175,10 +178,10 @@ function SavedTemplate({ base }) {
         loadSaved(rid, p ? undefined : base.id).then(v => {clearTimeout(timer);if(on)set({ ...v, rid })},()=>{clearTimeout(timer);if(on)set({rid,delayed:true})});
         return () => { on = false;clearTimeout(timer); };
     }, [rid, p, base.id]);
-    if(s?.rid===rid&&s.delayed)return <div className="prose"><h1>Waiting for your saved edit</h1><p>Close other Motion Studio tabs and try again.</p><button className="btn" onClick={()=>window.location.reload()}>Retry</button> <Link to="/explore">Back to templates</Link></div>;
+    if(s?.rid===rid&&s.delayed)return <div className="prose"><h1>Waiting for your saved edit</h1><p>Close other EditMinute tabs and try again.</p><button className="btn" onClick={()=>window.location.reload()}>Retry</button> <Link to="/explore">Back to templates</Link></div>;
     if (s?.rid !== rid) return <Loader text="Loading your edit…"/>;
     const name = s.rec?.name ?? (p ? `${base.name}, ${new Date(parseInt(p, 36)).toLocaleString()}` : base.name);
-    return <EditorInner key={rid} base={base} saved={{ ...s, name, p }}/>;
+    return <EditorInner key={rid} base={initial} saved={{ ...s, name, p }}/>;
 }
 
 /** The free editor (/studio/:pid): a saved blank project instead of a template. */

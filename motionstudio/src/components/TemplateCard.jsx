@@ -23,7 +23,7 @@ function TemplateCard({t}){
  const has=typeof t.thumb==='string'&&/^(https:\/\/|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(t.thumb)&&!broken;
  const Icon=state==='error'?RotateCw:state==='loading'?LoaderCircle:on?Pause:Play;
  const label=state==='error'?'Retry':state==='loading'?'Cancel':on?'Stop':'Play';
- const hover=e=>{if(!on&&e.pointerType==='mouse'&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){clearTimeout(timer.current);timer.current=setTimeout(start,220)}};
+ const hover=e=>{if(!navigator.connection?.saveData&&!on&&e.pointerType==='mouse'&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){clearTimeout(timer.current);timer.current=setTimeout(start,110)}};
  const duration=Math.round(t.duration||0);
  return <article className={'template-card pulse-card '+state} ref={root} onPointerEnter={hover} onPointerLeave={e=>{if(e.pointerType==='mouse')stop()}} onKeyDown={e=>{if(e.key==='Escape')stop()}}>
  <div className="pulse-poster">

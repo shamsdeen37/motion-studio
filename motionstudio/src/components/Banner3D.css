@@ -2,5 +2,10 @@
 .ms3-art-stage,.ms3-art-fallback,.ms3-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .ms3-art-stage{opacity:0;transition:opacity .35s}
 .ms3-art-stage.painted{opacity:1}
-.ms3-art-fallback{object-fit:contain;mask-image:radial-gradient(ellipse,#000 40%,transparent 74%);pointer-events:none}
-.ms3-hero-art.ready:has(.painted) .ms3-art-fallback{visibility:hidden}
+.em-deck{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.em-deck img{grid-area:1/1;width:35%;height:72%;object-fit:cover;border:2px solid #fff6;border-radius:10%;box-shadow:0 12px 32px #0006;animation:emFloat 5s ease-in-out infinite}
+.em-deck img:first-child{transform:translateX(-69%) rotate(-13deg) scale(.88);animation-delay:-1s}
+.em-deck img:nth-child(2){transform:translateX(69%) rotate(13deg) scale(.88);animation-delay:-2s}
+.ms3-hero-art.ready:has(.painted) .em-deck{display:none}
+@keyframes emFloat{50%{translate:0 -4%}}
+@media(prefers-reduced-motion:reduce){.em-deck img{animation:none}}

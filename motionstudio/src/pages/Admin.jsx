@@ -250,7 +250,7 @@ export default function Admin() {
         return () => clearTimeout(h);
     }, [item?.text, item?.meta, curId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    if (!API) return <div className="wrap sec"><h2>Admin</h2><p className="err">Set VITE_TEMPLATE_API (e.g. https://your-api.onrender.com/api) and rebuild.</p></div>;
+    if (!API) return <div className="wrap sec"><h2>Admin</h2><p className="err">Set VITE_TEMPLATE_API (e.g. https://api.editminute.com/api) and rebuild.</p></div>;
 
     const login = (e) => { e.preventDefault(); guard(async () => { const r = await call('/admin/login', { method: 'POST', body: { username: uname, password: pw } }); setSession(r); setUser(r.user); setPw(''); setAuthed(true); }); };
     const logout = () => { setTab("library"); clearSession(); setUser(null); setAuthed(false); setData(null); setShowPw(false); };

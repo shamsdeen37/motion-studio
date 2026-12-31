@@ -25,5 +25,5 @@ export default function App() {
     <Route path="compatibility" element={<Compatibility/>}/><Route path="about" element={<About />}/><Route path="privacy" element={<Privacy />}/><Route path="terms" element={<Terms />}/>
   </Route>
   {/* the editors are full-screen apps: no site header or footer, so every pixel is the editor */}
-  <Route path="editor/:id" element={<Editor />}/><Route path="studio/:pid" element={<StudioEditor />}/><Route path="photo/:pid" element={<PhotoEditor />}/><Route path="*" element={<div className="prose"><h1>Page not found</h1><a href="/">Back to MotionStudio</a></div>}/></Routes></Suspense></BrowserRouter></>);
+  <Route path="editor/:id" element={<Editor />}/><Route path="studio/:pid" element={<StudioEditor />}/><Route path="photo/:pid" element={<PhotoEditor />}/><Route path="*" element={<div className="prose"><h1>Page not found</h1><a href="/">Back to EditMinute</a></div>}/></Routes></Suspense></BrowserRouter></>);
 }

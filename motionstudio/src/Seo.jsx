@@ -6,7 +6,7 @@ export default function Seo(){
  useEffect(()=>{
  const path=pathname.replace(/\/+$/,'')||'/';
  const page=pages[path];
- const [title,description]=page||['Motion Studio','Motion Studio workspace'];
+ const [title,description]=page||['EditMinute','EditMinute workspace'];
  document.title=title;
  for(const [name,value] of Object.entries({description,robots:page?'index, follow':'noindex, nofollow','og:title':title,'og:description':description})){
  const attr=name.startsWith('og:')?'property':'name';
@@ -17,7 +17,7 @@ export default function Seo(){
  const link=document.querySelector('link[rel=canonical]');
  if(link)link.remove();
  document.querySelector('meta[property="og:url"]')?.remove();
- const site=import.meta.env.VITE_SITE_URL;
+ const site=import.meta.env.VITE_SITE_URL||(import.meta.env.PROD?'https://editminute.com':'');
  if(page&&site){
  const url=new URL(path,site).href;
  const tag=document.createElement('link');tag.rel='canonical';tag.href=url;document.head.append(tag);

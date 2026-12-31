@@ -4,7 +4,7 @@ import {useState,useEffect,useRef} from 'react';
 import {Plus,Film,Image as Photo,LayoutGrid,House,ShieldCheck,ChevronDown} from 'lucide-react';
 export function AdSlot(){return null}
 const nav=[['/','Home',House],['/explore','Templates',LayoutGrid],['/studio','Video editor',Film],['/photo','Photo editor',Photo]];
-function Brand(){return <Link className="logo" to="/" aria-label="Motion Studio home"><img src={import.meta.env.BASE_URL+'favicon.svg'} width="36" height="36" alt=""/><span>motion<span className="brand-accent">studio</span></span></Link>}
+function Brand(){return <Link className="logo" to="/" aria-label="EditMinute home"><img src={import.meta.env.BASE_URL+'favicon.svg'} width="36" height="36" alt=""/><span>Edit<span className="brand-accent">Minute</span></span></Link>}
 export default function Layout(){
  const [open,set]=useState(false),group=useRef(),toggle=useRef(),loc=useLocation();
  useEffect(()=>set(false),[loc.key]);

@@ -8,7 +8,7 @@ import { idbDel, idbGet, idbKeys, idbSet } from '../cache/cache';
 // Metadata may be cached; public timeline bodies are not saved in the browsing cache.
 const BASE = import.meta.env?.BASE_URL ?? '/';
 export const DEMO_MODE = import.meta.env.MODE === 'test' || (import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE === '1');
-const CONFIG_ERROR = 'Template service is not configured. Connect the MotionStudio API.';
+const CONFIG_ERROR = 'Template service is not configured. Connect the EditMinute API.';
 const needAPI = () => { if (!API && !DEMO_MODE) throw issue('configuration',CONFIG_ERROR); };
 let cleanupStarted=false;
 function discardLegacyBodies(){if(cleanupStarted)return;cleanupStarted=true;void idbKeys('bodies').then(keys=>Promise.all((keys??[]).map(k=>idbDel('bodies',k)))).catch(()=>{});}

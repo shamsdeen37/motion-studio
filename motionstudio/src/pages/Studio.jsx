@@ -1,3 +1,4 @@
+import '../fonts.js';
 import WorkspaceHero from '../components/WorkspaceHero';
 import Loader from '../components/Loader';
 import { useEffect, useState } from 'react';

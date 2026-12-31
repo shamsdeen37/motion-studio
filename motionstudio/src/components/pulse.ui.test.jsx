@@ -41,3 +41,16 @@ it('retries once after an image error and clears retries on exit',()=>{
  act(()=>vi.advanceTimersByTime(15000));
  expect(requests).toHaveLength(3);
 });
+it('requests compact sheets on memory-constrained browsers',()=>{
+ const previous=Object.getOwnPropertyDescriptor(navigator,'deviceMemory');
+ Object.defineProperty(navigator,'deviceMemory',{configurable:true,value:4});
+ let src='';
+ vi.stubGlobal('Image',class{set src(v){src=v}removeAttribute(){}});
+ try{
+  mount();fireEvent.click(screen.getByLabelText('Play preview of Clip'));
+  expect(new URL(src).searchParams.get('size')).toBe('compact');
+ }finally{
+  if(previous)Object.defineProperty(navigator,'deviceMemory',previous);
+  else delete navigator.deviceMemory;
+ }
+});

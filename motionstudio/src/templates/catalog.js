@@ -1,7 +1,6 @@
 import { withDefaults } from './taxonomyData';
 import {report} from '../reports';
 import { API } from './apiConfig';
-import { validateTemplate } from '../editor/ops';
 import { idbDel, idbGet, idbKeys, idbSet } from '../cache/cache';
 
 // Production uses the configured API; fixture templates are opt-in during development/tests.
@@ -136,7 +135,7 @@ export const peekTemplateBody = (id) => ready.get(id);
 export function getTemplateBody(id) {
     if (!/^[a-z0-9_-]{1,100}$/.test(id)) return Promise.reject(Object.assign(new Error('bad id'), { status: 404 }));
     if (!bodies.has(id)) {
-        bodies.set(id, fetchBody(id).then(t => {
+        bodies.set(id, Promise.all([fetchBody(id), import('../editor/ops')]).then(([t,{validateTemplate}]) => {
             const bad = validateTemplate(t); if (bad) throw new Error(bad); ready.set(id,t); if(API&&ready.size>5){const oldest=ready.keys().next().value;ready.delete(oldest);bodies.delete(oldest);} return t;
         }).catch(e => { bodies.delete(id); throw e; }));
     }

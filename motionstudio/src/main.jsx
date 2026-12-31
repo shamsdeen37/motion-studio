@@ -1,4 +1,4 @@
-import './fonts.js';
+import {loadManifest} from './templates/catalog';
 import {startReports} from './reports';
 startReports();
 import { createRoot } from 'react-dom/client';
@@ -9,4 +9,6 @@ import './styles/responsive.css';
 import './styles/studio-theme.css';
 import './styles/refresh.css';
 import './styles/nova.css';
+// Share the first catalog request with useMeta/usePage while React mounts.
+if(['/', '/explore', '/explore/'].includes(location.pathname))void loadManifest().catch(()=>{});
 createRoot(document.getElementById('root')).render(<ErrorBoundary><App /></ErrorBoundary>);

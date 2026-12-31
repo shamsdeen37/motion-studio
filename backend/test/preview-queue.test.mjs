@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {loadImage} from '@napi-rs/canvas';
 import express from 'express';
 import {installPreviews} from '../preview/route.mjs';
 test('queues bursts and shares repeated requests for approved templates only',async()=>{
@@ -22,5 +23,14 @@ test('queues bursts and shares repeated requests for approved templates only',as
   }
   assert.equal((await get('hidden')).status,404);
   assert.equal(reads,4);
+  const size=async suffix=>{
+   const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/templates/a/preview.jpg'+suffix);
+   assert.equal(response.status,200);
+   return (await loadImage(Buffer.from(await response.arrayBuffer()))).height;
+  };
+  assert.equal(await size('?size=compact'),192*8);
+  assert.equal(await size(''),256*8);
+  assert.equal(await size('?size=compact'),192*8);
+  assert.equal(reads,5);
  }finally{server.close()}
 });

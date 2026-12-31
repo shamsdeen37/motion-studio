@@ -1,3 +1,4 @@
+import '../fonts.js';
 import { classifyMedia, photoAdvice } from '../media/phonePhotos';
 import {motion as stickerMotion} from '../stickers/packs';
 import {primeSticker} from '../engine/renderer';

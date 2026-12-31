@@ -5,7 +5,7 @@ export function createHeroScene(host,{onLost}){
  const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
  const canvas=renderer.domElement;
  canvas.className='ms3-canvas';host.append(canvas);
- renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.45));
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,navigator.deviceMemory<=4?1:1.45));
  const camera=new T.PerspectiveCamera(36,1,.1,80),scene=new T.Scene(),stage=new T.Group();
  camera.position.z=10;scene.add(stage);
  const geo=new RoundedBoxGeometry(2.86,4.04,.105,3,.052);

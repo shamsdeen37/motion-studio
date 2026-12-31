@@ -1,3 +1,4 @@
+import '../fonts.js';
 import {Storage} from './LibraryStats';
 import {rememberAdmin,readAdmin,forgetAdmin} from './adminApi';
 import {useLayoutEffect} from 'react';

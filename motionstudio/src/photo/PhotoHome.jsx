@@ -1,3 +1,4 @@
+import '../fonts.js';
 import { isIOS } from '../media/device';
 import { photoAdvice } from '../media/phonePhotos';
 import Loader from '../components/Loader';

@@ -1,3 +1,4 @@
+import '../fonts.js';
 import Loader from '../components/Loader';
 import { photoLimit } from '../media/formats';
 import { isPhone } from '../media/device';

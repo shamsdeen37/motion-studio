@@ -5,13 +5,14 @@ const sheets=new Map();
 export default function TemplatePreview({t,ready,fail}){
  const canvas=useRef(null);
  useEffect(()=>{
-  let alive=true,raf=0,last=-1,retryTimer,retried=false;
-  const url=API+'/templates/'+encodeURIComponent(t.id)+'/preview.jpg?rev=2&v='+encodeURIComponent(t.v??0);
+  const compact=!!navigator.connection?.saveData||navigator.deviceMemory<=4;
+  let alive=true,frameTimer,raf=0,last=-1,retryTimer,retried=false;
+  const url=API+'/templates/'+encodeURIComponent(t.id)+'/preview.jpg?rev=2&v='+encodeURIComponent(t.v??0)+(compact?'&size=compact':'');
   const hit=sheets.get(url);
   const cached=hit && performance.now()-hit.at<60000;
   const img=cached?hit.img:new Image();
   let loaded=!!cached;
-  const stop=()=>{alive=false;clearTimeout(timer);clearTimeout(retryTimer);cancelAnimationFrame(raf);img.onload=img.onerror=null;if(!loaded)img.removeAttribute('src')};
+  const stop=()=>{alive=false;clearTimeout(frameTimer);clearTimeout(timer);clearTimeout(retryTimer);cancelAnimationFrame(raf);img.onload=img.onerror=null;if(!loaded)img.removeAttribute('src')};
   function error(){if(alive){stop();fail()}}
   const timer=setTimeout(error,14000);
   img.onerror=()=>{
@@ -28,7 +29,7 @@ export default function TemplatePreview({t,ready,fail}){
    sheets.delete(url);
    if(w*h*64<=4000000){
     sheets.set(url,{img,at:cached?hit.at:performance.now()});
-    if(sheets.size>2)sheets.delete(sheets.keys().next().value);
+    while(sheets.size>(compact?1:2))sheets.delete(sheets.keys().next().value);
    }
    c.width=w;c.height=h;
    const ctx=c.getContext('2d'),start=performance.now(),period=1000*Math.min(6.4,Number(t.duration)||6.4);
@@ -37,7 +38,10 @@ export default function TemplatePreview({t,ready,fail}){
     const i=Math.floor(((now-start)%period)*64/period);
     try{if(i!==last){ctx.drawImage(img,(i%8)*w,Math.floor(i/8)*h,w,h,0,0,w,h);if(last<0){clearTimeout(timer);ready()}last=i}}
     catch{return error()}
-    raf=requestAnimationFrame(tick);
+    // Schedule just before the next sprite boundary, not every display refresh.
+    const delay=period/64-((now-start)%(period/64))-10;
+    if(delay>8)frameTimer=setTimeout(()=>{if(alive)raf=requestAnimationFrame(tick)},delay);
+    else raf=requestAnimationFrame(tick);
    }
    tick(start);
   };

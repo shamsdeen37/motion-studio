@@ -13,9 +13,9 @@ function createQueue(){
  }
  return work=>new Promise((resolve,reject)=>{waiting.push({work,resolve,reject});pump()});
 }
-function render(body){
+function render(body,compact){
  return new Promise((resolve,reject)=>{
- const worker=new Worker(new URL('./paint.mjs',import.meta.url),{workerData:body,resourceLimits:{maxOldGenerationSizeMb:72}});
+ const worker=new Worker(new URL('./paint.mjs',import.meta.url),{workerData:{...body,compactPreview:compact},resourceLimits:{maxOldGenerationSizeMb:72}});
  const timer=setTimeout(()=>{reject(Error('Preview timeout'));void worker.terminate()},8500);
  worker.once('message',data=>{clearTimeout(timer);resolve(Buffer.from(data));void worker.terminate()});
  worker.once('error',e=>{clearTimeout(timer);reject(e)});
@@ -31,7 +31,8 @@ export function installPreviews(app,store){
    const item=(await store.getManifest()).items.find(x=>x.id===id&&x.status==='approved');
    if(res.destroyed)return;
    if(!item)return res.sendStatus(404);
-   const key=id+':'+item.v;
+   const compact=req.query.size==='compact';
+   const key=id+':'+item.v+(compact?':compact':'');
    let bytes=cache.get(key);
    if(!bytes){
     let job=jobs.get(key);
@@ -43,7 +44,7 @@ export function installPreviews(app,store){
       if(!job.clients.size)return null;
       const body=await store.getBody(id);
       if(!body||!job.clients.size)return null;
-      const buf=await render(body);
+      const buf=await render(body,compact);
       if(buf.length<=900000){
        if(cache.size>=28)cache.delete(cache.keys().next().value);
        cache.set(key,buf);

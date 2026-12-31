@@ -3,6 +3,7 @@ import {prepareReports,reports} from './reports.js';
 import {installPreviews} from './preview/route.mjs';
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import {isMp3, mapBatch} from './uploadPolicy.mjs';
 import {origins, throttle, concurrency, editorRequest} from './policy.js';
 import express from 'express';
 import cors from 'cors';
@@ -36,12 +37,15 @@ app.use('/api/admin',throttle(90,60000));
 app.use('/api/templates/manifest',throttle(30,60000));
 app.use('/api/admin/login',throttle(20,60000));
 app.post('/api/templates/:id/view',throttle(60,60000));
-const small=express.json({limit:'16kb'}),large=express.json({limit:'16mb'});
+const small=express.json({limit:'16kb'}),large=express.json({limit:'16mb',inflate:false});
+const writeRate=throttle(60,60000,{keyFor:req=>req.user.id});
+const writeSlots=concurrency(3);
+const parseLarge=(req,res,next)=>writeRate(req,res,()=>writeSlots(req,res,()=>large(req,res,next)));
 const h = (fn) => (req, res, next) => fn(req, res).catch(next);
 
 // ---------------------------------------------------------------- accounts: admin + creator (stored in the database, see users.js)
 // Token = base64url({u: userId, exp}) + '.' + HMAC. The role is NOT trusted from the token: it is read from the database
-// (cached for a minute), so disabling or demoting someone takes effect almost immediately.
+// on each authenticated request, including the session version check.
 const hmac = (s) => crypto.createHmac('sha256', ADMIN_SECRET).update(s).digest('hex');
 const same = (a, b) => { const x = crypto.createHash('sha256').update(String(a)).digest(), y = crypto.createHash('sha256').update(String(b)).digest(); return crypto.timingSafeEqual(x, y); };
 const TOKEN_MS = 12 * 3600_000;
@@ -56,7 +60,8 @@ const readToken = (t = '') => {
 const auth = async (req, res, next) => {
     try {
         if(req.user)return next();
-        const tok = readToken((req.headers.authorization ?? '').replace(/^Bearer /, ''));
+        const credential = /^Bearer +([^\s]+)$/i.exec(req.headers.authorization ?? '');
+        const tok = credential && readToken(credential[1]);
         const user = tok && await U.getActive(tok.u,tok.v);
         if (!user) return res.status(401).json({ error: 'Not logged in.' });
         req.user = user; next();
@@ -68,7 +73,7 @@ const allow = (p) => [auth, (req, res, next) => (U.can(req.user, p) ? next() : r
 
 app.use((req,res,next)=>{
  if(!['POST','PUT','PATCH'].includes(req.method)||req.path.startsWith('/api/music-store/'))return next();
- if(/^\/api\/admin\/(templates|validate|taxonomy|assignments)(\/|$)/i.test(req.path))return auth(req,res,()=>large(req,res,next));
+ if(/^\/api\/admin\/(templates|validate|taxonomy|assignments)(\/|$)/i.test(req.path))return auth(req,res,()=>parseLarge(req,res,next));
  return small(req,res,next);
 });
 assignments(app,auth,adminOnly,h);
@@ -111,7 +116,6 @@ app.get('/api/templates/manifest', h(async (req, res) => {
     res.json({ version: m.version, taxonomy: m.taxonomy, items: m.items.filter(t => t.status === 'approved') }); // templates in review are never listed publicly
 }));
 
-// Full template body. The client asks for ?v=<updatedAt>, so a given URL never changes -> cache it hard (browser + CDN).
 // Anonymous browser editor needs the approved timeline. No public GET or bulk timeline endpoint.
 installPreviews(app,S);
 app.get('/api/templates/:id', (_req,res)=>res.status(410).json({error:'Open this template in the current MotionStudio editor.'}));
@@ -165,16 +169,17 @@ async function forward(res, path, options) {
     res.status(r.status).json(data);
 }
 const ready = (_req, res, next) => (MUSIC_READY ? next() : res.status(424).json({ error: 'Set independent music service credentials on the API server.' }));
-app.put('/api/music-store/file/:id', ...allow('music'), ready, express.raw({ type: () => true, limit: '5mb' }), h(async (req, res) => {
+app.put('/api/music-store/file/:id', ...allow('music'), ready, writeRate, writeSlots, express.raw({ type: () => true, limit: '5mb', inflate:false }), h(async (req, res) => {
     const { id } = req.params;
     if (!SONG_ID.test(id) || !Buffer.isBuffer(req.body) || !req.body.length) throw deny('Invalid upload.', 400);
+    if (!isMp3(req.body)) throw deny('Expected an MP3 file. Re-encode the track and retry.', 415);
     if (!U.can(req.user, 'music_manage') && (await songIds()).has(id)) throw deny('You can add new songs, but not replace existing ones.');
-    await forward(res, `/file/${id}`, { method: 'PUT', body: req.body, headers: { 'Content-Type': req.headers['content-type'] ?? 'audio/mpeg' } });
+    await forward(res, `/file/${id}`, { method: 'PUT', body: req.body, headers: { 'Content-Type': 'audio/mpeg' } });
 }));
-app.post('/api/music-store/index', ...allow('music'), ready, express.text({ type: () => true, limit: '1mb' }), h(async (req, res) => {
+app.post('/api/music-store/index', ...allow('music'), ready, writeRate, writeSlots, express.text({ type: () => true, limit: '1mb', inflate:false }), h(async (req, res) => {
     let b; try { b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; } catch { throw deny('Invalid JSON.', 400); }
     const add = Array.isArray(b?.add) ? b.add : [], remove = Array.isArray(b?.remove) ? b.remove : [];
-    if (add.length>200||remove.length>200||!add.every(s => SONG_ID.test(s?.id))||!remove.every(s=>typeof s==='string'&&SONG_ID.test(s))) throw deny('Invalid song.', 400);
+    if (add.length>200||remove.length>200||!add.every(s => typeof s?.id === 'string' && SONG_ID.test(s.id))||!remove.every(s=>typeof s==='string'&&SONG_ID.test(s))) throw deny('Invalid song.', 400);
     if (!U.can(req.user, 'music_manage')) {
         const have = await songIds();
         if (remove.length || add.some(s => have.has(s.id))) throw deny('You can add new songs, but not change or delete existing ones.');
@@ -206,7 +211,7 @@ app.get('/api/admin/templates', auth, h(async (req, res) => {
 }));
 
 app.get('/api/admin/templates/:id', auth, h(async (req, res) => {
-    const t = await S.getOne(req.params.id);
+    const t = await S.getOne(req.params.id, isAdmin(req.user) ? null : req.user.id);
     if (!canSee(req.user, t)) return res.status(404).json({ error: 'Not found.' });
     res.json({ ...t, editable: canEdit(req.user, t) });
 }));
@@ -228,12 +233,12 @@ app.get('/api/admin/blank', auth, h(async (req, res) => {
 app.post('/api/admin/validate', auth, h(async (req, res) => {
     const list = req.body?.templates;
     if (!Array.isArray(list) || !list.length || list.length > 200) return res.status(400).json({ error: 'Send { "templates": [ … ] } with 1–200 templates.' });
-    res.json({ results: await Promise.all(list.map(async (raw) => {
+    res.json({ results: await mapBatch(list, async (raw) => {
         const { body, meta } = split(raw), r = S.build({ body, meta });
         if (r.errors) return { id: nameOf(body), ok: false, errors: r.errors };
         const miss = await M.missing(r.body);
         return miss.length ? { id: r.id, ok: false, errors: miss } : { id: r.id, ok: true, warnings: r.warnings, category: r.row.category };
-    })) });
+    }) });
 }));
 
 // Upload / bulk import / save-from-scratch. Body: { templates: [ <template JSON, optionally with a "meta" block>, … ] }.
@@ -275,7 +280,7 @@ app.post('/api/admin/status', auth, h(async (req, res) => {
     if (!isAdmin(req.user) && status === 'approved') return res.status(403).json({ error: 'Only an admin can publish.' });
     const results = [], ok = [];
     for (const id of ids) {
-        const ex = await S.getOne(id);
+        const ex = await S.getOne(id, isAdmin(req.user) ? null : req.user.id);
         if (!canSee(req.user, ex)) { results.push({ id, ok: false, errors: ['Not found.'] }); continue; }
         if (!canEdit(req.user, ex)) { results.push({ id, ok: false, errors: ['Published templates can only be changed by an admin.'] }); continue; }
         if (status === 'approved' || (status === 'review' && !isAdmin(req.user))) { const r = S.build({}, ex), errs = r.errors ?? await M.missing(r.body); if (errs.length) { results.push({ id, ok: false, errors: errs }); continue; } }
@@ -290,7 +295,7 @@ app.post('/api/admin/status', auth, h(async (req, res) => {
 // Edit. Admin: any template (live edits are live immediately). Creator: own draft/review only; editing one in review sends it back to draft.
 // Body: { meta?: {category, festival, lang, tags, hook, thumb, featured*}, body?: <template JSON> }   (*admin only)
 app.put('/api/admin/templates/:id', auth, h(async (req, res) => {
-    const ex = await S.getOne(req.params.id);
+    const ex = await S.getOne(req.params.id, isAdmin(req.user) ? null : req.user.id);
     if (!canSee(req.user, ex)) return res.status(404).json({ error: 'Not found.' });
     if (!canWrite(req.user, ex)) return res.status(403).json({ error: 'Only drafts can be edited. Pull it back from review first; live templates are changed by an admin.' });
     const r = S.build({ body: req.body?.body, meta: metaFor(req.user, req.body?.meta) }, ex);
@@ -349,6 +354,9 @@ app.use((e,_req,res,next)=>{
  if(res.headersSent)return next(e);
  if(e.type==='entity.too.large')return res.status(413).json({error:'Upload too large.'});
  if(e.type==='entity.parse.failed')return res.status(400).json({error:'Invalid JSON.'});
+ if(e.type==='encoding.unsupported'||e.type==='charset.unsupported')return res.status(415).json({error:'Unsupported body encoding.'});
+ if(e instanceof URIError)return res.status(400).json({error:'Invalid request path.'});
+ if(e.name==='TimeoutError'||['57014','53300','57P03','ETIMEDOUT'].includes(e.code))return res.status(503).json({error:'Service temporarily unavailable.'});
  if(e.status>=400&&e.status<500)return res.status(e.status).json({error:e.message});
  console.error('API request failed',e.code||e.name);
  res.status(500).json({error:'Server error.'});

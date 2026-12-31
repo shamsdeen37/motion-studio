@@ -24,6 +24,11 @@ try{
  await request('/ready',200);await request('/health',403,null,null,'GET','https://other.example');
  await request('/admin/me',401);
  const {token}=await request('/admin/login',200,{username:'admin',password});
+ assert.equal((await fetch(api+'/admin/me',{headers:{Authorization:token}})).status,401);
+ await request('/admin/validate',401,{templates:[]});
+ const encoded=await fetch(api+'/admin/validate',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','Content-Encoding':'gzip'},body:'{}'});
+ assert.equal(encoded.status,415);
+ assert.deepEqual(await encoded.json(),{error:'Unsupported body encoding.'});
  const me=await request('/admin/me',200,null,token);
  await request('/admin/users/'+me.user.id,409,{active:false},token,'PATCH');
  const creator='studio_creator';
@@ -71,6 +76,7 @@ try{
  await request(one,409,changes,other,'PUT');
  assert.equal((await request(one,200,null,other)).body.name,'Shared edit');
  await request(one,403,{action:'apply',revision},staff);
+ await request('/admin/templates/'+t.id,404,null,staff);
  await request('/admin/templates/'+t.id,404,changes,staff,'PUT');
  assert.notEqual((await request('/admin/templates/'+t.id,200,null,token)).body.name,'Shared edit');
  await request(ap,200,{users,ids:[t.id],action:'revoke'},token);

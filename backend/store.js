@@ -209,9 +209,10 @@ export async function getBody(id) {
     return rows[0].body;
 }
 
-export async function getOne(id) {
+export async function getOne(id, owner) {
+    if (owner !== null && !Number.isInteger(owner)) return null;
     if (!ID_RE.test(id)) return null;
-    const { rows } = await pool.query('select t.*, u.display_name as author from templates t left join users u on u.id = t.created_by where t.id = $1', [id]);
+    const { rows } = await pool.query('select t.*, u.display_name as author from templates t left join users u on u.id = t.created_by where t.id = $1 and ($2::int is null or t.created_by = $2)', [id, owner]);
     const r = rows[0];
     return r && { id: r.id, status: r.status, createdBy: r.created_by, createdByName: r.author, body: r.body, meta: { category: r.category, festival: r.festival, lang: r.lang, tags: r.tags, hook: r.hook, thumb: r.thumb, featured: r.featured } };
 }

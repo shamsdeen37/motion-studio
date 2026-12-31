@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {Link} from 'react-router-dom';
 const contact=import.meta.env.VITE_PRIVACY_EMAIL;
-export function About(){return <main className="prose"><h1>About EditMinute</h1><p>Edit pictures and video on your device. Start with a template or a blank project. Your browser stores local projects, so use the same browser profile when you return.</p><p><Link to="/studio">Video editor</Link> · <Link to="/photo">Photo editor</Link> · <Link to="/compatibility">Check media support</Link> · <a href="/notices.txt">Software notices</a></p></main>}
+export function About(){return <main className="prose"><h1>About EditMinute</h1><p>EditMinute (Edit Minute) is a browser-based photo and video editor. Choose a reel template to work with an existing timeline, or start with a blank project. Your browser stores local projects, so use the same browser profile when you return.</p><p><Link to="/studio">Video editor</Link> · <Link to="/photo">Photo editor</Link> · <Link to="/compatibility">Check media support</Link> · <a href="/notices.txt">Software notices</a></p></main>}
 export function Privacy(){
  const [diag,setDiag]=useState(()=>{try{return localStorage.getItem('ms_diagnostics')!=='off'&&!navigator.globalPrivacyControl&&navigator.doNotTrack!=='1'}catch{return false}});
  const [allowed,setAllowed]=useState(()=>{try{return localStorage.getItem('ms_analytics')==='yes'}catch{return false}});

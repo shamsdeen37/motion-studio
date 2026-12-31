@@ -14,18 +14,24 @@ console.log('Production output excludes local template JSON and source maps.');
 
 import {readFileSync,writeFileSync} from 'node:fs';
 import {loadEnv} from 'vite';
+import {siteIdentity} from './src/siteIdentity.mjs';
 import {pages} from './src/publicPages.mjs';
 const site=process.env.VITE_SITE_URL||loadEnv('production',root).VITE_SITE_URL||'https://editminute.com';
 if(site){
  const u=new URL(site);
  if(u.protocol!=='https:'||u.origin!==site.replace(/\/$/,''))throw Error('VITE_SITE_URL must be the public HTTPS origin without a path.');
 }
+import {guidePath,steps,related} from './src/reelGuide.mjs';
+const escapeHTML=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const guideHTML=steps.map(([heading,body],i)=>'<h2>'+(i+1)+'. '+escapeHTML(heading)+'</h2><p>'+escapeHTML(body)+'</p>').join('')+
+ related.map(([href,label])=>'<p><a href="'+escapeHTML(href)+'">'+escapeHTML(label)+'</a></p>').join('');
 const shell=readFileSync(join(out,'index.html'),'utf8');
 const nav=Object.entries(pages).map(([path,[title]])=>'<a href="'+path+'">'+title.split(' | ')[0]+'</a>').join(' · ');
 for(const [path,[title,description]] of Object.entries(pages)){
  const url=site?new URL(path,site).href:'';
- const extra='<meta property="og:type" content="website"><meta property="og:title" content="'+title+'"><meta property="og:description" content="'+description+'">'+(url?'<link rel="canonical" href="'+url+'"><meta property="og:url" content="'+url+'"><meta property="og:image" content="'+new URL('/icon-512.png',site).href+'">':'');
- const html=shell.replace(/<title>.*?<\/title>/,'<title>'+title+'</title>'+extra).replace(/<meta name="description" content="[^"]*">/,'<meta name="description" content="'+description+'">').replace('<div id="root"></div>','<div id="root"><main><h1>'+title.split(' | ')[0]+'</h1><p>'+description+'</p><nav>'+nav+'</nav></main></div>');
+ const identity=path==='/'?'<script type="application/ld+json" id="editminute-website">'+JSON.stringify(siteIdentity(site))+'</script>':'';
+ const extra=identity+'<meta name="twitter:card" content="summary"><meta property="og:image:alt" content="EditMinute logo"><meta property="og:site_name" content="EditMinute">'+'<meta property="og:type" content="website"><meta property="og:title" content="'+title+'"><meta property="og:description" content="'+description+'">'+(url?'<link rel="canonical" href="'+url+'"><meta property="og:url" content="'+url+'"><meta property="og:image" content="'+new URL('/icon-512.png',site).href+'">':'');
+ const html=shell.replace(/<title>.*?<\/title>/,'<title>'+title+'</title>'+extra).replace(/<meta name="description" content="[^"]*">/,'<meta name="description" content="'+description+'">').replace('<div id="root"></div>','<div id="root"><main><h1>'+title.split(' | ')[0]+'</h1><p>'+description+'</p>'+(path===guidePath?guideHTML:'')+'<nav>'+nav+'</nav></main></div>');
  writeFileSync(join(out,path==='/'?'index.html':path.slice(1)+'.html'),html)
 }
 writeFileSync(join(out,'robots.txt'),'User-agent: *\nAllow: /\n'+(site?'Sitemap: '+new URL('/sitemap.xml',site).href+'\n':''));

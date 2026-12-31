@@ -1,3 +1,5 @@
+import ReelGuide from './ReelGuide';
+import {guidePath} from '../reelGuide.mjs';
 import Seo from '../Seo.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import Loader from '../components/Loader';
@@ -21,7 +23,7 @@ export default function App() {
         return () => clearTimeout(cap);
     }, []);
     return (<>{boot && <Loader full text="Getting your studio ready…"/>}<BrowserRouter><Seo/><Suspense fallback={<Loader/>}><Routes><Route element={<Layout />}>
-    <Route index element={<Home />}/><Route path="photo" element={<PhotoHome />}/><Route path="explore" element={<Explore />}/><Route path="studio" element={<Studio />}/><Route path="admin" element={<Suspense fallback={<Loader/>}><Admin /></Suspense>}/><Route path="creator" element={<Suspense fallback={<Loader/>}><Admin /></Suspense>}/>
+    <Route index element={<Home />}/><Route path={guidePath} element={<ReelGuide/>}/><Route path="photo" element={<PhotoHome />}/><Route path="explore" element={<Explore />}/><Route path="studio" element={<Studio />}/><Route path="admin" element={<Suspense fallback={<Loader/>}><Admin /></Suspense>}/><Route path="creator" element={<Suspense fallback={<Loader/>}><Admin /></Suspense>}/>
     <Route path="compatibility" element={<Compatibility/>}/><Route path="about" element={<About />}/><Route path="privacy" element={<Privacy />}/><Route path="terms" element={<Terms />}/>
   </Route>
   {/* the editors are full-screen apps: no site header or footer, so every pixel is the editor */}

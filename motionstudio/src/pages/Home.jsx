@@ -49,7 +49,7 @@ export default function Home(){
     <div className="ms3-hero-shell">
       <div className="ms3-hero-copy">
         <h1>Cut to the<br/><span>good part.</span></h1>
-        <p>Pick a reel, add your photos and videos, then make the edit yours.</p>
+        <p>Choose a reel template in EditMinute, add your photos and videos, then edit to the beat.</p>
         <div className="ms3-hero-actions"><Link className="btn" to="/explore">Browse templates <ArrowUpRight size={19}/></Link><Link className="pulse-studio" to="/studio">Start from scratch <ArrowRight size={16}/></Link></div>
       </div>
       <Banner3D/>

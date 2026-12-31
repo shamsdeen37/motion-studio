@@ -26,16 +26,18 @@ function TemplateCard({t}){
  const hover=e=>{if(!navigator.connection?.saveData&&!on&&e.pointerType==='mouse'&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){clearTimeout(timer.current);timer.current=setTimeout(start,110)}};
  const duration=Math.round(t.duration||0);
  return <article className={'template-card pulse-card '+state} ref={root} onPointerEnter={hover} onPointerLeave={e=>{if(e.pointerType==='mouse')stop()}} onKeyDown={e=>{if(e.key==='Escape')stop()}}>
+ <Link className="em-open" to={'/editor/'+encodeURIComponent(t.id)} aria-label={'Open '+t.name}>
  <div className="pulse-poster">
  <img src={has?t.thumb:import.meta.env.BASE_URL+'brand/sample'+seed+'.jpg'} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>mark(true)}/>
  {!has&&<strong>{t.hook||t.name}</strong>}
  {on&&<TemplatePreview t={t} ready={ready} fail={fail}/>}
- <Wishlist compact id={t.id} name={t.name}/>
  <span className="pulse-time">{Math.floor(duration/60)}:{String(duration%60).padStart(2,'0')}</span>
- {state==='error'&&<small role="status">Preview unavailable · Retry</small>}
- <button className="pulse-play" type="button" aria-label={label+' preview of '+t.name} onClick={()=>on?stop():start()}><Icon size={19} fill={state==='idle'||state==='playing'?'currentColor':'none'}/></button>
  </div>
- <Link className="pulse-use" to={'/editor/'+encodeURIComponent(t.id)} aria-label={'Open '+t.name}><div><h3>{t.name}</h3><small><Images size={13}/>{t.requiredImages} media slots {t.lang==='ta'?' · தமிழ்':''}</small></div><ArrowUpRight size={19}/></Link>
+ <div className="pulse-use"><div><h3>{t.name}</h3><small><Images size={13}/>{t.requiredImages} media slots {t.lang==='ta'?' · தமிழ்':''}</small></div><ArrowUpRight size={19}/></div>
+ </Link>
+ <Wishlist compact id={t.id} name={t.name}/>
+ <button className="pulse-play" type="button" aria-label={label+' preview of '+t.name} onClick={()=>on?stop():start()}><Icon size={19} fill={state==='idle'||state==='playing'?'currentColor':'none'}/></button>
+ {state==='error'&&<button type="button" className="em-retry" onClick={start}>Retry preview</button>}
  </article>;
 }
 export default memo(TemplateCard);

@@ -5,16 +5,21 @@ const sheets=new Map();
 export default function TemplatePreview({t,ready,fail}){
  const canvas=useRef(null);
  useEffect(()=>{
-  let alive=true,raf=0,last=-1;
+  let alive=true,raf=0,last=-1,retryTimer,retried=false;
   const url=API+'/templates/'+encodeURIComponent(t.id)+'/preview.jpg?rev=2&v='+encodeURIComponent(t.v??0);
   const hit=sheets.get(url);
   const cached=hit && performance.now()-hit.at<60000;
   const img=cached?hit.img:new Image();
   let loaded=!!cached;
-  const stop=()=>{alive=false;clearTimeout(timer);cancelAnimationFrame(raf);img.onload=img.onerror=null;if(!loaded)img.removeAttribute('src')};
+  const stop=()=>{alive=false;clearTimeout(timer);clearTimeout(retryTimer);cancelAnimationFrame(raf);img.onload=img.onerror=null;if(!loaded)img.removeAttribute('src')};
   function error(){if(alive){stop();fail()}}
   const timer=setTimeout(error,14000);
-  img.onerror=error;
+  img.onerror=()=>{
+   if(!alive)return;
+   if(retried||navigator.onLine===false)return error();
+   retried=true;
+   retryTimer=setTimeout(()=>{if(alive)img.src=url},2100);
+  };
   const play=()=>{
    if(!alive)return;
    const c=canvas.current,w=img.naturalWidth/8,h=img.naturalHeight/8;

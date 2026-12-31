@@ -21,3 +21,23 @@ it('touch waits for Play, switches cards and offers retry after timeout',()=>{
  expect(document.querySelectorAll('canvas')).toHaveLength(1);
  act(()=>vi.advanceTimersByTime(15000));expect(screen.getByLabelText('Retry preview of Other')).toBeTruthy()
 });
+it('opens the editor from the poster and keeps action buttons outside the link',()=>{
+ mount();
+ const link=screen.getByRole('link',{name:'Open Clip'});
+ expect(link.querySelector('.pulse-poster img')).toBeTruthy();
+ expect(link.getAttribute('href')).toBe('/editor/clip');
+ expect(link.querySelector('button')).toBeNull();
+});
+it('retries once after an image error and clears retries on exit',()=>{
+ vi.useFakeTimers();const requests=[];
+ vi.stubGlobal('Image',class{set src(v){requests.push(this)}removeAttribute(){}});
+ mount();fireEvent.click(screen.getByLabelText('Play preview of Clip'));
+ act(()=>{requests[0].onerror();vi.advanceTimersByTime(2200)});
+ expect(requests).toHaveLength(2);
+ act(()=>requests[1].onerror());
+ fireEvent.click(screen.getByText('Retry preview'));
+ act(()=>requests[2].onerror());
+ fireEvent.click(screen.getByLabelText('Cancel preview of Clip'));
+ act(()=>vi.advanceTimersByTime(15000));
+ expect(requests).toHaveLength(3);
+});

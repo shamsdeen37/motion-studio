@@ -149,7 +149,7 @@ export default function Editor() {
     const { id } = useParams();
     const [sp] = useSearchParams();
     // ?admin=1 only switches the UI on; the server still checks the login token on every save.
-    return sp.get('admin') === '1' && hasToken() ? <AdminEditor id={id ?? ''} draftKey={sp.get('draft')}/> : <PublicEditor id={id ?? ''}/>;
+    return sp.get('admin') === '1' && hasToken() ? <AdminEditor key={id+':'+sp.get('shared')} shared={sp.get('shared')==='1'} id={id ?? ''} draftKey={sp.get('draft')}/> : <PublicEditor id={id ?? ''}/>;
 }
 
 function PublicEditor({ id }) {
@@ -196,20 +196,21 @@ export function StudioEditor() {
 }
 
 /** Admin: loads the freshest copy straight from the admin API (never from a cache) and enables "Save to database". */
-function AdminEditor({ id, draftKey }) {
+function AdminEditor({ id, draftKey,shared }) {
+    const revision=useRef(null);
     const isDraft = id.startsWith('draft-');
     const [s, set] = useState({ status: 'loading', tpl: null, error: '', state: 'approved' });
     useEffect(() => {
         let on = true, state = 'approved';
         set({ status: 'loading', tpl: null, error: '', state });
-        (isDraft ? getTemplateBody(id) : call(`/admin/templates/${id}`).then(r => { state = r.status ?? 'approved'; return r.body; }))
+        (shared ? call('/admin/assignments/'+id).then(r=>{revision.current=r.revision;return r.body}) : isDraft ? getTemplateBody(id) : call(`/admin/templates/${id}`).then(r => { state = r.status ?? 'approved'; return r.body; }))
             .then(tpl => { const bad = validateTemplate(tpl); if (on) set(bad ? { status: 'error', tpl: null, error: bad, state } : { status: 'ready', tpl, error: '', state }); })
             .catch(e => on && set({ status: e.status === 404 ? 'missing' : e.status === 401 ? 'auth' : 'error', tpl: null, error: e.message }));
         return () => { on = false; };
     }, [id, isDraft]);
     if (s.status === 'loading') return <Loader text="Loading template…"/>;
     if (!s.tpl) return <div className="prose"><h1>{s.status === 'auth' ? 'Admin session expired' : s.status === 'missing' ? 'Template not found' : 'Could not load template'}</h1><p>{s.status === 'auth' ? 'Log in again on the admin page, then reopen this template.' : s.error}</p><Link to="/admin" className="btn">Back to admin</Link></div>;
-    return <EditorInner key={s.tpl.id} base={s.tpl} admin={{ mode: !isDraft ? 'live' : draftKey ? 'draft' : 'preview', id, draftKey, state: s.state }}/>;
+    return <EditorInner key={s.tpl.id} base={s.tpl} admin={{ revision, mode: shared?'shared':!isDraft ? 'live' : draftKey ? 'draft' : 'preview', id, draftKey, state: s.state }}/>;
 }
 
 function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }) {
@@ -819,15 +820,15 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const exporting=useRef(false);
     async function doExport() {
         if(exporting.current || !allowExport(tpl,audioBuf,allBuffers))return;
-        exporting.current=true;
-        try { await runExport(); } finally { exporting.current=false; }
+        exporting.current=true; abort.current=new AbortController(); setProg({total:1,frame:0});
+        try { await runExport(); } finally { exporting.current=false;setProg(null); }
     }
     async function runExport() {
         if (tpl.imageLayers.some(l => l.cutVideo)) {
             try { await loadVideoCutout(); } catch (e) { return setErr('Could not load video background removal: ' + e.message); }
         }
         if (busyCount > 0) { setErr('Background removal is still running. Export once the loaders on the cutouts finish.'); return; }
-        setErr(null); setUrl(null); setPlaying(false); abort.current = new AbortController();
+        if(abort.current.signal.aborted)return; setErr(null); setUrl(null); setPlaying(false);
         try {
             const sounds = tracksFor(tpl, audioBuf, allBuffers), mix = sounds.length ? await mixTracks(sounds, tpl.duration) : null;
             const result = await exportMp4(tpl, exportSources, setProg, abort.current.signal, mix, setMsg, Object.fromEntries(Object.entries(videos.files).map(([k, f]) => [k, f.blob])), out);
@@ -850,7 +851,11 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         setSaving(true); setErr(null);
         try {
             const musicNote = tpl.audio ? ' Note: music files are not stored on the server, so visitors will not hear this music.' : '';
-            if (admin.mode === 'live') {
+            if(admin.mode==='shared'){
+                const r=await call('/admin/assignments/'+admin.id,{method:'PUT',body:{body:tpl,revision:admin.revision.current}});
+                admin.revision.current=r.revision;
+                setMsg('Shared edits saved for admin review. The original is unchanged.'+musicNote);
+            }else if (admin.mode === 'live') {
                 const r = await call(`/admin/templates/${admin.id}`, { method: 'PUT', body: { body: tpl } });
                 resetCatalog(); // this browser forgets its cached copy; visitors pick it up within a few minutes
                 const where = ownOnly(getUser()) ? 'Saved as a draft. Go back to My templates and press “Send to review” when it is ready.' : admin.state === 'review' ? 'Saved. It is still in review — approve it on the Admin page to publish.' : 'Saved — the live JSON is updated. Visitors see it within a few minutes.';
@@ -1139,8 +1144,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             }} reel={base.reel} items={items} stage={{ tpl, sources: stageSources, time, fontTick: fontTick + videos.tick }}
             playing={playing} setPlaying={setPlaying} onPhoto={onPhoto} onPhotos={onFiles}
             onVideo={onVideo} onMusic={(file, track, cut) => importAudio(file, track, cut, true)} music={(tpl.audioClips ?? []).find(c => String(c.id).startsWith('music'))?.name ?? tpl.audio?.name}
-            ready={restored && items.every(x => x.filled)} busy={busyCount > 0} prog={prog} url={url} fileName={`${tpl.id}.${extension}`}
-            onExport={doExport} onCancel={() => abort.current?.abort()} onEdit={() => { setPlaying(false); setQuery(q => { q.set('edit', '1'); return q; }); }} status={err ?? msg} saved={saved}/>
+            ready={restored && items.every(x => x.filled)} busy={busyCount > 0} prog={prog} url={url} fileName={`${tpl.id}-${out.res??Math.min(tpl.width,tpl.height)}p-${out.fps??tpl.fps}fps-${out.quality??"high"}.${extension}`}
+            out={out} changeOut={v=>{setOut(v);setUrl(null)}} onExport={doExport} onCancel={() => abort.current?.abort()} onEdit={() => { setPlaying(false); setQuery(q => { q.set('edit', '1'); return q; }); }} status={err ?? msg} saved={saved}/>
         </>;
     }
 
@@ -1255,14 +1260,14 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         {tab === 'export' && <>
           <button className="btn ghost sm ed-export-x" onClick={() => setTab('media')}>Close</button>
           {!ready && !prog && <p className="err">To export, first replace all {base.requiredImages} demo photos with your own.</p>}
-          <h4>Export · {tpl.width}×{tpl.height} · {tpl.fps}fps</h4>
-          {!prog && <ExportOptions project={tpl} value={out} onChange={setOut} onCover={saveCover}/>}
+          <h4>Project · {tpl.width}×{tpl.height} · {tpl.fps}fps</h4>
+          {!prog && <ExportOptions project={tpl} value={out} onChange={v=>{setOut(v);setUrl(null)}} onCover={saveCover}/>}
           {!prog && <button className="btn" style={{ width: '100%', justifyContent: 'center' }} disabled={!ready} onClick={doExport}><Download size={16}/> Export video</button>}
           {prog && <><div className="prog"><div style={{ width: `${(prog.frame / prog.total) * 100}%` }}/></div>
             <p className="ed-hint">{prog.frame}/{prog.total} frames · {Math.round((prog.frame / prog.total) * 100)}%{prog.etaSec != null && ` · ~${Math.ceil(prog.etaSec)}s left`}</p>
             <button className="btn ghost sm" onClick={() => abort.current?.abort()}>Cancel</button></>}
           {err && <p className="err">{err}</p>}
-          {url && <><video src={url} controls style={{ width: '100%', borderRadius: 10, marginTop: 12 }}/><a className="btn" style={{ marginTop: 10, width: '100%', justifyContent: 'center' }} href={url} download={`${tpl.id}.${extension}`}>Download {extension === 'webm' ? 'WebM' : 'MP4'}</a><AdSlot label="Export page"/></>}
+          {url && <><video src={url} controls style={{ width: '100%', borderRadius: 10, marginTop: 12 }}/><a className="btn" style={{ marginTop: 10, width: '100%', justifyContent: 'center' }} href={url} download={`${tpl.id}-${out.res??Math.min(tpl.width,tpl.height)}p-${out.fps??tpl.fps}fps-${out.quality??"high"}.${extension}`}>Download {extension === 'webm' ? 'WebM' : 'MP4'}</a><AdSlot label="Export page"/></>}
         </>}
       </aside>
 
@@ -1285,12 +1290,12 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           <button className={'btn sm ghost'+(layout.safeGuides?' lit':'')} onClick={()=>L({safeGuides:!layout.safeGuides})} title="Social video safe-area guides" aria-label="Social video safe-area guides" aria-pressed={!!layout.safeGuides}><Grid3X3 size={15}/></button>
           <button className="btn sm ghost ed-desk" onClick={()=>setHelp(true)} title="Editor shortcuts and guide" aria-label="Editor shortcuts and guide"><CircleHelp size={15}/></button>
           {edited && <button className="btn sm ghost ed-desk" onClick={() => { if (window.confirm('Discard all your edits and restore the original template?')) { reset(); setSelRaw(null); } }}>Reset</button>}
-          {admin && admin.mode !== 'preview' && <button className={'btn sm' + (dirty ? '' : ' ghost')} disabled={saving || !dirty} onClick={adminSave} title={admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save your alignment/layout changes (stays unpublished)' : 'Update the live template JSON') : 'Write these changes back to the admin review list'}><Upload size={14}/> {saving ? 'Saving…' : dirty ? (admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save changes' : 'Save & update live') : 'Save to draft') : 'Saved ✓'}</button>}
+          {admin && admin.mode !== 'preview' && <button className={'btn sm' + (dirty ? '' : ' ghost')} disabled={saving || !dirty} onClick={adminSave} title={admin.mode==='shared'?'Save shared version':admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save your alignment/layout changes (stays unpublished)' : 'Update the live template JSON') : 'Write these changes back to the admin review list'}><Upload size={14}/> {saving ? 'Saving…' : dirty ? (admin.mode==='shared'?'Save shared edits':admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save changes' : 'Save & update live') : 'Save to draft') : 'Saved ✓'}</button>}
           {admin?.mode === 'live' && admin.state === 'review' && !ownOnly(getUser()) && <button className="btn sm" disabled={saving || dirty} title={dirty ? 'Save your changes first' : 'Publish this template to visitors'} onClick={async () => { try { const { results } = await call('/admin/status', { method: 'POST', body: { ids: [admin.id], status: 'approved' } }); if (!results[0]?.ok) throw new Error(results[0].errors.join(' ')); resetCatalog(); setMsg('Approved — this template is now available to visitors. Reopen it from Admin to keep editing the live copy.'); } catch (e) { setMsg(`Could not approve: ${e.message}`); } }}>Approve &amp; publish</button>}
           <button className="btn sm ed-export" aria-label="Export" onClick={() => openTab('export')}><Download size={14}/> Export</button>
           <button className={'btn sm ghost ed-desk' + (layout.right ? ' lit' : '')} onClick={() => L({ right: !layout.right })} title="Show / hide the inspector"><PanelRight size={14}/></button>
         </div>
-        {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode === 'live' ? (admin.state === 'draft' ? `editing the DRAFT “${admin.id}” (not visible to visitors)` : admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
+        {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode==='shared'?'Shared working copy · requires admin approval':admin.mode === 'live' ? (admin.state === 'draft' ? `editing the DRAFT “${admin.id}” (not visible to visitors)` : admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
         {fs && <div className="ed-fsbar"><button onClick={() => setPlaying(p => !p)} aria-label={playing ? 'Pause' : 'Play'}>{playing ? <Pause size={22}/> : <Play size={22}/>}</button><span>{time.toFixed(1)}s / {tpl.duration.toFixed(1)}s</span><button onClick={() => goFs(false)} aria-label="Exit full screen"><X size={22}/></button></div>}
         {focusSrc ? <ImageFocus mode={focusMode} src={focusSrc} sel={sel} layer={selLayer} commit={commitM} onDone={() => { setSheet(null); setDtab('Filter'); }}/> : <Stage tpl={trial?.stage ?? solo ?? tpl} sources={stageSources} time={solo ? (selLayer.start + selLayer.end) / 2 : time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={fs || (solo && focusMode !== 'mask') ? null : visualSel} setSel={solo ? () => { } : setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} safeGuides={layout.safeGuides && !fs && !solo} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>}

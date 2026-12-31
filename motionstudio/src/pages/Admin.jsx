@@ -1,3 +1,8 @@
+import {Storage} from './LibraryStats';
+import {rememberAdmin,readAdmin,forgetAdmin} from './adminApi';
+import {useLayoutEffect} from 'react';
+import useBack from '../hooks/useBack';
+import ReelTiming from './ReelTiming';
 import { suggest } from '../templates/autoTag';
 import { withDefaults } from '../templates/taxonomyData';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -7,6 +12,7 @@ import { labelOf } from '../templates/meta';
 import { resetCatalog, setDraftBody } from '../templates/catalog';
 import { API, DKEY, KEY, UKEY, call, clearSession, getUser, setSession, can, ownOnly } from './adminApi';
 import Reports from './Reports';
+import Assignments from './Assignments';
 import TeamPanel from './TeamPanel';
 import MusicAdmin from './MusicAdmin';
 import TemplateLibrary from './TemplateLibrary';
@@ -88,6 +94,7 @@ function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
         <label style={field}>Reel link (optional, leave empty for none)<input className="in" type="url" placeholder="https://www.instagram.com/reel/…" value={obj?.reel?.url ?? (typeof obj?.reel === 'string' ? obj.reel : '')} disabled={!obj}
             onChange={e => edit(o => { const url = e.target.value.trim(); if (url) o.reel = { ...(typeof o.reel === 'object' ? o.reel : {}), url }; else delete o.reel; })}/>
           {obj?.reel && !String(obj.reel.url ?? obj.reel).startsWith('https://') && <span style={{ color: WARN }}>The link must start with https://</span>}</label>
+        {obj?.duration > 0 && <ReelTiming key={obj.id || item.id} template={obj} edit={edit}/>}
         <label style={field}>Thumbnail (HTTPS image URL or existing data image)<input className="in" value={item.meta.thumb ?? ''} onChange={e => setMeta('thumb', e.target.value)}/></label>
         </section>
         {obj?.imageLayers?.some(l => Number.isInteger(l.slot)) && <section className="tf-card"><h4>What users can add</h4>
@@ -152,16 +159,19 @@ function ChangePassword({ onClose }) {
 // ---------------------------------------------------------------- page
 export default function Admin() {
     const nav = useNavigate();
+    const [resume]=useState(readAdmin);
+    const library=useRef(resume?.library), latest=useRef(null);
+    const restoreY=useRef(resume?.y??0);
     const [authed, setAuthed] = useState(() => !!sessionStorage.getItem(KEY));
     const [user, setUser] = useState(getUser), [uname, setUname] = useState(''), [showPw, setShowPw] = useState(false);
-    const [pw, setPw] = useState(''), [data, setData] = useState(null), [q, setQ] = useState(''), [busy, setBusy] = useState(false);
+    const [pw, setPw] = useState(''), [data, setData] = useState(resume?.data??null), [q, setQ] = useState(''), [busy, setBusy] = useState(false);
     const [note, setNoteState] = useState(null), [paste, setPaste] = useState(''), [tax, setTax] = useState(null);
-    const [drafts, setDrafts] = useState(loadDrafts), [live, setLive] = useState(null), [cur, setCur] = useState(null);
+    const [drafts, setDrafts] = useState(loadDrafts), [live, setLive] = useState(resume?.live??null), [cur, setCur] = useState(resume?.cur??null);
     const [results, setResults] = useState(null), [importErrs, setImportErrs] = useState([]);
     const edRef = useRef(null);
-    const [stat, setStat] = useState('');
-    const [reelAsk, setReelAsk] = useState(null), [creator, setCreator] = useState('');
-    const [tab, setTab] = useState(() => (loadDrafts().length ? 'add' : 'library'));
+    const [stat, setStat] = useState(resume?.stat??'');
+    const [reelAsk, setReelAsk] = useState(null), [creator, setCreator] = useState(resume?.creator??'');
+    const [tab, setTab] = useState(() => resume?.tab??(loadDrafts().length ? 'add' : 'library'));
     const [scratch, setScratch] = useState({ name: '', format: 'vertical', duration: 8, photos: 3 });
     const isCreator = ownOnly(user);
     const here = useLocation().pathname.startsWith('/creator') ? '/creator' : '/admin'; // creators work at /creator, admins at /admin
@@ -174,11 +184,45 @@ export default function Admin() {
     }, []);
     const load = useCallback(async () => setData(await call('/admin/templates')), []);
     const wrote = async () => { resetCatalog(); await load(); }; // after any change: drop this browser's cache + reload the table
-    useEffect(() => { if (authed) guard(load); }, [authed, guard, load]);
-    // a token from before accounts existed (or a cleared user entry): ask the server who this is
-    // asked again on every visit, so a change of access shows without logging in again
-    useEffect(() => { if (authed) call('/admin/me').then(r => { setUser(r.user); try { sessionStorage.setItem(UKEY, JSON.stringify(r.user)); } catch { /* ignore */ } }).catch(() => { }); }, [authed]);
-
+    useLayoutEffect(()=>{
+        latest.current=authed?{data,user,live,cur,stat,creator,tab,priorY:priorY.current}:null;
+    });
+    useLayoutEffect(()=>{
+        forgetAdmin();
+        if(resume)window.scrollTo({top:restoreY.current,behavior:'instant'});
+        const track=()=>{restoreY.current=window.scrollY};
+        window.addEventListener('scroll',track,{passive:true});
+        return ()=>{
+            window.removeEventListener('scroll',track);
+            if(latest.current && location.pathname.startsWith('/editor/'))
+                rememberAdmin({...latest.current,library:library.current,y:restoreY.current});
+        };
+    },[]);
+    const firstVisit=useRef(resume);
+    useEffect(()=>{
+        if(!authed){
+            library.current=null;
+            setData(null);setCur(null);setLive(null);setCreator('');setStat('');
+            return;
+        }
+        let active=true;
+        const old=firstVisit.current;firstVisit.current=null;
+        if(!old?.data || old.changed)guard(load);
+        // Check access even when a clean Back reuses the loaded list.
+        call('/admin/me').then(({user:next})=>{
+            if(!active)return;
+            if(old && (old.user?.id!==next.id || old.user?.role!==next.role ||
+                JSON.stringify(old.user?.permissions)!==JSON.stringify(next.permissions))){
+                library.current=null;setData(null);setLive(null);setCur(null);setTab('library');guard(load);
+            }
+            setUser(next);
+            try{sessionStorage.setItem(UKEY,JSON.stringify(next))}catch{}
+        }).catch(e=>{if(active){if(e.status===401)setAuthed(false);else setNote('Could not verify your session. Check your connection.',true)}});
+        return ()=>{active=false};
+    },[authed,guard,load]);
+    const priorY=useRef(resume?.priorY??0);
+    const closeDetails=()=>{setCur(null);requestAnimationFrame(()=>window.scrollTo({top:priorY.current,behavior:'instant'}))};
+    useBack(!!cur,closeDetails);
     // drafts survive a refresh and the trip to the editor preview (sessionStorage = this tab only)
     useEffect(() => { try { sessionStorage.setItem(DKEY, JSON.stringify(drafts.map(({ check, ...d }) => d))); } catch { /* ignore */ } }, [drafts]);
     useEffect(() => { if (authed && drafts.some(d => !d.check)) guard(async () => setDrafts(await checkMany(drafts))); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [authed]);
@@ -209,7 +253,7 @@ export default function Admin() {
     if (!API) return <div className="wrap sec"><h2>Admin</h2><p className="err">Set VITE_TEMPLATE_API (e.g. https://your-api.onrender.com/api) and rebuild.</p></div>;
 
     const login = (e) => { e.preventDefault(); guard(async () => { const r = await call('/admin/login', { method: 'POST', body: { username: uname, password: pw } }); setSession(r); setUser(r.user); setPw(''); setAuthed(true); }); };
-    const logout = () => { clearSession(); setUser(null); setAuthed(false); setData(null); setShowPw(false); };
+    const logout = () => { setTab("library"); clearSession(); setUser(null); setAuthed(false); setData(null); setShowPw(false); };
     const focusEditor = () => setTimeout(() => edRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
 
     // ---- 1. bring JSON in (files or pasted AI output) -> drafts you can review and edit
@@ -279,6 +323,7 @@ export default function Admin() {
 
     // ---- 3. edit templates that are already live
     const openLive = (id) => guard(async () => {
+        if(!cur)priorY.current=window.scrollY;
         const t = await call(`/admin/templates/${id}`);
         setLive({ id, status: t.status, meta: metaFrom(t.meta, t.body), text: pretty({ ...t.body, id }), check: null }); setCur({ kind: 'live', id }); focusEditor();
     });
@@ -339,7 +384,7 @@ export default function Admin() {
         </>;
     };
     const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ...(isCreator ? [['analytics', 'Analytics']] : []), ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(!isCreator ? [['analytics', 'Analytics'], ['creators', 'Creators']] : []), ...(!isCreator && can(user, 'categories') ? [['home', 'Home page']] : []),
-        ...(user?.role === 'admin' ? [['team', 'Team'],['reports','Reports']] : []), ...(can(user, 'music') ? [['music', 'Music']] : []), ...(can(user, 'categories') ? [['filters', 'Categories']] : [])];
+        ...(['admin','creator'].includes(user?.role)?[['assignments','Assignments']]:[]), ...(user?.role === 'admin' ? [['team', 'Team'],['reports','Reports']] : []), ...(can(user, 'music') ? [['music', 'Music']] : []), ...(can(user, 'categories') ? [['filters', 'Categories']] : [])];
     const idCount = drafts.reduce((m, d) => (d.check?.ok ? (m[d.check.id] = (m[d.check.id] ?? 0) + 1, m) : m), {});
     const okCount = drafts.filter(d => d.check?.ok).length;
 
@@ -406,12 +451,16 @@ export default function Admin() {
           {cur.kind === 'live' && isCreator && item.status === 'draft' && <button className="btn sm" disabled={busy} onClick={() => submit([item.id])} title="Save your edits first, then send"><CheckCircle2 size={14}/> Send to review</button>}
           {cur.kind === 'live' && !isCreator && item.status !== 'approved' && <button className="btn sm" disabled={busy || !item.check?.ok} onClick={() => approve([item.id])} title="Save your edits first, then approve"><CheckCircle2 size={14}/> Approve &amp; publish</button>}
           <button className="btn ghost sm" onClick={() => preview(item, cur.kind === 'draft' ? cur.key : null)}><Eye size={13}/> {cur.kind === 'draft' ? 'Visual edit' : 'Preview unsaved JSON'}</button>
-          <button className="btn ghost sm" onClick={() => setCur(null)}>{cur.kind === 'draft' ? 'Done' : 'Close'}</button>
+          <button className="btn ghost sm" onClick={closeDetails}>{cur.kind === 'draft' ? 'Done' : 'Close'}</button>
         </>}/>
         {cur.kind === 'draft' && <p style={{ color: 'var(--m)', fontSize: 13, marginBottom: 0 }}>Changes are kept in this list. Save them from the “Add new” tab.</p>}
       </div>}
 
-      {tab === 'library' && (data ? <TemplateLibrary items={data.items} categories={T?.categories ?? []} isAdmin={!isCreator} actions={actions} creator={creator} key={creator}
+      {tab==='library'&&<div style={{marginTop:12}}>
+        {data&&user?.role==='admin'&&<Storage usage={data.storage}/>}
+        <button type="button" className="btn ghost sm" disabled={busy} onClick={()=>guard(load)}>Refresh library</button>
+      </div>}
+      {tab === 'library' && (data ? <TemplateLibrary memory={library} taxonomy={data.taxonomy} items={data.items} categories={T?.categories ?? []} isAdmin={!isCreator} actions={actions} creator={creator} key={creator}
         bulk={!isCreator && <>
           {reviewIds.length > 1 && <button className="btn sm" disabled={busy} onClick={() => confirm(`Approve and publish all ${reviewIds.length} templates in review?`) && approve(reviewIds)}>Approve all {reviewIds.length}</button>}
           {data.items.some(t => t.status === 'approved') && <button className="btn ghost sm" disabled={busy} onClick={unpublishAll}>Unpublish all</button>}
@@ -421,6 +470,7 @@ export default function Admin() {
       {tab === 'analytics' && data && <Analytics items={data.items} isAdmin={!isCreator} initial={stat} key={stat}/>}
       {tab === 'home' && !isCreator && can(user, 'categories') && data && <HomeOrder items={data.items} taxonomy={T} busy={busy} onSave={(taxonomy) => guard(async () => { await call('/admin/taxonomy', { method: 'PUT', body: { taxonomy: { ...data.taxonomy, ...taxonomy } } }); await wrote(); setTax(null); setNote('Home page order saved.'); })}/>}
       {tab === 'reports' && user?.role === 'admin' && <Reports/>}
+      {tab==='assignments' && <Assignments key={user.id} admin={user.role==='admin'} refresh={wrote}/> }
       {tab === 'team' && user?.role === 'admin' && <TeamPanel meId={user.id}/>}
       {tab === 'music' && can(user, 'music') && (import.meta.env.VITE_MUSIC_URL ? <MusicAdmin user={user}/> : <p>Music hosting is not configured. Local audio import is available in the editor.</p>)}
 

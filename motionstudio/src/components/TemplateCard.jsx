@@ -1,6 +1,7 @@
 import {memo,useCallback,useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {ArrowUpRight,Images,Play,Pause,RotateCw,LoaderCircle} from 'lucide-react';
+import Wishlist from './Wishlist';
 import TemplatePreview from './TemplatePreview';
 let active=null;
 function TemplateCard({t}){
@@ -29,6 +30,7 @@ function TemplateCard({t}){
  <img src={has?t.thumb:import.meta.env.BASE_URL+'brand/sample'+seed+'.jpg'} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>mark(true)}/>
  {!has&&<strong>{t.hook||t.name}</strong>}
  {on&&<TemplatePreview t={t} ready={ready} fail={fail}/>}
+ <Wishlist compact id={t.id} name={t.name}/>
  <span className="pulse-time">{Math.floor(duration/60)}:{String(duration%60).padStart(2,'0')}</span>
  {state==='error'&&<small role="status">Preview unavailable · Retry</small>}
  <button className="pulse-play" type="button" aria-label={label+' preview of '+t.name} onClick={()=>on?stop():start()}><Icon size={19} fill={state==='idle'||state==='playing'?'currentColor':'none'}/></button>

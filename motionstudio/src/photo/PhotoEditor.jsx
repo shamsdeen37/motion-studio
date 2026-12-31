@@ -71,6 +71,7 @@ export default function PhotoEditor() {
 }
 
 function Inner({ rec, project, bmp, file, start }) {
+    const [photoSize,sizePhoto]=useState(0);
     const [assets, setAssets] = useState(start), [busy, setBusy] = useState(''), [brush, setBrush] = useState({ mode: 'heal', size: 4, color: '#ff3b6b' }), [line, setLine] = useState('');
     const extra = useRef(rec.files.images.slice(2).map(x => x.key));
     const [h, setH] = useState(() => initialState(project));
@@ -210,9 +211,9 @@ function Inner({ rec, project, bmp, file, start }) {
     const turn = (fn) => commit(d => { fn(d); d.crop = FRESH.crop; });
     function save(type) {
         const out = document.createElement('canvas');
-        draw(out, bmp, s, 4096, false, s.hd ? 2 : 1, assets);
+        draw(out, bmp, s, photoSize||4096, false, photoSize?Infinity:(s.hd ? 2 : 1), assets);
         if (type === 'jpeg') { const c = out.getContext('2d'); c.globalCompositeOperation = 'destination-over'; c.fillStyle = '#fff'; c.fillRect(0, 0, out.width, out.height); }
-        out.toBlob(b => { out.width = out.height = 0; if (!b) return setBusy("Unable to save the photo. Try a smaller canvas."); downloadBlob(b, `${rec.name}.${type === 'jpeg' ? 'jpg' : 'png'}`); }, `image/${type}`, 0.92);
+        out.toBlob(b => { out.width = out.height = 0; if (!b) return setBusy("Unable to save the photo. Try a smaller canvas."); downloadBlob(b, `${rec.name}.${type === 'jpeg' ? 'jpg' : 'png'}`); }, `image/${type}`, 0.96);
     }
     const c = s.crop;
 
@@ -225,6 +226,7 @@ function Inner({ rec, project, bmp, file, start }) {
             <button className="btn ghost sm" aria-label="Redo" disabled={!h.future.length} onClick={() => set(redoState(cur.current))}><RedoPhoto size={17}/><span>Redo</span></button>
             <button className="btn ghost sm" onClick={() => setCompare(x => !x)} aria-pressed={compare}>Compare</button>
             <button className="btn ghost sm" disabled={!!draft} onClick={saveBoth}>Before + after</button>
+            <select style={{flexShrink:0}} className="btn ghost sm" aria-label="Photo export long edge" value={photoSize} onChange={e=>sizePhoto(+e.target.value)}><option value="0">Auto size</option>{[720,1080,1920,2560,3840].map(n=><option key={n} value={n}>{n}px long edge</option>)}</select>
             <button className="btn sm" disabled={!!draft} onClick={() => save('jpeg')}><SavePhoto size={16}/>Save</button>
             <button className="btn sm" disabled={!!draft} onClick={() => save('png')}>PNG</button>
         </header>

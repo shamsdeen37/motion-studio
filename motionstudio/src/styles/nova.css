@@ -220,3 +220,21 @@ body .ed .ed-stage .ed-transport .btn.ghost:focus-visible{background:#393941}
  body .ed .ed-dock button span{font-size:12px;line-height:1.25}
  body .ed .ed-stage .ed-transport .btn.ghost{flex-basis:44px;min-width:44px;width:44px}
 }
+
+/* Template controls and collaboration */
+.pulse-poster .ms-heart{position:absolute;z-index:5;left:9px;top:49px;display:grid;place-items:center;background:#101116db;color:white;border:1px solid #ffffff42;border-radius:50%;width:44px;height:44px;cursor:pointer}
+.ms-heart[aria-pressed=true],.tp-side button[aria-pressed=true]{color:#deff55}
+.ms-export,.ms-assign fieldset,.ms-assign article{padding:14px;background:#17181e;border:1px solid #ffffff21;border-radius:16px;margin:12px 0;min-width:0}
+.ms-export summary{cursor:pointer;font-size:14px;font-weight:650;line-height:1.55}
+.ms-output{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px;padding:12px 0;min-width:0}
+.ms-output label{display:grid;gap:5px;font-size:13px;min-width:0}
+.ms-output select,.pe header select.btn{background:#22242c;color:#fff;font-size:16px;min-height:44px;border-radius:10px;padding:6px;border:1px solid #ffffff29}
+.ms-output select{width:100%}
+.ms-output small,.ms-output button.btn{grid-column:1/-1;white-space:normal;justify-content:center}
+.ms-assign article{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ms-assign article>div{flex:1 1 230px;overflow-wrap:anywhere}
+.ms-assign label{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-right:14px}
+.ms-assign small,.ms-output small{display:block;color:#b8bbc6}
+.ms-assign input[type=checkbox]{width:19px;height:19px;accent-color:#d7ff54}
+.ms-assign .btn{min-height:44px;margin:3px}
+.ms-assign .in{max-width:100%}

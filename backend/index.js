@@ -1,3 +1,4 @@
+import {assignments,prepareAssignments} from './assignments.js';
 import {prepareReports,reports} from './reports.js';
 import {installPreviews} from './preview/route.mjs';
 import 'dotenv/config';
@@ -67,9 +68,10 @@ const allow = (p) => [auth, (req, res, next) => (U.can(req.user, p) ? next() : r
 
 app.use((req,res,next)=>{
  if(!['POST','PUT','PATCH'].includes(req.method)||req.path.startsWith('/api/music-store/'))return next();
- if(/^\/api\/admin\/(templates|validate|taxonomy)(\/|$)/i.test(req.path))return auth(req,res,()=>large(req,res,next));
+ if(/^\/api\/admin\/(templates|validate|taxonomy|assignments)(\/|$)/i.test(req.path))return auth(req,res,()=>large(req,res,next));
  return small(req,res,next);
 });
+assignments(app,auth,adminOnly,h);
 reports(app,S.pool,admin,h,throttle);
 const fails = new Map(); // "ip" or "user:name" -> { n, until }
 setInterval(() => { const now = Date.now(); for (const [k, v] of fails) if (now > v.until) fails.delete(k); }, 10 * 60_000).unref();
@@ -199,7 +201,8 @@ const STATUSES = ['draft', 'review', 'approved'];
 
 app.get('/api/admin/templates', auth, h(async (req, res) => {
     const [m, items] = await Promise.all([S.getManifest(), S.listForAdmin(isAdmin(req.user) ? null : req.user.id)]);
-    res.json({ version: m.version, taxonomy: m.taxonomy, items });
+    const storage = req.user.role === 'admin' ? await S.storageUsage().catch(() => null) : undefined;
+    res.set('Cache-Control','private, no-store').json({ version: m.version, taxonomy: m.taxonomy, items, storage });
 }));
 
 app.get('/api/admin/templates/:id', auth, h(async (req, res) => {
@@ -352,6 +355,7 @@ app.use((e,_req,res,next)=>{
 });
 try{
  await S.ensureSchema();await prepareReports(S.pool);await M.ensureMusic();await U.ensureUsers({username:ADMIN_USERNAME,password:ADMIN_PASSWORD});
+ await prepareAssignments();
  const prune=()=>S.pool.query("delete from template_views where day < current_date - 89").catch(()=>console.error('Analytics cleanup failed'));
  if(process.env.ANALYTICS_RETENTION_ENABLED==='1'){await prune();setInterval(prune,86400000).unref();}
  const host=process.env.BIND_HOST || (production?'0.0.0.0':'127.0.0.1');

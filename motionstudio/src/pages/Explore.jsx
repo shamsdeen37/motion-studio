@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { SORT_OPTIONS } from '../templates/catalog';
 import { labelOf } from '../templates/meta';
 import { useMeta, usePage } from '../hooks/useCatalog';
+import {useWishlist} from '../components/Wishlist';
 import TemplateCard from '../components/TemplateCard';
 import CatalogState from '../components/CatalogState';
 import { AdSlot } from '../components/Layout';
@@ -53,6 +54,12 @@ export default function Explore() {
     // nothing searched or filtered: show the library grouped by category
     const browsing = !KEYS.slice(0, 5).some(k => p[k]) && !p.page;
     const all = usePage({ sort: p.sort || 'trending', page: 1, size: 10000 }); // cached listing, no extra server request
+    const wishlist=useWishlist();
+    const favorites=all.data?.items.filter(t=>wishlist.has(t.id))??[];
+    if(sp.get('wishlist')==='1')return <div className="wrap sec ms3-explore"><h1>Wishlist</h1>
+    <button className="btn ghost sm" onClick={()=>set({wishlist:null})}>Browse templates</button>
+    <p>Saved in this browser on this device.</p>
+    {all.error?<p role="alert">Could not load the catalog. Try refreshing.</p>:!all.data?<p>Loading…</p>:favorites.length?<div className="grid">{favorites.map(t=><TemplateCard key={t.id} t={t}/>)}</div>:<p>Tap the heart on a template to save it here.</p>}</div>;
     const groups = [];
     if (browsing && tax && all.data) {
         const known = tax.categories.filter(c => c.id !== 'trending'), ids = new Set(known.map(c => c.id));
@@ -66,7 +73,7 @@ export default function Explore() {
     const from = data && data.total ? (data.page - 1) * SIZE + 1 : 0;
 
     return (<div className="wrap sec ms3-explore" ref={top}>
-    <h1>Explore templates</h1>
+    <h1>Explore templates</h1><button className="btn ghost sm" onClick={()=>set({wishlist:'1'})}>♡ Wishlist ({favorites.length})</button>
     <label className="bigsearch"><Search size={18}/><input className="in" type="search" aria-label="Search templates" placeholder="Search by name, occasion or festival" value={q} onChange={e => setQ(e.target.value)}/></label>
     <Chips title="Category" items={cats} value={p.cat} onPick={v => set({ cat: v })}/>
     {fests.length > 0 && <Chips title="Festival" items={fests} value={p.fest} onPick={v => set({ fest: v })} allLabel="Any"/>}

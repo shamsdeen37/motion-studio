@@ -18,3 +18,5 @@ coverage/
 *.bak
 *.tmp
 Thumbs.db
+
+.wrangler/

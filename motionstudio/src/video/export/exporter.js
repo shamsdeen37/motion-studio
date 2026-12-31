@@ -1,4 +1,4 @@
-import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, WebMOutputFormat, Output, QUALITY_HIGH, canEncodeVideo, getFirstEncodableAudioCodec } from 'mediabunny';
+import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, WebMOutputFormat, Output, QUALITY_MEDIUM, QUALITY_VERY_HIGH, QUALITY_HIGH, canEncodeVideo, getFirstEncodableAudioCodec } from 'mediabunny';
 import { renderFrame, preloadStickers } from '../../engine/renderer';
 import { exportFrames } from './videoFrames';
 /** mix = an AudioBuffer already rendered to the video length (see audio.mixdown), or null for a silent video. */
@@ -6,6 +6,7 @@ export async function exportMp4(tpl, images, onProgress, signal, mix = null, onW
     const fps = out.fps ?? tpl.fps, rtpl = { ...tpl, fps };
     const k = out.res ? out.res / Math.min(tpl.width, tpl.height) : 1, even = (n) => Math.round(n * k / 2) * 2;
     const width = even(tpl.width), height = even(tpl.height);
+    if(width<2||height<2||width>8192||height>8192||width*height>16777216)throw Error('Output size unsupported. Choose a smaller resolution.');
     if (typeof VideoEncoder === 'undefined')
         throw new Error('WebCodecs is not available in this browser. Use a recent Chrome, Edge or Safari 16.4+ on desktop.');
     let codec;
@@ -31,7 +32,7 @@ export async function exportMp4(tpl, images, onProgress, signal, mix = null, onW
     const tg = scaled ? target.getContext('2d') : null;
     if (tg) tg.imageSmoothingQuality = 'high';
     const output = new Output({ format: webm ? new WebMOutputFormat() : new Mp4OutputFormat(), target: new BufferTarget() });
-    const source = new CanvasSource(target, { codec, bitrate: QUALITY_HIGH });
+    const source = new CanvasSource(target, { codec, bitrate: out.quality==='max'?QUALITY_VERY_HIGH:out.quality==='medium'?QUALITY_MEDIUM:QUALITY_HIGH });
     output.addVideoTrack(source, { frameRate: fps });
     let audioSource = null;
     if (mix) {

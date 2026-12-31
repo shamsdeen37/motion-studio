@@ -216,12 +216,26 @@ export async function getOne(id) {
     return r && { id: r.id, status: r.status, createdBy: r.created_by, createdByName: r.author, body: r.body, meta: { category: r.category, festival: r.festival, lang: r.lang, tags: r.tags, hook: r.hook, thumb: r.thumb, featured: r.featured } };
 }
 
+export async function storageUsage() {
+    const {rows:[usage]} = await pool.query(`select pg_database_size(current_database())::float8 as bytes,
+        pg_total_relation_size('templates'::regclass)::float8 as "templateBytes"`);
+    const budget = Number(process.env.MS_DATABASE_BUDGET_MB);
+    return {...usage, budget: Number.isFinite(budget) && budget > 0 ? budget * 1000000 : null};
+}
+
 /** Admin/creator listing (never cached, never public). userId = only that creator's templates; null = everything, with the author's name. */
 export async function listForAdmin(userId = null) {
     const { rows } = await pool.query(`select t.id, t.name, t.category, t.festival, t.lang, t.tags, t.hook, t.thumb, t.duration, t.width, t.height,
         t.required_images as "requiredImages", t.featured, t.status, to_char(t.added, 'YYYY-MM-DD') as added,
-        floor(extract(epoch from t.updated_at) * 1000)::float8 as v, t.created_by as "createdBy", u.display_name as "createdByName", t.review_note as "reviewNote", t.body->'reel' as reel
+        floor(extract(epoch from t.updated_at) * 1000)::float8 as v, t.created_by as "createdBy", u.display_name as "createdByName", t.review_note as "reviewNote", t.body->'reel' as reel,
+        coalesce(jsonb_typeof(t.body->'audio') = 'object' and t.body->'audio' <> '{}'::jsonb,false)
+          or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(t.body->'audioClips')='array'
+            then t.body->'audioClips' else '[]'::jsonb end) c where coalesce(nullif(c->>'src',''),nullif(c->>'lib',''),nullif(c->>'name','')) is not null) as "hasSound",
+        coalesce(v.week,0)::int as week, coalesce(v.prior,0)::int as prior
       from templates t left join users u on u.id = t.created_by
+      left join (select template_id, sum(views) filter(where day > current_date-7) as week,
+        sum(views) filter(where day <= current_date-7) as prior from template_views
+        where day > current_date-14 group by template_id) v on v.template_id=t.id
       where ($1::int is null or t.created_by = $1) order by t.updated_at desc`, [userId]);
     return rows;
 }
@@ -274,3 +288,4 @@ export const deleteTemplate=(id,owner=null)=>tx(async c=>{
     return result.rowCount;
 });
 export const saveTaxonomy = (data) => tx((c) => c.query('insert into taxonomy (id, data) values (1, $1::jsonb) on conflict (id) do update set data = excluded.data', [JSON.stringify(data)]));
+export { tx as catalogTransaction };

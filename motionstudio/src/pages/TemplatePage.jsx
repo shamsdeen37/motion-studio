@@ -1,3 +1,5 @@
+import ExportOptions from '../editor/ExportOptions';
+import Wishlist from '../components/Wishlist';
 import {useRef} from 'react';
 import {Maximize2,Minimize2} from 'lucide-react';
 import { useStagedAudio } from '../editor/AudioPick';
@@ -23,7 +25,7 @@ function Pick({ accept, multiple, onFiles, icon: Icon, children }) {
         <input type="file" hidden multiple={multiple} accept={accept} onChange={e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) onFiles(f); }}/></label>);
 }
 
-export default function TemplatePage({ commit, setTime, templateId, recordId, recordName, onOpen, onNew, name, template, reel, items, adding, onFillRest, stage, playing, setPlaying, onPhoto, onPhotos, onVideo, onMusic, music, ready, busy, prog, url, fileName, onExport, onCancel, onEdit, status, saved }) {
+export default function TemplatePage({ commit, setTime, templateId, recordId, recordName, onOpen, onNew, name, template, reel, items, adding, onFillRest, stage, playing, setPlaying, onPhoto, onPhotos, onVideo, onMusic, music, ready, busy, prog, url, fileName, out, changeOut, onExport, onCancel, onEdit, status, saved }) {
     const reelUrl = reelOf(reel)?.url;
     const [choose, staged] = useStagedAudio(onMusic);
     const [projects, setProjects] = useState([]), [naming, setNaming] = useState(false);
@@ -57,6 +59,9 @@ export default function TemplatePage({ commit, setTime, templateId, recordId, re
             <dialog className="ms-screen" ref={dialog} aria-label="Expanded template preview" onClose={()=>setWide(false)}>{wide && player}</dialog>
         </div>
         <div className="tp-side">
+            <Wishlist id={templateId} name={name}/>
+            {!prog&&changeOut&&<details className="ms-export"><summary>Export settings · {out.res??Math.min(stage.tpl.width,stage.tpl.height)}p · {out.fps??stage.tpl.fps} fps</summary>
+             <ExportOptions project={stage.tpl} value={out} onChange={changeOut}/></details>}
             {status && <p role="status">{status}</p>}
             {busy && <p role="status">Removing backgrounds…</p>}
             {!ready && <p>Fill all {items.length} slots to export or edit.</p>}

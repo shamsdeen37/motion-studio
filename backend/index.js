@@ -1,5 +1,6 @@
 import {assignments,prepareAssignments} from './assignments.js';
 import {prepareReports,reports} from './reports.js';
+import {cloudArchive} from './preview/cloud.mjs';
 import {previewArchive} from './preview/archive.mjs';
 import {installPreviews} from './preview/route.mjs';
 import 'dotenv/config';
@@ -118,7 +119,9 @@ app.get('/api/templates/manifest', h(async (req, res) => {
 }));
 
 // Anonymous browser editor needs the approved timeline. No public GET or bulk timeline endpoint.
-const warmPreviews=installPreviews(app,S,process.env.PREVIEW_DB_CACHE==='1'?previewArchive(S.pool):null);
+const cloudPreviews=cloudArchive();
+const warmPreviews=installPreviews(app,S,cloudPreviews??(process.env.PREVIEW_DB_CACHE==='1'?previewArchive(S.pool):null));
+if(cloudPreviews)console.info('Preview KV configured');
 app.get('/api/templates/:id', (_req,res)=>res.status(410).json({error:'Open this template in the current MotionStudio editor.'}));
 app.post('/api/templates/:id/open', editorRequest(trusted,production), throttle(12,60000), throttle(60,3600000), throttle(240,60000,{keyFor:()=> 'all',capacity:1}), concurrency(5), h(async (req, res) => {
     if (!S.ID_RE.test(req.params.id)) return res.status(404).json({error:'Not found.'});
@@ -293,6 +296,7 @@ app.post('/api/admin/status', auth, h(async (req, res) => {
     if (ok.length) {
         const changed = await S.setStatus(ok, status, note, isAdmin(req.user)?null:req.user.id);
         if (status === 'approved') warmPreviews(changed);
+        else if (isAdmin(req.user)) void cloudPreviews?.remove(changed);
     }
     res.json({ results });
 }));
@@ -320,6 +324,7 @@ app.delete('/api/admin/templates/:id', auth, h(async (req, res) => {
     if (!canSee(req.user, ex)) return res.status(404).json({ error: 'Not found.' });
     if (!canWrite(req.user, ex)) return res.status(403).json({ error: 'Published templates can only be deleted by an admin.' });
     await S.deleteTemplate(req.params.id,isAdmin(req.user)?null:req.user.id);
+    if (ex.status==='approved') void cloudPreviews?.remove([req.params.id]);
     res.json({ ok: true });
 }));
 

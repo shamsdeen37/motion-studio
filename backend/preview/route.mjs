@@ -67,6 +67,7 @@ export function installPreviews(app,store,archive=null){
      const body=await store.getBody(item.id);
      if(!body||!job.clients.size)return null;
      const buf=await render(body,compact);
+     if(archive?.remove&&(await lookup(item.id))?.v!==item.v)return null;
      remember(key,buf);
      if(archive&&buf.length<=900000)await archive.write(item,compact,buf).catch(warn);
      return buf;
@@ -110,7 +111,7 @@ export function installPreviews(app,store,archive=null){
  if(process.env.PREVIEW_MEMORY_LOG==='1'){
   setInterval(()=>console.info('Preview stats',{
    apiRssMiB:Math.round(process.memoryUsage().rss/1048576),jobs:jobs.size,
-   pending:pending.size,cached:cache.size
+   pending:pending.size,cached:cache.size,kv:archive?.counts
   }),60000).unref();
  }
  return ids=>{

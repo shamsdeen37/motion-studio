@@ -37,7 +37,7 @@ test('queues bursts and shares repeated requests for approved templates only',as
   assert.equal(await size('?size=compact'),192*8);
   assert.equal(await size(''),256*8);
   assert.equal(await size('?size=compact'),192*8);
-  assert.equal(reads,5);
+  assert.equal(reads,4,'reuse full RAM sheet without a second body read');
  }finally{server.close()}
 });
 test('prepares approved sizes, reuses saved sheets after restart and refreshes on edit',async()=>{
@@ -51,20 +51,26 @@ test('prepares approved sizes, reuses saved sheets after restart and refreshes o
  warm(['a','a']);
  for(let i=0;i<150&&saved.size<2;i++)await new Promise(r=>setTimeout(r,100));
  assert.equal(saved.size,2);
+ saved.delete('a:1:true');
  const app=express();
  installPreviews(app,store,archive);
  const server=app.listen(0,'127.0.0.1');
  await new Promise(r=>server.once('listening',r));
  try{
+  const compact=await fetch('http://127.0.0.1:'+server.address().port+'/api/templates/a/preview.jpg?size=compact&v=999');
+  assert.equal(compact.headers.get('x-preview-revision'),'1');
+  assert.equal((await loadImage(Buffer.from(await compact.arrayBuffer()))).width,144*8);
+  assert.ok(saved.has('a:1:true'));
+  assert.equal(reads,1,'archive full hit after restart avoids another render');
   const fetchSheet=async()=>{
    const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/templates/a/preview.jpg');
    await r.arrayBuffer();return r.status;
   };
   assert.equal(await fetchSheet(),200);
-  assert.equal(reads,2);
+  assert.equal(reads,1);
   item.v++;
   assert.equal(await fetchSheet(),200);
-  assert.equal(reads,3);
+  assert.equal(reads,2);
   item.status='draft';
   assert.equal(await fetchSheet(),404);
  }finally{server.close()}

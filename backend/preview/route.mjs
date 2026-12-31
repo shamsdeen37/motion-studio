@@ -13,11 +13,11 @@ function createQueue(){
  }
  return work=>new Promise((resolve,reject)=>{waiting.push({work,resolve,reject});pump()});
 }
-function render(body,compact){
+function render(body,compact,resize=false){
  return new Promise((resolve,reject)=>{
   // Native canvas allocations are outside the JS heap. Wait for process
   // closure before admitting another render so their lifetimes never overlap.
-  const child=fork(new URL('./paint.mjs',import.meta.url),[],{
+  const child=fork(new URL(resize?'./compact.mjs':'./paint.mjs',import.meta.url),[],{
    serialization:'advanced',execArgv:['--max-old-space-size=72'],
    env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,MALLOC_ARENA_MAX:'2'}
   });
@@ -62,12 +62,26 @@ export function installPreviews(app,store,archive=null){
      const saved=await archive.read(item,compact).catch(warn);
      if(saved){remember(key,saved);return saved}
     }
+    // Only probe the other size on a compact miss. Keep archive I/O outside the renderer.
+    const fullKey=keyOf(item,false);
+    const savedFull=compact&&archive&&!cache.has(fullKey)&&!jobs.has(fullKey)
+      ?await archive.read(item,false).catch(warn):null;
     return enqueue(async()=>{
      if(!job.clients.size)return null;
-     const body=await store.getBody(item.id);
-     if(!body||!job.clients.size)return null;
-     const buf=await render(body,compact);
-     if(archive?.remove&&(await lookup(item.id))?.v!==item.v)return null;
+     const full=compact&&(cache.get(fullKey)||savedFull);
+     let buf;
+     if(full){
+      try{
+       buf=await render({id:item.id,width:item.width,height:item.height,full},true,true);
+      }catch{console.warn('Preview resize failed',item.id)}
+     }
+     if(!buf){
+      if(!job.clients.size)return null;
+      const body=await store.getBody(item.id);
+      if(!body||!job.clients.size)return null;
+      buf=await render(body,compact);
+     }
+     if((await lookup(item.id))?.v!==item.v)return null;
      remember(key,buf);
      if(archive&&buf.length<=900000){
       // The network archive has its own timeout. Don't hold the renderer during a KV upload.
@@ -104,6 +118,7 @@ export function installPreviews(app,store,archive=null){
    if(res.destroyed)return;
    if(bytes===false)return res.set('Retry-After','2').sendStatus(503);
    if(!bytes)return res.sendStatus(404);
+   res.set('X-Preview-Revision',String(item.v)).append('Access-Control-Expose-Headers','X-Preview-Revision');
    res.set('Cache-Control','private, max-age=120').type('image/jpeg').send(bytes);
   }catch(e){console.warn('Preview failed',e.code||e.name);if(!res.headersSent)res.sendStatus(503)}
  });

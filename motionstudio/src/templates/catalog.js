@@ -1,3 +1,4 @@
+import {syncSheets} from '../cache/previewSheets';
 import {NEW_CAT,newRow,selected} from './newlyAdded';
 import { withDefaults } from './taxonomyData';
 import {report} from '../reports';
@@ -63,7 +64,7 @@ async function loadApiManifest(force=false){
 let manifestP=null,loadedAt=0,forceNext=false;
 export const CATALOG_REFRESH='motionstudio:catalog-refresh';
 export function retryCatalog(){
-    manifestP=null;forceNext=true;
+    syncSheets();manifestP=null;forceNext=true;
     if(typeof window!=='undefined')window.dispatchEvent(new Event(CATALOG_REFRESH));
 }
 export function loadManifest(){
@@ -71,6 +72,7 @@ export function loadManifest(){
     if(!manifestP){
       const force=forceNext;forceNext=false;loadedAt=Date.now();
       const p=Promise.resolve().then(()=>{needAPI();return API?loadApiManifest(force):getJSON(BASE+'templates/manifest.json').then(cleanManifest)}).catch(e=>{report('catalog');if(manifestP===p)manifestP=null;throw e});
+      if(API)p.then(m=>{if(manifestP===p)syncSheets(API,m,REVALIDATE_MS)}).catch(()=>{});
       manifestP=p;
     }
     return manifestP;
@@ -151,7 +153,7 @@ export function getTemplateBody(id) {
 }
 
 /** Admin only: forget the cached listing + bodies so the next page load shows the change straight away (visitors pick it up within REVALIDATE_MS). */
-export function resetCatalog() { manifestP = null; forceNext=true; bodies.clear(); ready.clear(); idbDel('kv', MANIFEST_KEY); }
+export function resetCatalog() { syncSheets();manifestP = null; forceNext=true; bodies.clear(); ready.clear(); idbDel('kv', MANIFEST_KEY); }
 
 /** Admin only: hand an unsaved template to the editor. Open it at /editor/<id> (id must start with "draft-"). */
 export function setDraftBody(id, tpl) {

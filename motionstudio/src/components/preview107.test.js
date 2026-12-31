@@ -84,3 +84,15 @@ it('prioritizes play over warming and drops cancelled queued cards',()=>{
  requests[2].onload();requests[3].onload();
  expect(requests).toHaveLength(4);
 });
+
+it('warms visible cards before clipped neighbors and allows a 14s compact render',()=>{
+ const node=left=>({getBoundingClientRect:()=>({left,right:left+90,top:10,bottom:150})});
+ const closeA=warmCard(node(-500),{id:'clipped',v:1});
+ const closeB=warmCard(node(50),{id:'visible',v:1});
+ vi.advanceTimersByTime(14000);
+ expect(requests).toHaveLength(1);
+ expect(requests[0].url).toContain('/visible/');
+ expect(requests[0].aborted).toBeFalsy();
+ requests[0].onload();
+ closeA();closeB();vi.advanceTimersByTime(500);
+});

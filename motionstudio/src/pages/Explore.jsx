@@ -1,6 +1,6 @@
 import {NEW_CAT,newRow,selected} from '../templates/newlyAdded';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { SORT_OPTIONS } from '../templates/catalog';
 import { labelOf } from '../templates/meta';
@@ -76,7 +76,7 @@ export default function Explore() {
     const from = data && data.total ? (data.page - 1) * SIZE + 1 : 0;
 
     return (<div className="wrap sec ms3-explore" ref={top}>
-    <h1>{p.cat===NEW_CAT?'Newly Added':'Explore templates'}</h1><button className="btn ghost sm" onClick={()=>set({wishlist:'1'})}>♡ Wishlist ({favorites.length})</button>
+    <Link className="btn ghost sm" to="/reels/">Browse by category →</Link><h1>{p.cat===NEW_CAT?'Newly Added':'Explore templates'}</h1><button className="btn ghost sm" onClick={()=>set({wishlist:'1'})}>♡ Wishlist ({favorites.length})</button>
     <label className="bigsearch"><Search size={18}/><input className="in" type="search" aria-label="Search templates" placeholder="Search by name, occasion or festival" value={q} onChange={e => setQ(e.target.value)}/></label>
     <Chips title="Category" items={cats} value={p.cat} onPick={v => set({ cat: v })}/>
     {fests.length > 0 && <Chips title="Festival" items={fests} value={p.fest} onPick={v => set({ fest: v })} allLabel="Any"/>}

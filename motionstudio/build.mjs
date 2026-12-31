@@ -27,7 +27,14 @@ const escapeHTML=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&l
 const guideHTML=steps.map(([heading,body],i)=>'<h2>'+(i+1)+'. '+escapeHTML(heading)+'</h2><p>'+escapeHTML(body)+'</p>').join('')+
  related.map(([href,label])=>'<p><a href="'+escapeHTML(href)+'">'+escapeHTML(label)+'</a></p>').join('');
 const shell=readFileSync(join(out,'index.html'),'utf8');
-const nav=Object.entries(pages).map(([path,[title]])=>'<a href="'+path+'">'+title.split(' | ')[0]+'</a>').join(' · ');
+import {published,writeCatalog} from './catalogBuild.mjs';
+const api=process.env.VITE_TEMPLATE_API||loadEnv('production',root).VITE_TEMPLATE_API;
+const local=!api||/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(api);
+if(local&&process.env.RENDER==='true')throw Error('Set the public VITE_TEMPLATE_API before deploying');
+const manifest=await published(local?'':api);
+const paths=writeCatalog({manifest,site,out,shell});
+console.log('Directory pages generated:',paths.length);
+const nav='<a href="/reels/">Reel template directory</a> · '+Object.entries(pages).map(([path,[title]])=>'<a href="'+path+'">'+title.split(' | ')[0]+'</a>').join(' · ');
 for(const [path,[title,description]] of Object.entries(pages)){
  const url=site?new URL(path,site).href:'';
  const identity=path==='/'?'<script type="application/ld+json" id="editminute-website">'+JSON.stringify(siteIdentity(site))+'</script>':'';
@@ -36,4 +43,4 @@ for(const [path,[title,description]] of Object.entries(pages)){
  writeFileSync(join(out,path==='/'?'index.html':path.slice(1)+'.html'),html)
 }
 writeFileSync(join(out,'robots.txt'),'User-agent: *\nAllow: /\n'+(site?'Sitemap: '+new URL('/sitemap.xml',site).href+'\n':''));
-if(site)writeFileSync(join(out,'sitemap.xml'),'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+Object.keys(pages).map(p=>'<url><loc>'+new URL(p,site).href+'</loc></url>').join('')+'</urlset>');
+if(site)writeFileSync(join(out,'sitemap.xml'),'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+[...Object.keys(pages),...paths].map(p=>'<url><loc>'+new URL(p,site).href+'</loc></url>').join('')+'</urlset>');

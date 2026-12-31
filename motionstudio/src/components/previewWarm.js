@@ -1,3 +1,4 @@
+import {requestSheet,playingRequests} from './previewPool';
 import {API} from '../templates/apiConfig';
 
 export const compactPreview=()=>!!navigator.connection?.saveData||navigator.deviceMemory<=4;
@@ -10,7 +11,7 @@ function schedule(delay=250){
 }
 function pump(){
  if(!queue.size||working)return;
- if(document.hidden||document.readyState!=='complete')return schedule(750);
+ if(playingRequests()||document.hidden||document.readyState!=='complete')return schedule(750);
  if(navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType||''))return;
  const now=Date.now();
  if(now-started>=60000){started=now;count=0}
@@ -19,19 +20,17 @@ function pump(){
  const [url]=queue.keys();
  queue.delete(url);
  if(now-(warmed.get(url)??0)<90000)return schedule();
- const img=new Image();
+ let cancel;
  working=true;count++;
  const done=()=>{
-    clearTimeout(timeout);img.onload=img.onerror=null;working=false;schedule(400);
+    clearTimeout(timeout);working=false;schedule(400);
  };
- const timeout=setTimeout(()=>{img.removeAttribute('src');done()},12000);
- img.onload=()=>{
+ const timeout=setTimeout(()=>{cancel();done()},12000);
+ cancel=requestSheet(url,()=>{
     warmed.set(url,Date.now());
     if(warmed.size>80)warmed.delete(warmed.keys().next().value);
     done();
- };
- img.onerror=done;
- img.fetchPriority='low';img.decoding='async';img.src=url;
+ },done,'low');
 }
 export function warmCard(node,t){
  if(!API||!node||navigator.connection?.saveData||typeof IntersectionObserver==='undefined')return;
@@ -49,4 +48,13 @@ export function warmCard(node,t){
  // A horizontal strip clips its fourth and fifth cards on phones. Observe the row.
  observer.observe(node.closest?.('.ms3-strip,.grid')??node);
  return ()=>{observer.disconnect();remove()};
+}
+
+export function playSheet(url,success,failure){
+ queue.delete(url);
+ return requestSheet(url,img=>{
+    warmed.set(url,Date.now());
+    if(warmed.size>80)warmed.delete(warmed.keys().next().value);
+    success(img);
+ },failure);
 }

@@ -16,8 +16,13 @@ export default function Banner3D(){
   const lost=()=>{if(!dead){scene?.dispose();scene=null;set('fallback')}};
   const start=()=>import('./heroScene').then(m=>{if(dead)return;scene=m.createHeroScene(el,{onLost:lost});motion();set('ready')}).catch(lost);
   // Let the light card deck paint first. Don't start WebGL for an offscreen banner.
-  let started=false;
-  const begin=()=>{if(dead||started)return;started=true;observer?.disconnect();start()};
+  let started=false,idle,delay;
+  const begin=()=>{if(dead||started)return;started=true;observer?.disconnect();
+   // Give the poster and the catalog first access to the main thread.
+   const run=()=>{if(!dead)start()};
+   if(window.requestIdleCallback)idle=window.requestIdleCallback(run,{timeout:900});
+   else delay=setTimeout(run,150);
+  };
   const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(([entry])=>{
    if(entry.isIntersecting)begin();
   },{rootMargin:'120px'}):null;
@@ -25,7 +30,7 @@ export default function Banner3D(){
   reduce.addEventListener?.('change',motion);
   const events={pointermove:move,pointerdown:move,pointerleave:reset,pointerup:release,pointercancel:reset};
   for(const [k,f] of Object.entries(events))section.addEventListener(k,f,{passive:true});
-  return()=>{dead=true;observer?.disconnect();scene?.dispose();reduce.removeEventListener?.('change',motion);for(const [k,f] of Object.entries(events))section.removeEventListener(k,f)};
+  return()=>{dead=true;clearTimeout(delay);if(idle!=null)window.cancelIdleCallback?.(idle);observer?.disconnect();scene?.dispose();reduce.removeEventListener?.('change',motion);for(const [k,f] of Object.entries(events))section.removeEventListener(k,f)};
  },[]);
  return <div className={'ms3-hero-art '+status} aria-hidden="true"><div className="em-deck">{[0,1,2].map(i=><img key={i} alt="" src={import.meta.env.BASE_URL+'brand/sample'+i+'.jpg'}/>)}</div><div className="ms3-art-stage" ref={host}/></div>;
 }

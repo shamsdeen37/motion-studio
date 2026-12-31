@@ -1,3 +1,4 @@
+import PrelookDownload from './PrelookDownload';
 import '../fonts.js';
 import {Storage} from './LibraryStats';
 import {rememberAdmin,readAdmin,forgetAdmin} from './adminApi';
@@ -168,6 +169,7 @@ export default function Admin() {
     return <AdminSession key={epoch}/>;
 }
 function AdminSession() {
+    const [prelook,setPrelook] = useState(null);
     const [draftKeyForAccount]=useState(draftListKey);
     const nav = useNavigate();
     const [resume]=useState(readAdmin);
@@ -377,19 +379,20 @@ function AdminSession() {
     const T = withDefaults(data?.taxonomy), byId = new Map((data?.items ?? []).map(t => [t.id, t]));
     const reviewIds = (data?.items ?? []).filter(t => t.status === 'review').map(t => t.id);
     const actions = (t) => {
+        const download = <button className="btn sm" disabled={busy} onClick={()=>setPrelook(t)}>Download video</button>;
         const edit = <><Link className="btn sm" to={`/editor/${t.id}?admin=1`}><Eye size={13}/> Visual edit</Link><button className="btn ghost sm" onClick={() => openLive(t.id)}><Pencil size={13}/> Details</button></>;
         const copy = <button className="btn ghost sm" title="Copy as a new draft" aria-label="Copy as a new draft" onClick={() => copyAsDraft(t.id)}><Copy size={13}/></button>;
         const del = <button className="btn ghost sm" title="Delete" aria-label="Delete" onClick={() => remove(t.id)}><Trash2 size={13}/></button>;
         const chart = <button className="btn ghost sm" onClick={() => { setStat(t.id); setTab('analytics'); }}>Analytics</button>;
         // creators: edit only drafts; in review they can pull it back; live is read-only
         if (isCreator) {
-            if (t.status === 'approved') return <><Link className="btn ghost sm" to={`/editor/${t.id}`}>View</Link>{chart}{copy}</>;
-            if (t.status === 'review') return <><button className="btn sm" disabled={busy} onClick={() => withdraw([t.id])}><Undo2 size={13}/> Pull back to edit</button>{chart}</>;
-            return <>{edit}<button className="btn sm" disabled={busy} onClick={() => submit([t.id])}><CheckCircle2 size={13}/> Send to review</button>{chart}{del}</>;
+            if (t.status === 'approved') return <><Link className="btn ghost sm" to={`/editor/${t.id}`}>View</Link>{download}{chart}{copy}</>;
+            if (t.status === 'review') return <><button className="btn sm" disabled={busy} onClick={() => withdraw([t.id])}><Undo2 size={13}/> Pull back to edit</button>{download}{chart}</>;
+            return <>{download}{edit}<button className="btn sm" disabled={busy} onClick={() => submit([t.id])}><CheckCircle2 size={13}/> Send to review</button>{chart}{del}</>;
         }
         return <>
             {t.status === 'review' && <><button className="btn sm" disabled={busy} onClick={() => approve([t.id])}><CheckCircle2 size={13}/> Approve</button><button className="btn ghost sm" disabled={busy} onClick={() => sendBack(t.id)}><Undo2 size={13}/> Send back</button></>}
-            {edit}
+            {download}{edit}
             {t.status === 'approved' && <><Link className="btn ghost sm" to={`/editor/${t.id}`}>View</Link><button className="btn ghost sm" onClick={() => unpublish(t.id)}><Undo2 size={13}/> Unpublish</button></>}
             <button className="btn ghost sm" title="Featured" aria-label="Featured" aria-pressed={!!t.featured} onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button>{chart}{copy}{del}
         </>;
@@ -400,6 +403,7 @@ function AdminSession() {
     const okCount = drafts.filter(d => d.check?.ok).length;
 
     return (<div className="wrap sec adm">
+      {prelook && <PrelookDownload item={prelook} onClose={()=>setPrelook(null)}/>}
       <header className="adm-head">
         <h2>{isCreator ? 'Creator studio' : 'Template admin'} {user && <small className="adm-muted" style={{ fontSize: 14 }}>{user.displayName}</small>}</h2>
         <div style={{ display: 'flex', gap: 8 }}><button className="btn ghost sm" onClick={() => setShowPw(v => !v)}>Change password</button><button className="btn ghost sm" onClick={logout}>Log out</button></div>

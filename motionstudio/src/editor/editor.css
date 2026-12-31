@@ -464,3 +464,11 @@ label.ts-ic{background:var(--card)}
   .ed .ed-right .ed-tsheet .ts-body{flex:none;overflow:visible;padding:8px 12px 16px}
   .ed .ed-right .apply-bar{flex-wrap:wrap;white-space:normal;overflow:visible}
 }
+
+.em-video-sound,.em-cut-progress{display:flex;align-items:center;gap:7px;min-width:0;flex:none;font-size:12px;padding:4px 6px;border-radius:10px;background:var(--bg2)}
+.em-video-sound input{flex:1 1 70px;min-width:42px;accent-color:var(--p)}
+.em-video-sound output{font-variant-numeric:tabular-nums}
+.em-video-sound button.btn{padding:6px 8px;white-space:nowrap;font-size:12px}
+.em-cut-progress{justify-content:center;color:var(--p)}
+.em-cut-progress .cut-spin{width:16px;height:16px}
+@media(max-width:380px){.em-video-sound{gap:4px;padding:3px}.em-video-sound button.btn{padding:5px;font-size:11px}}

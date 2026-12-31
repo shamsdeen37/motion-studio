@@ -1,0 +1,6 @@
+dialog.em-prelook{margin:auto;width:min(420px,92vw);max-height:90dvh;overflow:auto;background:#18181d;color:#fafafa;border:1px solid #ffffff25;border-radius:20px;padding:22px;overflow-wrap:anywhere}
+.em-prelook::backdrop{background:#08080dcc}
+.em-prelook p{font-size:14px;color:#c8c8d1;line-height:1.5;margin:12px 0 18px}
+.em-prelook video{display:block;width:100%;max-height:48dvh;background:#08080a;border-radius:12px}
+.em-prelook progress{display:block;width:100%;accent-color:#d8ff56;margin:8px 0}
+.em-prelook footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:20px}

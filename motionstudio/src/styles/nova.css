@@ -243,3 +243,14 @@ body .ed .ed-stage .ed-transport .btn.ghost:focus-visible{background:#393941}
 .pulse-card>.em-open{display:flex;flex-direction:column;flex:1;min-width:0;color:inherit;text-decoration:none;border-radius:16px}
 .pulse-card>.em-open:focus-visible{outline:3px solid #d7ff54;outline-offset:2px}
 .pulse-card>.em-retry{position:absolute;z-index:5;right:8px;top:60px;cursor:pointer;background:#151518;color:white;font-size:12px;padding:8px;border:1px solid #ffffff40;border-radius:10px}
+
+.pulse-card>.ms-heart,.pulse-card>.pulse-play{position:absolute;display:grid;place-items:center;top:8px;width:44px;height:44px;padding:0;margin:0;background:#101116df;border:1px solid #ffffff42;z-index:6}
+.pulse-card>.ms-heart{left:8px;right:auto}
+.pulse-card>.pulse-play{right:8px;left:auto}
+.pulse-card>.pulse-play:is(:hover,:focus-visible){background:#d7ff54;color:#101116}
+.pulse-card .pulse-poster .pulse-time{top:auto;left:9px;bottom:9px}
+.em-sponsor{margin:28px auto;padding:18px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;border:1px solid #ffffff24;border-radius:16px;background:#17171b;overflow-wrap:anywhere}
+.em-sponsor small{color:#c0c0c8;letter-spacing:.08em;text-transform:uppercase;font-size:10px}
+.em-sponsor strong{flex:1 1 180px}
+@media(max-width:1040px){body .nova-nav.nav .wrap{flex-wrap:wrap}body .nova-nav.nav nav{order:3;width:100%;justify-content:space-evenly}}
+@media(max-width:600px){body .nova-nav.nav nav a{min-width:0;white-space:normal;text-align:center;font-size:clamp(9px,2.6vw,11px);line-height:1.15}body .nova-nav.nav nav a span{max-width:100%;overflow-wrap:anywhere}}

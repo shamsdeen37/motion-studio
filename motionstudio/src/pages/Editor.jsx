@@ -1,3 +1,4 @@
+import {clipVolume,detachClip} from '../editor/clipAudio';
 import '../fonts.js';
 import { classifyMedia, photoAdvice } from '../media/phonePhotos';
 import {motion as stickerMotion} from '../stickers/packs';
@@ -76,7 +77,7 @@ import { cutToBeats } from '../editor/beatCut';
 import { uid } from '../editor/useProject';
 import { useVideos } from '../video/useVideos';
 
-import { IMAGE_ACCEPT, VIDEO_ACCEPT, isImageFile } from '../media/formats';
+import { IMAGE_ACCEPT, VIDEO_ACCEPT, isImageFile, toUsableImage } from '../media/formats';
 import { cleanLayer } from '../editor/cuts';
 import { addVideoLayer, freezeAt } from '../video/videoClips';
 import { Upload as ExportIcon, Wand2 as PresetIcon, Maximize as BigIcon, Minimize as SmallIcon } from 'lucide-react';
@@ -223,7 +224,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const [help,setHelp]=useState(false);
     const { project: tpl, commit, begin, end, undo, redo, reset, canUndo, canRedo, edited } = useProject(base, { saved: saved_?.project });
     const sm = useMemo(() => slotMap(base.requiredImages), [base.requiredImages]); // where every picture lives: photos, cutouts, extras
-    const { slots, adding, load, loadInto, loadMany, addExtras, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio, extra: { base: sm.extraBase, max: EXTRA_MAX } }); // empty slots start with built-in demo images (preview only); extras never do
+    const { slots, adding, load, loadInto, loadMany, addExtras, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio, cutOf:i=>sm.isCut(i)?null:sm.cutOf(i), extra: { base: sm.extraBase, max: EXTRA_MAX } }); // empty slots start with built-in demo images (preview only); extras never do
     const mobile = useMobile(), screen = useViewport();
     const [layout, setLayout] = useState(loadLayout), [sheet, setSheet] = useState(null);
     const [showBar, setShowBar] = useState(false); // phone: the full timeline toolbar, opened from "More"
@@ -473,8 +474,17 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         const buf = videos.files[l.vid]?.audio;
         if (!buf) return setMsg('This video has no sound.');
         const src = uid('file'), name = `${baseName(l.name ?? 'video')} (music)`;
-        keep(src, buf); saveAudio(`${base.id}:${src}`, bufferToWav(buf)); placeSound(src, name, buf.duration, time);
-        setMsg(`Added the video’s sound as music: “${name}”. Mute the clip’s own sound with Clip volume if you don’t want it twice.`);
+        if (l.curve || l.freeze) return setMsg('Use constant speed before extracting audio, or save the source audio file.');
+        const index=tpl.imageLayers.indexOf(l);
+        if(index<0)return;
+        let added;
+        keep(src,buf);
+        commit(d=>{added=detachClip(d,index,{id:uid('sound'),src,name,fileDuration:buf.duration})});
+        setPlaying(false);setSel({kind:'sound',i:added});
+        setMsg('Audio extracted. The original clip is muted.');
+        saveAudio(base.id+':'+src,bufferToWav(buf)).then(ok=>{
+            if(!ok)setMsg('Audio is available for this session only. Check browser storage.');
+        });
     }
     async function saveClipSound(l, format) {
         const buf = videos.files[l.vid]?.audio;
@@ -772,10 +782,40 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         setCutJobs(j => ({ ...j, [k]: { phase: 'queued', pct: 0 } }));
         try {
             const out = await removeBg(src.file, p => setCutJobs(j => (j[k] ? { ...j, [k]: p } : j)));
-            if (slotsRef.current[k]?.file === src.file) { autoMade.current.set(k, src.file); await load(sm.cutOf(k), out); } // skip if the photo was replaced or removed meanwhile
-        } catch (e) { declined.current.set(k, src.file); setErr('Background removal failed: ' + e.message); }
+            if (slotsRef.current[k]?.file === src.file) { if (!await load(sm.cutOf(k), out, {index:k,file:src.file})) throw Error('Could not open the cutout.');
+                if(slotsRef.current[k]?.file===src.file)autoMade.current.set(k,src.file); } // skip if the photo was replaced or removed meanwhile
+         } catch (e) { if(slotsRef.current[k]?.file===src.file){declined.current.set(k, src.file); setErr('Background removal failed: ' + e.message);} }
         running.current.delete(k);
         setCutJobs(j => { const n = { ...j }; delete n[k]; return n; });
+    }
+    // Direct cutout uploads may already be transparent. Keep those masks intact.
+    async function replaceCutout(k,file) {
+        if(running.current.has(k))return;
+        const original=slotsRef.current[k]?.file;
+        running.current.add(k);
+        const progress=state=>setCutJobs(j=>({...j,[k]:state}));
+        progress({phase:'prepare',pct:0});
+        try {
+            const photo=await toUsableImage(file);
+            const image=await createImageBitmap(photo);
+            let transparent;
+            try {
+                const canvas=document.createElement('canvas');
+                canvas.width=canvas.height=64;
+                const ctx=canvas.getContext('2d');
+                ctx.drawImage(image,0,0,64,64);
+                transparent=ctx.getImageData(0,0,64,64).data.some((v,i)=>i%4===3&&v<32);
+            } finally {image.close()}
+            const output=transparent?photo:await removeBg(photo,progress);
+            if(slotsRef.current[k]?.file!==original)return;
+            if(!await load(sm.cutOf(k),output,{index:k,file:original}))throw Error('Could not load cutout.');
+            autoMade.current.delete(k);
+            declined.current.delete(k);
+        } catch(e){setErr('Could not replace cutout. '+e.message)}
+        finally {
+            running.current.delete(k);
+            setCutJobs(j=>{const n={...j};delete n[k];return n});
+        }
     }
     const canAuto = cutNeeded.some(k => slots[k] && !slots[k].demo);
     function autoRemoveAll() { for (const k of cutNeeded) autoRemove(k, true); } // the queue in bgRemoval runs them one by one
@@ -793,7 +833,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
                 declined.current.delete(k);
                 continue;
             }
-            if (declined.current.get(k) === photo.file || autoMade.current.get(k) === photo.file) continue;
+            if (declined.current.get(k) === photo.file || (autoMade.current.get(k) === photo.file && cut && !cut.demo)) continue;
             if (cut && !cut.demo && !autoMade.current.has(k)) continue; // the user's own cutout
             autoRemove(k);
         }
@@ -894,7 +934,11 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             } else {
                 const [k] = l.vid ? await addExtras([file]) : [l.slot];
                 if (k == null) return setMsg('No room for another picture.');
-                if (!l.vid) await load(k, file);
+                if (!l.vid) {
+                    const photo=sm.photoOf(k);
+                    if(!await load(photo,file))throw Error('Could not open that picture.');
+                    if(sm.isCut(k))declined.current.delete(photo);
+                }
                 else commit(d => { const c = d.imageLayers[i]; for (const key of ['vid', 'vidDur', 'name', 'offset', 'speed', 'volume', 'freeze', 'swap', 'cutVideo']) delete c[key]; c.slot = k; });
             }
             setMsg('Replaced.');
@@ -1161,7 +1205,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     <input id="ed-media" type="file" hidden multiple accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) addMedia(f); e.target.value = ''; }}/>
     <input id="ed-overlay" type="file" hidden multiple accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { const f = [...(e.target.files ?? [])]; if (f.length) addOverlay(f); e.target.value = ''; }}/>
     <input id="ed-replace" type="file" hidden accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`} onChange={e => { if (e.target.files[0]) replaceClip(e.target.files[0]); e.target.value = ''; }}/>
-    <input ref={cutPick} type="file" hidden accept={IMAGE_ACCEPT} onChange={e => { if (e.target.files[0]) { autoMade.current.delete(cutTarget.current); load(cutBase + cutTarget.current, e.target.files[0]); } e.target.value = ''; }}/>
+    <input ref={cutPick} type="file" hidden accept={IMAGE_ACCEPT} onChange={e => { if (e.target.files[0]) { replaceCutout(cutTarget.current,e.target.files[0]); } e.target.value = ''; }}/>
     <div onPointerDown={clearOnEmptyTap} className={'ed ' + (tall ? 'tall' : 'wide') + (layout.left ? '' : ' no-left') + (layout.right ? '' : ' no-right') + (big ? ' big' : '')} style={{ '--vw': videoW + 'px', '--lw': (layout.left ? lw : 0) + 'px', '--rw': (layout.right ? rw : 0) + 'px', '--th': (big ? 150 : th) + 'px' }}>
       <aside className={'ed-left' + (layout.left ? '' : ' off') + (sheet === 'left' ? ' sheet' : '') + (!mobile && tab === 'export' && layout.left ? ' pop' : '')}>
         <button className="ed-sheet-x" onClick={() => closePanel('left')} title="Close this panel"><Check size={18}/> Done</button>
@@ -1192,6 +1236,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           <h4>{studio ? `Photos · ${filled}` : `Photos · ${filled}/${base.requiredImages}`}</h4>
           <div className="ed-slots">{slots.slice(0, studio ? Math.min(base.requiredImages, slots.slice(0, base.requiredImages).findLastIndex(Boolean) + 4) : base.requiredImages).map((s, i) => (<div key={i} className={'slot' + (over === i ? ' over' : '')} onClick={() => { target.current = i; pick.current?.click(); }} onDragOver={e => { e.preventDefault(); setOver(i); }} onDragLeave={() => setOver(-1)} onDrop={drop(i)} draggable={!!s} onDragStart={dragItem('photo', i)}>
               {s && <button className="ed-add" title="Add to the timeline at the playhead" aria-label={`Add photo ${i + 1} to the timeline`} onClick={e => { e.stopPropagation(); addPhoto(i, time); }}><Plus size={13}/></button>}
+              {cutJobs[i]&&<div className="cut-busy" role="status"><span className="cut-spin"/>{cutLabel(cutJobs[i])}</div>}
               {s ? <><img src={s.url} alt={`Slot ${i + 1}`}/>{s.demo ? <em className="demotag">DEMO</em> : <i onClick={e => { e.stopPropagation(); remove(i); }}><X size={12}/></i>}</> : <Plus size={16}/>}
             </div>))}</div>
           <p className="ed-hint">{studio ? 'Click a box to add photos, then drag a photo onto the timeline or press its + button.' : 'Drag a photo onto the timeline, or press its + button. Demo photos show how the template looks. Click a slot to replace one with yours, or drop several photos on the grid to fill in order.'}</p>
@@ -1211,7 +1256,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
                 {cutJobs[k] && <div className="cut-busy" role="status" aria-live="polite"><span className="cut-spin"/><b>{cutLabel(cutJobs[k])}</b></div>}
                 {c ? <><img src={c.url} alt="" style={{ objectFit: 'contain', background: '#555' }}/>{c.demo ? <em className="demotag">DEMO</em> : <i onClick={e => { e.stopPropagation(); declined.current.set(k, slots[k]?.file); autoMade.current.delete(k); remove(cutBase + k); }}><X size={12}/></i>}</> : <span>{base.cutoutLabels?.[k] ?? `P${k + 1}`}</span>}
               </div>); })}</div>
-            <p className="ed-hint">Transparent PNGs of the people from photos 1–{Math.min(cutCount, cutBase)}. Best quality: upload your own PNG. Or auto-remove in your browser (the first time it downloads a model, then it runs in the background while you keep editing).</p>
+            <p className="ed-hint">Choose a photo to remove its background on this device, or use a transparent PNG. The first cutout downloads the model.</p>
             <button className="btn ghost sm" disabled={busyCount > 0 || !canAuto} onClick={autoRemoveAll}>{busyCount > 0 ? `Removing… (${busyCount} left)` : 'Auto-remove all'}</button></>}
           {base.requiredImages > 0 && <><h4>Add a cutout layer</h4>
             <div className="ed-chips">{Array.from({ length: base.requiredImages }, (_, k) => (!studio || (slots[k] && !slots[k].demo)) && <button key={k} className="cat" onClick={() => addCutout(k)}>Photo {k + 1}</button>)}
@@ -1228,10 +1273,10 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
               <label className="ed-field" style={{ flexDirection: 'row', gap: 6, margin: 0, whiteSpace: 'nowrap' }}><input type="checkbox" checked={!!l.cutVideo} onChange={e => setVideoCutout(e.target.checked, i)}/>Remove background</label>
             </li>))}</ul>}
           {videoClip && <div className="ed-chips">
-            <button className="cat" onClick={() => clipSoundAsMusic(videoClip)}>Use its sound as music</button>
+            <button className="cat" onClick={() => clipSoundAsMusic(videoClip)}>Extract clip audio</button>
             <button className="cat" onClick={() => saveClipSound(videoClip, 'mp3')}>Save audio (MP3)</button>
             <button className="cat" onClick={() => saveClipSound(videoClip, 'wav')}>Save audio (WAV)</button></div>}
-          {videoClip && <label className="ed-field">Clip volume<input type="range" min={0} max={4} step={0.05} value={videoClip.volume ?? 1} onChange={e => commit(d => { d.imageLayers[selOk.i].volume = +e.target.value; }, `vol-${selOk.i}`)}/></label>}
+          {videoClip && <label className="ed-field">Clip volume<input type="range" min={0} max={4} step={0.05} value={videoClip.volume ?? 1} onChange={e => commit(d => { clipVolume(d.imageLayers[selOk.i],+e.target.value); }, `vol-${selOk.i}`)}/></label>}
           <AdSlot label="Below preview"/>
         </>}
 
@@ -1304,9 +1349,16 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         {admin && <p className="ed-hint" style={{ margin: 0, color: '#f59e0b' }}>Admin mode · {admin.mode==='shared'?'Shared working copy · requires admin approval':admin.mode === 'live' ? (admin.state === 'draft' ? `editing the DRAFT “${admin.id}” (not visible to visitors)` : admin.state === 'review' ? `editing “${admin.id}” — IN REVIEW (not visible to visitors yet)` : `editing the LIVE template “${admin.id}”`) : admin.mode === 'draft' ? 'editing an unsaved draft' : 'preview only (nothing can be saved from here)'}. Demo and added photos are for previewing only and are never saved.</p>}
         {msg && <p className="ed-hint" onClick={() => setMsg(null)} style={{ cursor: 'pointer', margin: 0 }}>{msg}</p>}
         {fs && <div className="ed-fsbar"><button onClick={() => setPlaying(p => !p)} aria-label={playing ? 'Pause' : 'Play'}>{playing ? <Pause size={22}/> : <Play size={22}/>}</button><span>{time.toFixed(1)}s / {tpl.duration.toFixed(1)}s</span><button onClick={() => goFs(false)} aria-label="Exit full screen"><X size={22}/></button></div>}
+        {busyCount>0&&<div role="status" className="em-cut-progress"><span className="cut-spin"/>Removing background · {cutLabel(Object.values(cutJobs).find(j=>j.phase!=='queued')??Object.values(cutJobs)[0])} ({busyCount})</div>}
         {focusSrc ? <ImageFocus mode={focusMode} src={focusSrc} sel={sel} layer={selLayer} commit={commitM} onDone={() => { setSheet(null); setDtab('Filter'); }}/> : <Stage tpl={trial?.stage ?? solo ?? tpl} sources={stageSources} time={solo ? (selLayer.start + selLayer.end) / 2 : time} playing={playing} onPause={() => setPlaying(false)} fontTick={fontTick + videos.tick} sel={fs || (solo && focusMode !== 'mask') ? null : visualSel} setSel={solo ? () => { } : setSel} commit={commit} begin={begin} end={end} zoom={layout.zoom} autoKey={layout.autoKey} safeGuides={layout.safeGuides && !fs && !solo} onEditText={(i, v) => setText(i, { text: base.keepCase ? v : v.toUpperCase() })}/>}
         <ApplyAllButton sel={selOk} project={tpl} commit={commitM}/>
         <QuickBar photo={previewPhoto} project={tpl} sel={visualSel} commit={commitM} onSplit={act.split} onDuplicate={act.dup} onDelete={act.del} onPreview={previewAnim}/>
+        {videoClip&&!fs&&<div className="em-video-sound" role="group" aria-label="Selected video audio">
+          <button className="btn ghost sm" aria-pressed={videoClip.volume===0} onClick={()=>commit(d=>clipVolume(d.imageLayers[selOk.i],videoClip.volume===0?(videoClip.restoreVolume||1):0))}>{videoClip.volume===0?'Unmute':'Mute'}</button>
+          <input aria-label="Selected video volume" type="range" min="0" max="4" step="0.05" value={videoClip.volume??1} onChange={e=>commit(d=>clipVolume(d.imageLayers[selOk.i],+e.target.value),'vol-'+selOk.i)}/>
+          <output>{Math.round((videoClip.volume??1)*100)}%</output>
+          <button className="btn sm" onClick={()=>clipSoundAsMusic(videoClip)}>Extract audio</button>
+        </div>}
         <div className="ed-transport">
           <button className="btn sm ghost" onClick={() => { setTime(0); setPlaying(false); }} aria-label="Go to start" title="Back to start (Home)"><SkipBack size={20}/></button>
           <button className="btn sm" onClick={() => setPlaying(p => !p)} title="Play / pause (Space)" aria-label={playing?"Pause":"Play"} data-play="primary">{playing ? <Pause size={24} fill="currentColor"/> : <Play size={24} fill="currentColor"/>}</button>

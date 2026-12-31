@@ -1,3 +1,4 @@
+import {compactPreview,sheetURL} from './previewWarm';
 import {useEffect,useRef} from 'react';
 import {API} from '../templates/apiConfig';
 // Keep only two validated sheets for short repeat plays. Never cache a failed request.
@@ -5,9 +6,9 @@ const sheets=new Map();
 export default function TemplatePreview({t,ready,fail}){
  const canvas=useRef(null);
  useEffect(()=>{
-  const compact=!!navigator.connection?.saveData||navigator.deviceMemory<=4;
+  const compact=compactPreview();
   let alive=true,frameTimer,raf=0,last=-1,retryTimer,retried=false;
-  const url=API+'/templates/'+encodeURIComponent(t.id)+'/preview.jpg?rev=2&v='+encodeURIComponent(t.v??0)+(compact?'&size=compact':'');
+  const url=sheetURL(t);
   const hit=sheets.get(url);
   const cached=hit && performance.now()-hit.at<60000;
   const img=cached?hit.img:new Image();

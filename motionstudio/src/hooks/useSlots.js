@@ -15,7 +15,7 @@ import { guarded } from '../cache/crashGuard';
  *  - load(i, file) grows the array when i is past its end, so an extra can be loaded without the caller sizing anything
  *  - addExtras(files) puts each picture into the next free extra slot and returns the slot numbers it used
  */
-export function useSlots(count, fillLimit = count, { demo = false, extra = null } = {}) {
+export function useSlots(count, fillLimit = count, { demo = false, extra = null, cutOf = null } = {}) {
     const noDemoFrom = extra ? extra.base : Infinity;
     const demoFor = (i) => (demo && i < noDemoFrom ? demoSlot(i >= fillLimit ? i - fillLimit : i, i >= fillLimit) : null);
     const [slots, setSlots] = useState(() => Array.from({ length: count }, (_, i) => demoFor(i)));
@@ -62,12 +62,12 @@ export function useSlots(count, fillLimit = count, { demo = false, extra = null 
     const alive = useRef(true);
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
     const queue = useRef(Promise.resolve());
-    function load(i,f) {
-        const task = queue.current.then(() => alive.current && openSlot(i,f));
+    function load(i,f,source) {
+        const task = queue.current.then(() => alive.current && openSlot(i,f,source));
         queue.current = task.catch(() => false);
         return task;
     }
-    async function openSlot(i, f) {
+    async function openSlot(i, f, source) {
         f = await identifyPhoto(f);
         if (!isImageFile(f))
             return false;
@@ -77,7 +77,13 @@ export function useSlots(count, fillLimit = count, { demo = false, extra = null 
         });
         if (!alive.current) { bitmap.close(); return false; }
         setSlots(p => {
+            // A newer replacement may have decoded while this cutout was queued.
+            if (source && p[source.index]?.file !== source.file) { bitmap.close(); return p; }
             const n = [...p];
+            const cut = cutOf?.(i);
+            if (cut != null && n[cut] && (n[i]?.file || n[i]?.demo)) {
+                free(n[cut]); n[cut] = null;
+            }
             while (n.length <= i) n.push(demoFor(n.length)); // a slot past the end (extras): pad, never with demo images for extras
             free(n[i]); n[i] = { bitmap, url: URL.createObjectURL(f), file: f }; return n;
         });

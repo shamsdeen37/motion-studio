@@ -14,11 +14,11 @@ it('uses a preview sheet after hover intent and cancels on leave',()=>{
  act(()=>vi.advanceTimersByTime(240));expect(src).toContain('/clip/preview.jpg');
  fireEvent.pointerLeave(el,{pointerType:'mouse'});expect(document.querySelector('canvas')).toBeNull()
 });
-it('touch waits for Play, switches cards and offers retry after timeout',()=>{
+it('touch waits for Play, plays concurrent cards and offers retry after timeout',()=>{
  vi.useFakeTimers();mount();fireEvent.pointerEnter(screen.getByText('Clip',{selector:'strong'}),{pointerType:'touch'});
  act(()=>vi.advanceTimersByTime(300));expect(document.querySelector('canvas')).toBeNull();
  fireEvent.click(screen.getByLabelText('Play preview of Clip'));fireEvent.click(screen.getByLabelText('Play preview of Other'));
- expect(document.querySelectorAll('canvas')).toHaveLength(1);
+ expect(document.querySelectorAll('canvas')).toHaveLength(2);
  act(()=>vi.advanceTimersByTime(15000));expect(screen.getByLabelText('Retry preview of Other')).toBeTruthy()
 });
 it('opens the editor from the poster and keeps action buttons outside the link',()=>{

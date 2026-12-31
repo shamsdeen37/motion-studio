@@ -1,3 +1,4 @@
+import {NEW_CAT,newRow,selected} from '../templates/newlyAdded';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
@@ -59,7 +60,7 @@ export default function Explore() {
     if(sp.get('wishlist')==='1')return <div className="wrap sec ms3-explore"><h1>Wishlist</h1>
     <button className="btn ghost sm" onClick={()=>set({wishlist:null})}>Browse templates</button>
     <p>Saved in this browser on this device.</p>
-    {all.error?<p role="alert">Could not load the catalog. Try refreshing.</p>:!all.data?<p>Loading…</p>:favorites.length?<div className="grid">{favorites.map(t=><TemplateCard key={t.id} t={t}/>)}</div>:<p>Tap the heart on a template to save it here.</p>}</div>;
+    {all.error?<p role="alert">Could not load the catalog. Try refreshing.</p>:!all.data?<p>Loading…</p>:favorites.length?<div className="grid">{favorites.map((t,i)=><TemplateCard warm={i<5} key={t.id} t={t}/>)}</div>:<p>Tap the heart on a template to save it here.</p>}</div>;
     const groups = [];
     if (browsing && tax && all.data) {
         const known = tax.categories.filter(c => c.id !== 'trending'), ids = new Set(known.map(c => c.id));
@@ -67,20 +68,22 @@ export default function Explore() {
         groups.push({ id: '', title: 'More templates', items: all.data.items.filter(t => !ids.has(t.category)) });
     }
     const cats = tax ? tax.categories.filter(c => c.id !== 'trending' && counts.category[c.id]).map(c => [c.id, labelOf(c), counts.category[c.id]]) : [];
+    const newItems=selected(newRow(tax),all.data?.items??[]);
+    if(newItems.length)cats.unshift([NEW_CAT,'Newly Added',newItems.length]);
     const fests = tax ? tax.festivals.filter(f => counts.festival[f.id]).map(f => [f.id, labelOf(f), counts.festival[f.id]]) : [];
     const go = (n) => { set({ page: n }); top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     const active = KEYS.slice(0, 5).some(k => p[k]);
     const from = data && data.total ? (data.page - 1) * SIZE + 1 : 0;
 
     return (<div className="wrap sec ms3-explore" ref={top}>
-    <h1>Explore templates</h1><button className="btn ghost sm" onClick={()=>set({wishlist:'1'})}>♡ Wishlist ({favorites.length})</button>
+    <h1>{p.cat===NEW_CAT?'Newly Added':'Explore templates'}</h1><button className="btn ghost sm" onClick={()=>set({wishlist:'1'})}>♡ Wishlist ({favorites.length})</button>
     <label className="bigsearch"><Search size={18}/><input className="in" type="search" aria-label="Search templates" placeholder="Search by name, occasion or festival" value={q} onChange={e => setQ(e.target.value)}/></label>
     <Chips title="Category" items={cats} value={p.cat} onPick={v => set({ cat: v })}/>
     {fests.length > 0 && <Chips title="Festival" items={fests} value={p.fest} onPick={v => set({ fest: v })} allLabel="Any"/>}
     <div className="filters">
       <div className="seg">{[['', 'All'], ...(tax?.languages ?? []).map(l => [l.id, l.label])].map(([id, n]) => <button key={id} className={p.lang === id ? 'on' : ''} onClick={() => set({ lang: id })}>{n}{id && counts ? <small>{counts.lang[id] ?? 0}</small> : null}</button>)}</div>
       <select className="in" aria-label="Duration" value={p.dur} onChange={e => set({ dur: e.target.value })}><option value="">Any duration</option>{[15, 20, 30, 45, 60].map(d => <option key={d} value={d}>{d}s</option>)}</select>
-      <select className="in" aria-label="Sort templates" value={p.sort || 'trending'} onChange={e => set({ sort: e.target.value })}>{SORT_OPTIONS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+      <select className="in" aria-label="Sort templates" value={p.sort || 'trending'} onChange={e => set({ sort: e.target.value })}>{SORT_OPTIONS.map(([v, n]) => <option key={v} value={v}>{p.cat===NEW_CAT&&v==='trending'?'Selected order':n}</option>)}</select>
     </div>
 
     {(statusError||all.error)&&browsing&&<CatalogState error={statusError||all.error}/>}
@@ -89,7 +92,7 @@ export default function Explore() {
     {browsing&&!all.data&&!statusError&&!all.error&&<div className="ms3-skeletons" role="status" aria-label="Loading templates">{Array.from({length:5},(_,i)=><div key={i} className="card skel"/>)}</div>}
     {browsing ? groups.filter(g => g.items.length).map(g => <section key={g.id || 'more'} className="group">
       <header><h3>{g.title}</h3>{g.id && g.items.length > PER_GROUP && <button className="btn ghost sm" onClick={() => set({ cat: g.id })}>View all {g.items.length}</button>}</header>
-      <div className="grid">{g.items.slice(0, PER_GROUP).map(t => <TemplateCard key={t.id} t={t} tax={tax}/>)}</div>
+      <div className="grid">{g.items.slice(0, PER_GROUP).map((t,i) => <TemplateCard warm={i<5} key={t.id} t={t} tax={tax}/>)}</div>
     </section>) : <>
     <div className="resbar">
       <span>{error ? '' : data ? (data.total ? `Showing ${from}–${from + data.items.length - 1} of ${data.total}` : '0 templates') : 'Loading…'}</span>
@@ -98,7 +101,7 @@ export default function Explore() {
     {statusError&&<CatalogState error={statusError}/>}
     {!statusError&&data?.stale&&<CatalogState stale/>}
     <div className={'grid' + (loading && data ? ' busy' : '')}>
-      {data ? data.items.map(t => <TemplateCard key={t.id} t={t} tax={tax}/>) : !statusError&&Array.from({ length: 12 }, (_, i) => <div key={i} className="card skel"/>)}
+      {data ? data.items.map((t,i) => <TemplateCard warm={i<5} key={t.id} t={t} tax={tax}/>) : !statusError&&Array.from({ length: 12 }, (_, i) => <div key={i} className="card skel"/>)}
     </div>
     {data && data.total === 0 && <p style={{ color: 'var(--m)' }}>No templates match. Try another category, festival or language.</p>}
     {data && data.pages > 1 && <nav className="pager" aria-label="Pages">

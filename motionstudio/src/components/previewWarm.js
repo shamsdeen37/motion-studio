@@ -1,0 +1,52 @@
+import {API} from '../templates/apiConfig';
+
+export const compactPreview=()=>!!navigator.connection?.saveData||navigator.deviceMemory<=4;
+export const sheetURL=t=>API+'/templates/'+encodeURIComponent(t.id)+'/preview.jpg?rev=2&v='+encodeURIComponent(t.v??0)+(compactPreview()?'&size=compact':'');
+const queue=new Map(), warmed=new Map();
+let working=false, timer, started=0, count=0;
+function schedule(delay=250){
+ if(working||timer||!queue.size)return;
+ timer=setTimeout(()=>{timer=null;pump()},delay);
+}
+function pump(){
+ if(!queue.size||working)return;
+ if(document.hidden||document.readyState!=='complete')return schedule(750);
+ if(navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType||''))return;
+ const now=Date.now();
+ if(now-started>=60000){started=now;count=0}
+ // Leave server capacity for explicit playback. Only one speculative fetch at a time.
+ if(count>=18)return schedule(Math.max(500,60000-(now-started)));
+ const [url]=queue.keys();
+ queue.delete(url);
+ if(now-(warmed.get(url)??0)<90000)return schedule();
+ const img=new Image();
+ working=true;count++;
+ const done=()=>{
+    clearTimeout(timeout);img.onload=img.onerror=null;working=false;schedule(400);
+ };
+ const timeout=setTimeout(()=>{img.removeAttribute('src');done()},12000);
+ img.onload=()=>{
+    warmed.set(url,Date.now());
+    if(warmed.size>80)warmed.delete(warmed.keys().next().value);
+    done();
+ };
+ img.onerror=done;
+ img.fetchPriority='low';img.decoding='async';img.src=url;
+}
+export function warmCard(node,t){
+ if(!API||!node||navigator.connection?.saveData||typeof IntersectionObserver==='undefined')return;
+ const url=sheetURL(t), token={};
+ function remove(){
+    const clients=queue.get(url);
+    if(clients?.delete(token)&&!clients.size)queue.delete(url);
+ }
+ const observer=new IntersectionObserver(([entry])=>{
+    if(!entry.isIntersecting)return remove();
+    if(!queue.has(url))queue.set(url,new Set());
+    queue.get(url).add(token);
+    schedule();
+ },{rootMargin:'450px 1300px'});
+ // A horizontal strip clips its fourth and fifth cards on phones. Observe the row.
+ observer.observe(node.closest?.('.ms3-strip,.grid')??node);
+ return ()=>{observer.disconnect();remove()};
+}

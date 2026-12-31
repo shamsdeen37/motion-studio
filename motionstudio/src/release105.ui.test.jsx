@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+import {it,vi,expect,afterEach} from 'vitest';
+import {fireEvent,render,screen,cleanup,renderHook,act} from '@testing-library/react';
+import {HomeOrder} from './pages/HomeRows';
+import {queryItems} from './templates/catalog';
+import {NEW_CAT} from './templates/newlyAdded';
+import {clipVolume,detachClip} from './editor/clipAudio';
+import {AdSlot} from './components/Sponsor';
+import {warmCard} from './components/previewWarm';
+import {useSlots} from './hooks/useSlots';
+vi.mock('./templates/apiConfig',()=>({API:'https://example.invalid/api'}));
+vi.mock('./media/phonePhotos',()=>({identifyPhoto:async x=>x,classifyMedia:()=> 'image'}));
+vi.mock('./media/formats',()=>({photoLimit:()=>100,isImageFile:()=>true,toUsableImage:async f=>f}));
+vi.mock('./cache/crashGuard',()=>({guarded:(_,fn)=>fn()}));
+afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals();vi.unstubAllEnvs()});
+const items=['a','b','c','d'].map((id,i)=>({id,name:id,category:'love',status:i===3?'draft':'approved',added:id,tags:[]}));
+it('saves only selected live templates in order and keeps their original categories',()=>{
+ const save=vi.fn();
+ render(<HomeOrder items={items} taxonomy={{categories:[],festivals:[]}} onSave={save}/>);
+ fireEvent.change(screen.getByLabelText('Add row'),{target:{value:'newly-added'}});
+ const picker=screen.getAllByLabelText('Add template').at(-1);
+ expect([...picker.options].map(o=>o.value)).not.toContain('d');
+ for(const value of ['a','b'])fireEvent.change(picker,{target:{value}});
+ fireEvent.click(screen.getByText('Save home page'));
+ const taxonomy=save.mock.calls[0][0];
+ const row=taxonomy.homeRows.at(-1);
+ expect(row.order).toBe('manual');
+ expect(row.ids).toEqual(['a','b']);
+ row.ids.push('missing','a','d');
+ expect(queryItems(items,{cat:NEW_CAT},taxonomy).items.map(t=>t.id)).toEqual(['a','b']);
+ expect(queryItems(items.slice(0,3),{cat:'love'},taxonomy).total).toBe(3);
+ expect(queryItems(items,{cat:NEW_CAT,q:'b'},{...taxonomy,festivals:[]}).total).toBe(1);
+});
+it('detaches the trimmed audio and restores pre-mute gain',()=>{
+ const l={vid:'one',start:2,end:5,offset:3,speed:1.5,volume:0.65};
+ const d={imageLayers:[l]};
+ detachClip(d,0,{src:'file1',fileDuration:12});
+ expect(l.volume).toBe(0);
+ expect(d.audioClips[0]).toMatchObject({start:2,end:5,offset:3,speed:1.5,volume:0.65});
+ clipVolume(l,l.restoreVolume);
+ expect(l.volume).toBe(.65);
+});
+it('only displays configured HTTPS sponsorships in the gallery',()=>{
+ vi.stubEnv('VITE_SPONSOR_NAME','Example');
+ vi.stubEnv('VITE_SPONSOR_URL','http://example.com');
+ const {rerender}=render(<AdSlot label="Home gallery"/>);
+ expect(screen.queryByRole('link')).toBeNull();
+ vi.stubEnv('VITE_SPONSOR_URL','https://example.com');
+ rerender(<AdSlot label="Below preview"/>);
+ expect(screen.queryByRole('link')).toBeNull();
+ rerender(<AdSlot label="Home gallery"/>);
+ expect(screen.getByRole('link').rel).toContain('sponsored');
+});
+it('warms a shared sheet once across rows with low priority',()=>{
+ vi.useFakeTimers();
+ const requests=[];
+ vi.stubGlobal('Image',class{set src(v){requests.push([this,v])}});
+ vi.stubGlobal('IntersectionObserver',class{constructor(fn){this.fn=fn}observe(){this.fn([{isIntersecting:true}])}disconnect(){}});
+ const close=[1,2].map(()=>warmCard({},items[0]));
+ vi.advanceTimersByTime(500);
+ expect(requests).toHaveLength(1);expect(requests[0][0].fetchPriority).toBe('low');
+ requests[0][0].onload();close.forEach(fn=>fn());
+});
+it('clears a paired cutout on replacement and rejects late results from the old file',async()=>{
+ vi.stubGlobal('createImageBitmap',async()=>({close:vi.fn()}));
+ vi.stubGlobal('URL',{createObjectURL:()=> 'blob:test',revokeObjectURL:vi.fn()});
+ const {result}=renderHook(()=>useSlots(2,1,{cutOf:i=>i===0?1:null}));
+ const old={},next={};
+ const load=(...args)=>act(async()=>{await result.current.load(...args)});
+ await load(0,old);await load(1,{});await load(0,next);
+ expect(result.current.slots[1]).toBeNull();
+ await load(1,{},{index:0,file:old});
+ expect(result.current.slots[1]).toBeNull();
+ await load(1,{},{index:0,file:next});
+ expect(result.current.slots[1]?.file).toBeTruthy();
+});

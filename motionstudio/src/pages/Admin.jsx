@@ -1,3 +1,4 @@
+import CardMusic from './CardMusic';
 import Published from './Published';
 import SoundPicker from './SoundPicker';
 import {initialTags,setSong} from './soundtrack';
@@ -175,6 +176,7 @@ export default function Admin() {
     return <AdminSession key={epoch}/>;
 }
 function AdminSession() {
+    const [musicTarget,showMusic]=useState(null);
     const [prelook,setPrelook] = useState(null);
     const [draftKeyForAccount]=useState(draftListKey);
     const nav = useNavigate();
@@ -386,8 +388,29 @@ function AdminSession() {
 
     const T = withDefaults(data?.taxonomy), byId = new Map((data?.items ?? []).map(t => [t.id, t]));
     const reviewIds = (data?.items ?? []).filter(t => t.status === 'review').map(t => t.id);
+    const saveDraftSong=async(draft,body)=>{
+        const [checked]=await checkMany([{...draft,text:pretty(body)}]);
+        if(!checked.check?.ok)throw Error(checked.check?.errors?.join(' ')||'Check the draft and try again.');
+        setDrafts(all=>all.map(d=>d.key===draft.key?checked:d));
+        setNote('Music saved to the local draft. Upload when ready.');
+    };
+    const saveCardSong=async id=>{
+        if(cur?.kind==='live'&&cur.id===id){setLive(null);setCur(null)}
+        await wrote();
+        setNote('Template music saved. Review status unchanged.');
+    };
+    const cardSong=t=>{
+        if(cur?.kind==='live'&&cur.id===t.id){
+            setNote('Details are open. Use Template music there, or close Details first.',true);
+            focusEditor();return;
+        }
+        showMusic(t);
+    };
     const actions = (t) => {
-        const download = <button className="btn sm" disabled={busy} onClick={()=>setPrelook(t)}>Download video</button>;
+        const download = <>
+          {t.status!=='approved'&&<button type="button" className="btn sm em-card-action" disabled={busy} onClick={()=>setPrelook(t)}>Preview</button>}
+          {(!isCreator||t.status==='draft')&&<button type="button" className="btn sm em-card-action" disabled={busy} onClick={()=>cardSong(t)}>♫ Music</button>}
+          <button className="btn sm" disabled={busy} onClick={()=>setPrelook(t)}>Download video</button></>;
         const edit = <><Link className="btn sm" to={`/editor/${t.id}?admin=1`}><Eye size={13}/> Visual edit</Link><button className="btn ghost sm" onClick={() => openLive(t.id)}><Pencil size={13}/> Details & music</button></>;
         const copy = <button className="btn ghost sm" title="Copy as a new draft" aria-label="Copy as a new draft" onClick={() => copyAsDraft(t.id)}><Copy size={13}/></button>;
         const del = <button className="btn ghost sm" title="Delete" aria-label="Delete" onClick={() => remove(t.id)}><Trash2 size={13}/></button>;
@@ -411,6 +434,7 @@ function AdminSession() {
     const okCount = drafts.filter(d => d.check?.ok).length;
 
     return (<div className="wrap sec adm">
+      {musicTarget&&<CardMusic target={musicTarget} close={()=>showMusic(null)} onDraft={saveDraftSong} onSaved={saveCardSong}/>}
       {prelook && <PrelookDownload item={prelook} onClose={()=>setPrelook(null)}/>}
       <header className="adm-head">
         <h2>{isCreator ? 'Creator studio' : 'Template admin'} {user && <small className="adm-muted" style={{ fontSize: 14 }}>{user.displayName}</small>}</h2>
@@ -450,16 +474,19 @@ function AdminSession() {
           {drafts.length - okCount > 0 && <span style={{ fontSize: 13, color: BAD }}>{drafts.length - okCount} need fixing</span>}
         </div>
         {drafts.map(d => { const c = d.check, id = c?.id ?? '', sel = cur?.kind === 'draft' && cur.key === d.key, name = tryParse(d.text)[0]?.name ?? id; return (
-          <div key={d.key} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 4px', borderTop: '1px solid rgba(128,128,128,.25)', background: sel ? 'rgba(139,92,246,.10)' : undefined }}>
+          <div key={d.key} style={{ flexWrap:"wrap", display: 'flex', gap: 10, alignItems: 'center', padding: '8px 4px', borderTop: '1px solid rgba(128,128,128,.25)', background: sel ? 'rgba(139,92,246,.10)' : undefined }}>
             <span title={c ? (c.ok ? 'Ready' : c.errors.join('\n')) : 'Checking…'} style={{ width: 10, height: 10, borderRadius: 9, flex: 'none', background: !c ? 'gray' : c.ok ? OK : BAD }}/>
             <div style={{ flex: 1, minWidth: 0 }}>
               <b>{name || '(unnamed)'}</b> <small style={{ color: 'var(--m)' }}>{d.source}</small><br/>
               <small style={{ color: !c ? 'var(--m)' : c.ok ? (idCount[id] > 1 ? WARN : 'var(--m)') : BAD }}>
                 {!c ? 'checking…' : !c.ok ? `${c.errors.length} problem${c.errors.length > 1 ? 's' : ''}: ${c.errors[0]}` : idCount[id] > 1 ? 'Same id appears twice in this list — the later one wins' : byId.get(id)?.status === 'approved' ? isCreator ? 'This id is already live — you cannot replace it. Rename it.' : 'Will REPLACE the live template with this id (it stays live)' : byId.has(id) ? isCreator ? 'Will replace your saved copy of this template' : 'Will replace the copy in the review queue' : isCreator ? 'New template → saved as a draft' : 'New template → goes to the review queue'}
                 {c?.ok && c.warnings?.length ? ` · ⚠ ${c.warnings.length} warning${c.warnings.length > 1 ? 's' : ''}` : ''}</small></div>
+            <div className="em-draft-actions">
+            <button type="button" className="btn sm" disabled={busy||!c?.ok} onClick={()=>setPrelook({id,name,localBody:tryParse(d.text)[0]})}>Preview</button>
+            <button type="button" className="btn sm" disabled={busy||!c?.ok} onClick={()=>showMusic({draft:d,name,body:tryParse(d.text)[0]})}>♫ Music</button>
             <button className="btn ghost sm" onClick={() => { setCur({ kind: 'draft', key: d.key }); focusEditor(); }}><Pencil size={13}/> Edit</button>
             <button className="btn ghost sm" onClick={() => preview(d, d.key)} title="Edit in the real editor; save sends it back to this list"><Eye size={13}/> Visual edit</button>
-            <button className="btn ghost sm" onClick={() => dropDraft(d.key)} title="Remove from list"><Trash2 size={13}/></button>
+            <button className="btn ghost sm" onClick={() => dropDraft(d.key)} title="Remove from list"><Trash2 size={13}/></button></div>
           </div>); })}
       </div>}
 

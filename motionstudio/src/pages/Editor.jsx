@@ -1,3 +1,4 @@
+import MediaWait from '../components/MediaWait';
 import {SongDialog} from './SoundPicker';
 import {setSong} from './soundtrack';
 import {countSite} from '../hooks/audience';
@@ -225,6 +226,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const [query, setQuery] = useSearchParams();
     const onTemplatePage = !admin && !studio && query.get('edit') !== '1'; // ?edit=1 keeps the editor open after a refresh
     const [help,setHelp]=useState(false);
+    const [importState,showImport]=useState(null);
+    const importing=useRef(false);
     const [showSong,pickSong]=useState(false);
     const { project: tpl, commit, begin, end, undo, redo, reset, canUndo, canRedo, edited } = useProject(base, { saved: saved_?.project });
     const sm = useMemo(() => slotMap(base.requiredImages), [base.requiredImages]); // where every picture lives: photos, cutouts, extras
@@ -1171,7 +1174,13 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             } catch (e) { setMsg(e.message); }
         };
         // several photos and videos at once, starting at the tapped spot; videos take the video spots first
-        const onFiles = async (files, from = 0) => {
+        const onFiles = async (files, from = 0, single = null) => {
+            if(!files.length||importing.current)return;
+            importing.current=true;
+            setPlaying(false);
+            showImport({done:0,total:files.length});
+            try{
+            if(single){await single(from,files[0]);return}
             files = await classifyMedia(files);
             const free = items.map((_, k) => (from + k) % items.length);
             const take = (ok) => { const n = free.find(ok); if (n !== undefined) free.splice(free.indexOf(n), 1); return n; };
@@ -1179,11 +1188,18 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             let skipped = 0;
             const plan = videoFiles.map(f => [(files.length > 1 ? take(n => items[n].note) : undefined) ?? take(n => items[n].canVideo), f, onVideo]);
             for (const f of files.filter(isImageFile)) plan.push([take(n => items[n].canPhoto), f, onPhoto]);
-            for (const [n, f, run] of plan) { if (n === undefined) skipped++; else await run(n, f); }
+            let done=0;
+            for (const [n, f, run] of plan) {
+                if (n === undefined) skipped++; else await run(n, f);
+                showImport({done:++done,total:plan.length});
+            }
             if (skipped) setMsg(`${skipped} file${skipped > 1 ? 's' : ''} had no spot left.`);
+            }catch{setMsg('Could not import the selected media. Please try again.')}
+            finally{importing.current=false;showImport(null)}
         };
         const closeGate = () => { setGate(null); setTime(0); setPlaying(true); }; // show the finished video
         return <>
+        <MediaWait progress={importState||adding} cut={busyCount?cutLabel(Object.values(cutJobs).find(j=>j.phase!=='queued')??Object.values(cutJobs)[0])+' · '+busyCount+' remaining':''}/>
         {gate && base.requiredImages > 0 && <EntryGate step={gate} name={base.name} template={base} adding={adding} onFillRest={fillRest} slots={slots.slice(0, base.requiredImages)} cutTotal={cutTotal} cutDone={cutDone}
             cutLabel={busyCount ? cutLabel(Object.values(cutJobs).find(j => j.phase !== 'queued') ?? Object.values(cutJobs)[0]) : ''}
             reel={base.reel} music={tpl.audio || tpl.audioClips?.length} status={err ?? msg} onImport={(file, track, cut) => importAudio(file, track, cut, true)} onClose={closeGate}
@@ -1196,8 +1212,8 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
                 await putProject({ id: `${templateRecordId(base.id)}:${p}`, name, templateId: base.id, updated: Date.now(), project: base, files: { images: [] } }).catch(() => { });
                 setQuery({ p });
             }} reel={base.reel} items={items} stage={{ tpl, sources: stageSources, time, fontTick: fontTick + videos.tick }}
-            playing={playing} setPlaying={setPlaying} onPhoto={onPhoto} onPhotos={onFiles}
-            onVideo={onVideo} onMusic={(file, track, cut) => importAudio(file, track, cut, true)} music={(tpl.audioClips ?? []).find(c => String(c.id).startsWith('music'))?.name ?? tpl.audio?.name}
+            playing={playing} setPlaying={setPlaying} onPhoto={(i,file)=>onFiles([file],i,onPhoto)} onPhotos={onFiles}
+            onVideo={(i,file)=>onFiles([file],i,onVideo)} onMusic={(file, track, cut) => importAudio(file, track, cut, true)} music={(tpl.audioClips ?? []).find(c => String(c.id).startsWith('music'))?.name ?? tpl.audio?.name}
             ready={restored && items.every(x => x.filled)} busy={busyCount > 0} prog={prog} url={url} fileName={`${tpl.id}-${out.res??Math.min(tpl.width,tpl.height)}p-${out.fps??tpl.fps}fps-${out.quality??"high"}.${extension}`}
             out={out} changeOut={v=>{setOut(v);setUrl(null)}} onExport={doExport} onCancel={() => abort.current?.abort()} onEdit={() => { setPlaying(false); setQuery(q => { q.set('edit', '1'); return q; }); }} status={err ?? msg} saved={saved}/>
         </>;

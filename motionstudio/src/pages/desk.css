@@ -21,3 +21,15 @@
 @media(max-width:700px){.adm .adm-nav{flex-wrap:nowrap;overflow:auto}.adm .adm-head{align-items:start;flex-wrap:wrap;gap:10px}.adm .adm-head>div{flex-wrap:wrap}.em-gallery{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}.em-track audio{flex-basis:100%}}
 .lib-thumb .pulse-frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#111}
 .lib-thumb .em-play{position:absolute;bottom:8px;right:8px;border-radius:50%;background:#111d;color:#dcff54;width:38px;height:38px;border:1px solid #fff5;cursor:pointer;font-size:15px}
+.adm .lib-thumb .pulse-frame{opacity:1;pointer-events:none;z-index:1}
+.adm .lib-thumb .em-play,.adm .lib-thumb .st{z-index:2}
+.adm .lib-thumb .em-play{background:#101013dc}
+.em-card-music{margin:auto;overflow:auto;overscroll-behavior:contain}
+.em-card-music fieldset{border:0;min-width:0;margin:0;padding:0}
+.em-card-music footer{position:sticky;bottom:0;background:#17171b;padding-top:12px;border-top:1px solid #ffffff26;overflow-wrap:anywhere}
+.em-card-music p{color:#c6c6cf;font-size:14px}
+.em-card-music p[role=alert]{color:#ffbfbf}
+.em-card-music .em-prelook{color:white}
+.em-draft-actions{display:flex;flex-wrap:wrap;gap:6px}
+.adm .lib-actions .em-card-action{border:1px solid #ffffff30;background:#ffffff0a;color:#dcff54}
+@media(max-width:700px){.em-draft-actions{width:100%}.em-draft-actions button{flex:1 1 auto}.em-card-music .em-tools button{min-height:40px}}

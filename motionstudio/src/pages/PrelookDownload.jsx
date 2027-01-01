@@ -2,12 +2,12 @@ import {useEffect,useRef,useState} from 'react';
 import {call} from './adminApi';
 import './prelook.css';
 
-export default function PrelookDownload({item,onClose}) {
+export default function PrelookDownload({item,onClose,initialSound=false}) {
  const dialog=useRef(null);
  const [percent,setPercent]=useState(0);
  const [file,setFile]=useState(null);
  const [error,setError]=useState('');
- const [sound,setSound]=useState(false);
+ const [sound,setSound]=useState(initialSound);
  const [attempt,retry]=useState(0);
  useEffect(()=>{
     const node=dialog.current;
@@ -19,7 +19,7 @@ export default function PrelookDownload({item,onClose}) {
     let url;
     async function run(){
         const [{body},{renderPrelook}]=await Promise.all([
-            item.publicPreview?import('../templates/catalog').then(async m=>({body:await m.getTemplateBody(item.id)})):call('/admin/templates/'+encodeURIComponent(item.id)),import('./prelookVideo')
+            item.localBody?{body:item.localBody}:item.publicPreview?import('../templates/catalog').then(async m=>({body:await m.getTemplateBody(item.id)})):call('/admin/templates/'+encodeURIComponent(item.id)),import('./prelookVideo')
         ]);
         signal.throwIfAborted();
         const blob=await renderPrelook(body,signal,({frame,total})=>{

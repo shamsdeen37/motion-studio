@@ -79,6 +79,8 @@ app.use((req,res,next)=>{
  return small(req,res,next);
 });
 assignments(app,auth,adminOnly,h);
+import {audience} from './audience.mjs';
+audience(app,S.pool,admin,h,trusted);
 reports(app,S.pool,admin,h,throttle);
 const fails = new Map(); // "ip" or "user:name" -> { n, until }
 setInterval(() => { const now = Date.now(); for (const [k, v] of fails) if (now > v.until) fails.delete(k); }, 10 * 60_000).unref();
@@ -311,7 +313,7 @@ app.put('/api/admin/templates/:id', auth, h(async (req, res) => {
     if (r.errors) return res.status(422).json({ error: r.errors.join(' '), errors: r.errors });
     const miss = await M.missing(r.body);
     if (miss.length) return res.status(422).json({ error: miss.join(' '), errors: miss });
-    await S.saveTemplates([r], ex.status, ex.createdBy, !isAdmin(req.user));
+    await S.saveTemplates([r], ex.status, ex.createdBy, !isAdmin(req.user),req.body.expectedVersion);
     if (ex.status === 'approved') warmPreviews([ex.id]);
     let status = ex.status;
     if (!isAdmin(req.user) && ex.status === 'review') { await S.setStatus([ex.id], 'draft'); status = 'draft'; }

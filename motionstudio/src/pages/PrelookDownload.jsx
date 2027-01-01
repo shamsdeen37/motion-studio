@@ -7,6 +7,7 @@ export default function PrelookDownload({item,onClose}) {
  const [percent,setPercent]=useState(0);
  const [file,setFile]=useState(null);
  const [error,setError]=useState('');
+ const [sound,setSound]=useState(false);
  const [attempt,retry]=useState(0);
  useEffect(()=>{
     const node=dialog.current;
@@ -18,12 +19,12 @@ export default function PrelookDownload({item,onClose}) {
     let url;
     async function run(){
         const [{body},{renderPrelook}]=await Promise.all([
-            call('/admin/templates/'+encodeURIComponent(item.id)),import('./prelookVideo')
+            item.publicPreview?import('../templates/catalog').then(async m=>({body:await m.getTemplateBody(item.id)})):call('/admin/templates/'+encodeURIComponent(item.id)),import('./prelookVideo')
         ]);
         signal.throwIfAborted();
         const blob=await renderPrelook(body,signal,({frame,total})=>{
             if(!signal.aborted)setPercent(Math.min(99,Math.floor(frame*100/total)));
-        });
+        },sound);
         signal.throwIfAborted();
         url=URL.createObjectURL(blob);
         const ext=blob.type==='video/webm'?'webm':'mp4';
@@ -31,10 +32,11 @@ export default function PrelookDownload({item,onClose}) {
     }
     run().catch(e=>{if(!signal.aborted)setError(e.message||'Could not prepare video.')});
     return ()=>{controller.abort();if(url)URL.revokeObjectURL(url)};
- },[item.id,attempt]);
+ },[item.id,attempt,sound]);
  return <dialog className="em-prelook" ref={dialog} aria-labelledby="em-video-title" onCancel={onClose}>
     <h3 id="em-video-title">{item.name}</h3>
-    <p>Full-length silent preview with EditMinute sample images. Video slots use still images.</p>
+    <p>Full-length preview with EditMinute sample images. Video slots use still images.</p>
+    <label><input type="checkbox" checked={sound} onChange={e=>{setError('');setPercent(0);setFile(null);setSound(e.target.checked)}}/> Include library music I have rights to use</label>
     {error?<p role="alert">{error}</p>:file?<video src={file.url} controls playsInline aria-label="Finished preview"/>:
     <div role="status">Preparing video · {percent}%<progress aria-label="Export progress" max="100" value={percent}/></div>}
     <footer>

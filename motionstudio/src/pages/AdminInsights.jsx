@@ -1,3 +1,4 @@
+import {Audience} from './Audience';
 import { useEffect, useState } from 'react';
 import { call } from './adminApi';
 
@@ -15,7 +16,7 @@ function Ranked({ title, data }) {
 }
 const totals = (list, key, val) => Object.entries(list.reduce((m, r) => ({ ...m, [key(r)]: (m[key(r)] ?? 0) + val(r) }), {}));
 
-export function Analytics({ items, isAdmin, initial = '' }) {
+export function Analytics({ items, isAdmin, fullAdmin=isAdmin, initial = '' }) {
     const [range, setRange] = useState(30), [id, setId] = useState(initial), [d, setD] = useState(null), [err, setErr] = useState('');
     useEffect(() => { setD(null); setErr(''); call(`/admin/analytics?days=${range}&id=${encodeURIComponent(id)}`).then(setD).catch(e => setErr(e.message)); }, [range, id]);
     const seen = new Map((d?.templates ?? []).map(r => [r.id, r]));
@@ -24,8 +25,10 @@ export function Analytics({ items, isAdmin, initial = '' }) {
     return (<div className="ins">
         <div className="lib-bar">
             <select className="in" aria-label="Template" value={id} onChange={e => setId(e.target.value)}><option value="">All templates</option>{items.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-            <select className="in" aria-label="Period" value={range} onChange={e => setRange(+e.target.value)}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select>
+            <select className="in" aria-label="Period" value={range} onChange={e => setRange(+e.target.value)}><option value={1}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select>
         </div>
+        {fullAdmin && !id && <Audience key={range} range={range}/>}
+        <h3>Template opens</h3>
         {err ? <p className="err">{err}</p> : !d ? <p className="adm-muted">Loading…</p> : <>
             <div className="stats-row"><div><strong>{d.views}</strong>Views</div><div><strong>{d.users}</strong>Users</div></div>
             <div className="charts">

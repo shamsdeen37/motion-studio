@@ -1,3 +1,6 @@
+import Published from './Published';
+import SoundPicker from './SoundPicker';
+import {initialTags,setSong} from './soundtrack';
 import PrelookDownload from './PrelookDownload';
 import '../fonts.js';
 import {Storage} from './LibraryStats';
@@ -70,7 +73,9 @@ function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
     const words = [obj?.name, item.meta.hook, ...texts.map(l => l.text)].filter(Boolean);
     const sig = words.join('\n'), auto = useRef(null);
     const fill = (force) => {
-        const next = suggest(words, T), prev = force ? { tags: [] } : auto.current.prev, meta = { ...item.meta };
+        const next = suggest(words, T);
+        next.tags=initialTags('',obj,item.meta.hook,T,suggest).split(', ').filter(Boolean);
+        const prev = force ? { tags: [] } : auto.current.prev, meta = { ...item.meta };
         const free = (k) => !meta[k] || meta[k] === 'general' || meta[k] === prev[k];
         for (const k of ['category', 'festival']) if (next[k] !== prev[k] && free(k)) meta[k] = next[k] || (k === 'category' ? 'general' : '');
         const kept = splitTags(meta.tags).filter(t => !prev.tags.includes(t) || next.tags.includes(t));
@@ -85,10 +90,11 @@ function TemplateForm({ item, T, onPatch, actions, canFeature = true }) {
         else if (auto.current.sig === sig) return;
         auto.current.sig = sig;
         // saved choices are not touched just by opening a template
-        if (!first || ((!m.category || m.category === 'general') && !m.festival && !m.tags)) fill(false);
+        if (!first || (!item.status && (!m.category || m.category === 'general') && !m.festival)) fill(false);
     }, [obj?.id, sig, !!T]);
 
     return (<div className="tf">
+        {obj&&<SoundPicker key={obj.id} body={obj} onSelect={song=>edit(d=>setSong(d,song))}/>}
       <div className="tf-col">
         <section className="tf-card"><h4>Details</h4>
         <label style={field}>Name<input className="in" value={obj?.name ?? ''} disabled={!obj} onChange={e => edit(o => { o.name = e.target.value; })}/></label>
@@ -273,7 +279,7 @@ function AdminSession() {
     const addTexts = (texts) => guard(async () => {
         const fresh = [], errs = [];
         for (const [name, t] of texts) {
-            try { const { drafts: ds, skipped } = toDrafts(parseLoose(t), name); fresh.push(...ds.map(withAutoId)); if (skipped) errs.push(`${name}: skipped ${skipped} item(s) that are not template objects.`); }
+            try { const { drafts: ds, skipped } = toDrafts(parseLoose(t), name); fresh.push(...ds.map(withAutoId).map(d=>({...d,meta:{...d.meta,tags:initialTags(d.meta.tags,tryParse(d.text)[0],d.meta.hook,T,suggest)}}))); if (skipped) errs.push(`${name}: skipped ${skipped} item(s) that are not template objects.`); }
             catch (e) { errs.push(`${name}: not valid JSON (${e.message})`); }
         }
         const checked = fresh.length ? await checkMany(fresh) : [];
@@ -324,7 +330,7 @@ function AdminSession() {
     const newFromScratch = () => guard(async () => {
         const p = new URLSearchParams({ name: scratch.name.trim() || 'New template', format: scratch.format, duration: String(scratch.duration), photos: String(scratch.photos) });
         const r = await call(`/admin/blank?${p}`);
-        const [d] = await checkMany([withAutoId({ key: uid(), source: 'from scratch', meta: metaFrom({}, r.body), text: pretty(r.body), check: null })]);
+        const [d] = await checkMany([withAutoId({ key: uid(), source: 'from scratch', meta: {...metaFrom({},r.body),tags:initialTags('',r.body,'',T,suggest)}, text: pretty(r.body), check: null })]);
         setDrafts(ds => [...ds, d]); setCur({ kind: 'draft', key: d.key }); setResults(null); focusEditor();
     });
     const unpublish = (id) => { if (confirm(`Hide "${id}" from visitors and move it back to review?`)) setStatus([id], 'review'); };
@@ -336,14 +342,16 @@ function AdminSession() {
 
     // ---- 3. edit templates that are already live
     const openLive = (id) => guard(async () => {
+        setTab('library');
         if(!cur)priorY.current=window.scrollY;
         const t = await call(`/admin/templates/${id}`);
-        setLive({ id, status: t.status, meta: metaFrom(t.meta, t.body), text: pretty({ ...t.body, id }), check: null }); setCur({ kind: 'live', id }); focusEditor();
+        setLive({ id, v:t.v, status: t.status, meta: metaFrom(t.meta, t.body), text: pretty({ ...t.body, id }), check: null }); setCur({ kind: 'live', id }); focusEditor();
     });
     const saveLive = () => guard(async () => {
         const [body, err] = tryParse(live.text); if (err) throw new Error('Template JSON is not valid JSON.');
-        const r = await call(`/admin/templates/${live.id}`, { method: 'PUT', body: { meta: live.meta, body } });
-        await wrote(); if (r.status) setLive(l => (l ? { ...l, status: r.status } : l)); const tail = isCreator ? ' It is saved as a draft — press “Send to review” when it is ready.' : live.status === 'review' ? ' It is still in review — visitors can’t see it until you approve it.' : ' Visitors see it within a few minutes.';
+        const r = await call(`/admin/templates/${live.id}`, { method: 'PUT', body: { meta: live.meta, body, expectedVersion:live.v } });
+        const updated=await call('/admin/templates/'+live.id);
+        await wrote(); if (r.status) setLive(l => (l?.id===live.id ? { ...l, v:updated.v,status: r.status } : l)); const tail = isCreator ? ' It is saved as a draft — press “Send to review” when it is ready.' : live.status === 'review' ? ' It is still in review — visitors can’t see it until you approve it.' : ' Visitors see it within a few minutes.';
         setNote(r.warnings?.length ? `Saved with warnings: ${r.warnings.join(' ')}${tail}` : `Saved.${tail}`);
     });
     const copyAsDraft = (id) => guard(async () => {
@@ -380,7 +388,7 @@ function AdminSession() {
     const reviewIds = (data?.items ?? []).filter(t => t.status === 'review').map(t => t.id);
     const actions = (t) => {
         const download = <button className="btn sm" disabled={busy} onClick={()=>setPrelook(t)}>Download video</button>;
-        const edit = <><Link className="btn sm" to={`/editor/${t.id}?admin=1`}><Eye size={13}/> Visual edit</Link><button className="btn ghost sm" onClick={() => openLive(t.id)}><Pencil size={13}/> Details</button></>;
+        const edit = <><Link className="btn sm" to={`/editor/${t.id}?admin=1`}><Eye size={13}/> Visual edit</Link><button className="btn ghost sm" onClick={() => openLive(t.id)}><Pencil size={13}/> Details & music</button></>;
         const copy = <button className="btn ghost sm" title="Copy as a new draft" aria-label="Copy as a new draft" onClick={() => copyAsDraft(t.id)}><Copy size={13}/></button>;
         const del = <button className="btn ghost sm" title="Delete" aria-label="Delete" onClick={() => remove(t.id)}><Trash2 size={13}/></button>;
         const chart = <button className="btn ghost sm" onClick={() => { setStat(t.id); setTab('analytics'); }}>Analytics</button>;
@@ -397,7 +405,7 @@ function AdminSession() {
             <button className="btn ghost sm" title="Featured" aria-label="Featured" aria-pressed={!!t.featured} onClick={() => toggleFeatured(t)}><Star size={13} fill={t.featured ? 'currentColor' : 'none'}/></button>{chart}{copy}{del}
         </>;
     };
-    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ...(isCreator ? [['analytics', 'Analytics']] : []), ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(!isCreator ? [['analytics', 'Analytics'], ['creators', 'Creators']] : []), ...(!isCreator && can(user, 'categories') ? [['home', 'Home page']] : []),
+    const tabs = [['library', isCreator ? 'My templates' : 'Templates'], ['published','Published'], ...(isCreator ? [['analytics', 'Analytics']] : []), ['add', drafts.length ? `Add new (${drafts.length})` : 'Add new'], ...(!isCreator ? [['analytics', 'Analytics'], ['creators', 'Creators']] : []), ...(!isCreator && can(user, 'categories') ? [['home', 'Home page']] : []),
         ...(['admin','creator'].includes(user?.role)?[['assignments','Assignments']]:[]), ...(user?.role === 'admin' ? [['team', 'Team'],['reports','Reports']] : []), ...(can(user, 'music') ? [['music', 'Music']] : []), ...(can(user, 'categories') ? [['filters', 'Categories']] : [])];
     const idCount = drafts.reduce((m, d) => (d.check?.ok ? (m[d.check.id] = (m[d.check.id] ?? 0) + 1, m) : m), {});
     const okCount = drafts.filter(d => d.check?.ok).length;
@@ -408,10 +416,12 @@ function AdminSession() {
         <h2>{isCreator ? 'Creator studio' : 'Template admin'} {user && <small className="adm-muted" style={{ fontSize: 14 }}>{user.displayName}</small>}</h2>
         <div style={{ display: 'flex', gap: 8 }}><button className="btn ghost sm" onClick={() => setShowPw(v => !v)}>Change password</button><button className="btn ghost sm" onClick={logout}>Log out</button></div>
       </header>
+      {isCreator&&data&&<div className="stats-row">{[['draft','Drafts'],['review','In review'],['approved','Published by me']].map(([s,label])=><div key={s}><strong>{data.items.filter(t=>t.status===s).length}</strong>{label}</div>)}</div>}
       {!isCreator && data && <div className="stats-row">{[['approved', 'Live'], ['review', 'Waiting for you'], ['draft', 'Drafts']].map(([s, l]) => <div key={s}><strong>{data.items.filter(t => t.status === s).length}</strong>{l}</div>)}
         <div><strong>{new Set(data.items.map(t => t.createdByName ?? 'Imported')).size}</strong>Creators</div></div>}
       {reelAsk && <ReelDialog name={reelAsk.body.name ?? 'template'} initial={reelAsk.body.reel?.url ?? (typeof reelAsk.body.reel === 'string' ? reelAsk.body.reel : '')} onSubmit={sendWithReel} onCancel={() => setReelAsk(null)}/>}
       <nav className="adm-nav" aria-label="Sections">{tabs.map(([id, text]) => <button key={id} aria-pressed={tab === id} onClick={() => { setStat(''); setTab(id); }}>{text}</button>)}</nav>
+      {tab==='published'&&<Published download={setPrelook}/>}
       {showPw && <ChangePassword onClose={() => setShowPw(false)}/>}
       {note && <p className={note.bad ? 'err' : ''} style={note.bad ? undefined : { color: OK }}>{note.text}</p>}
 
@@ -459,7 +469,7 @@ function AdminSession() {
 
       </>}
 
-      {item && T && <div ref={edRef} style={{ ...box, marginTop: 16 }}>
+      {item && T && ['add','library'].includes(tab) && <div ref={edRef} style={{ ...box, marginTop: 16 }}>
         <h3 style={{ marginTop: 0 }}>{cur.kind === 'draft' ? 'Editing (not saved yet)' : item.status === 'draft' ? 'Editing draft (not visible to visitors)' : item.status === 'review' ? 'Editing template in review (not visible to visitors)' : 'Editing LIVE template'} · {tryParse(item.text)[0]?.name}</h3>
         <TemplateForm item={item} T={T} canFeature={!isCreator} onPatch={(p) => patchItem(cur.kind, curId, p)} actions={<>
           {cur.kind === 'live' && <button className="btn sm" disabled={busy || !item.check?.ok} onClick={saveLive}>{item.status !== 'approved' ? 'Save changes' : 'Save & update live'}</button>}
@@ -482,12 +492,12 @@ function AdminSession() {
         </>}/> : <p className="adm-muted">Loading templates…</p>)}
 
       {tab === 'creators' && !isCreator && data && <CreatorBoard items={data.items} busy={busy} onApprove={approve} onUnpublish={(ids) => setStatus(ids, 'review')} onOpen={(n) => { setCreator(n); setTab('library'); }}/>}
-      {tab === 'analytics' && data && <Analytics items={data.items} isAdmin={!isCreator} initial={stat} key={stat}/>}
+      {tab === 'analytics' && data && <Analytics items={data.items} fullAdmin={user.role==='admin'} isAdmin={!isCreator} initial={stat} key={stat}/>}
       {tab === 'home' && !isCreator && can(user, 'categories') && data && <HomeOrder items={data.items} taxonomy={T} busy={busy} onSave={(taxonomy) => guard(async () => { await call('/admin/taxonomy', { method: 'PUT', body: { taxonomy: { ...data.taxonomy, ...taxonomy } } }); await wrote(); setTax(null); setNote('Home page order saved.'); })}/>}
       {tab === 'reports' && user?.role === 'admin' && <Reports/>}
       {tab==='assignments' && <Assignments key={user.id} admin={user.role==='admin'} refresh={wrote}/> }
       {tab === 'team' && user?.role === 'admin' && <TeamPanel meId={user.id}/>}
-      {tab === 'music' && can(user, 'music') && (import.meta.env.VITE_MUSIC_URL ? <MusicAdmin user={user}/> : <p>Music hosting is not configured. Local audio import is available in the editor.</p>)}
+      {tab === 'music' && can(user, 'music') && (import.meta.env.VITE_MUSIC_URL ? <MusicAdmin user={user} items={data?.items??[]} refresh={wrote}/> : <p>Music hosting is not configured. Local audio import is available in the editor.</p>)}
 
       {tab === 'filters' && can(user, 'categories') && <>
       <h3 style={{ marginTop: 28 }}>Categories, festivals &amp; languages</h3>

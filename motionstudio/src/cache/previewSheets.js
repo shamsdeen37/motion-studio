@@ -51,7 +51,7 @@ function trim(store,prune=null){
  req.onsuccess=()=>{
   const cursor=req.result;
   if(!cursor)return;
-  if(Date.now()-cursor.key>=WEEK||(prune&&!prune.has(cursor.primaryKey))||++count>LIMIT)
+  if((prune&&!prune.has(cursor.primaryKey))||(cursor.key!==0&&(Date.now()-cursor.key>=WEEK||++count>LIMIT)))
    store.delete(cursor.primaryKey);
   cursor.continue();
  };
@@ -62,14 +62,32 @@ export async function readSheet(url){
  const row=await Promise.race([run('readonly',s=>s.get(url)),new Promise(r=>{timer=setTimeout(r,80)})]);
  clearTimeout(timer);
  if(!row||!canReuse(url))return;
- if(Date.now()-row.saved<WEEK&&row.jpeg?.type==='image/jpeg'&&row.jpeg.size>0&&row.jpeg.size<=900000)return row.jpeg;
+ if((row.saved===0||Date.now()-row.saved<WEEK)&&row.jpeg?.type==='image/jpeg'&&row.jpeg.size>0&&row.jpeg.size<=900000)return row.jpeg;
  void forgetSheet(url);
 }
 export function saveSheet(url,jpeg){
  if(!canReuse(url)||jpeg.type!=='image/jpeg'||!jpeg.size||jpeg.size>900000)return;
  return run('readwrite',s=>{
   if(!canReuse(url))return;
-  s.put({saved:Date.now(),jpeg},url);
-  trim(s);
+  const old=s.index('saved').getAllKeys(0);
+  old.onsuccess=()=>{if(canReuse(url)&&!old.result.includes(url)){s.put({saved:Date.now(),jpeg},url);trim(s)}};
  });
+}
+
+// saved=0 marks a device pin. Publication and revision checks still apply.
+export async function pinned(url){
+ return (await run('readonly',s=>s.index('saved').getAllKeys(0)))?.includes(url)??false;
+}
+export async function pinSheet(url){
+ if(!canReuse(url))throw Error('Refresh Published to check the latest version.');
+ let jpeg=await readSheet(url);
+ if(!jpeg){
+  const r=await fetch(url,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(45000)});
+  if(r.status!==200||r.headers.get('X-Preview-Revision')!==new URL(url).searchParams.get('v')||
+   /no-store/i.test(r.headers.get('Cache-Control')||''))throw Error('Preview unavailable or updated. Refresh and retry.');
+  jpeg=await r.blob();
+ }
+ if(jpeg.type!=='image/jpeg'||!jpeg.size||jpeg.size>900000||!canReuse(url))throw Error('Preview cannot be stored.');
+ const key=await run('readwrite',s=>canReuse(url)?s.put({saved:0,jpeg},url):null);
+ if(key!==url)throw Error('Check storage space or refresh Published.');
 }

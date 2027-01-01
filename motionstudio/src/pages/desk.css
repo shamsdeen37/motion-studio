@@ -1,0 +1,23 @@
+.adm .adm-nav{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:var(--surface,#17171b);border-radius:16px;margin:16px 0;border:1px solid #8883}
+.adm .adm-nav button{border-radius:10px;padding:10px 14px;white-space:nowrap}
+.adm .adm-nav button[aria-pressed=true]{color:#141509;background:#dcff54}
+.em-tools,.em-track{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:10px 0}
+.em-tools>*{min-width:0;overflow-wrap:anywhere}
+.em-tools .in,.em-tools b{flex:1 1 180px}
+.em-gallery{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));margin:16px 0}
+.em-tile,.em-sound,.em-links{border:1px solid #8884;border-radius:16px;padding:12px;min-width:0;background:#8881}
+.em-tile{display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+.em-tile .pulse-card{width:100%;max-width:none;min-width:0;flex:auto}
+.em-tile-actions{display:grid;gap:6px}
+.em-sound,.em-links{margin:10px 0;width:100%;grid-column:1/-1}
+.em-sound summary,.em-links summary{cursor:pointer;font-weight:650;padding:6px;overflow-wrap:anywhere}
+.em-track{padding:8px 0;border-bottom:1px solid #8883}
+.em-track b{flex:1 1 120px;overflow-wrap:anywhere}
+.em-track audio,.mu-card audio{width:100%;min-width:0;max-width:100%;height:38px}
+.em-track audio{flex:1 1 235px}
+.em-songs{max-height:345px;overflow:auto}
+.em-music-dialog{width:min(640px,94vw);max-height:85dvh;border-radius:20px;background:#17171b;color:#fff;border:1px solid #ffffff30;padding:18px}
+.em-music-dialog::backdrop{background:#000a}
+@media(max-width:700px){.adm .adm-nav{flex-wrap:nowrap;overflow:auto}.adm .adm-head{align-items:start;flex-wrap:wrap;gap:10px}.adm .adm-head>div{flex-wrap:wrap}.em-gallery{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}.em-track audio{flex-basis:100%}}
+.lib-thumb .pulse-frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#111}
+.lib-thumb .em-play{position:absolute;bottom:8px;right:8px;border-radius:50%;background:#111d;color:#dcff54;width:38px;height:38px;border:1px solid #fff5;cursor:pointer;font-size:15px}

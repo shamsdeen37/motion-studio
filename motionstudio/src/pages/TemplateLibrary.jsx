@@ -1,3 +1,6 @@
+import {useCallback} from 'react';
+import TemplatePreview from '../components/TemplatePreview';
+import {loadManifest} from '../templates/catalog';
 import useBack from '../hooks/useBack';
 import {signals,trendingIds} from './LibraryStats';
 import { useMemo, useState, useLayoutEffect } from 'react';
@@ -15,6 +18,19 @@ const day = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, 
 const src = (u) => (/^(https?:|data:|\/)/.test(u) ? u : `${import.meta.env.BASE_URL}templates/${u}`);
 
 /** Two main actions stay visible; the rest sit behind "More". */
+function Play({t}){
+ const [state,change]=useState('idle');
+ const ready=useCallback(()=>change('playing'),[]);
+ const fail=useCallback(()=>change('retry'),[]);
+ const on=state==='loading'||state==='playing';
+ return <>
+ {on&&<TemplatePreview t={t} ready={ready} fail={fail}/>}
+ <button className="em-play" aria-label={(on?'Stop ':'Preview ')+t.name} onClick={()=>{
+  if(!on)void loadManifest().catch(()=>{});
+  change(on?'idle':'loading');
+ }}>{state==='loading'?'…':state==='playing'?'Ⅱ':state==='retry'?'↻':'▶'}</button></>
+}
+
 function Actions({ children }) {
     const [open, setOpen] = useState(false);
     useBack(open, () => setOpen(false));
@@ -81,7 +97,7 @@ export default function TemplateLibrary({ items, categories, isAdmin, actions, b
             {groups.map(([id, list]) => <details key={`${group}-${id}`} open={!closed.includes(group+id)} onToggle={e=>{if(e.target!==e.currentTarget)return;const opened=e.currentTarget.open;setClosed(prev=>opened?prev.filter(x=>x!==group+id):prev.includes(group+id)?prev:[...prev,group+id])}}>
                 <summary><h3>{title(id)} <small className="adm-muted">{list.length}</small></h3></summary>
                 <div className="lib-grid">{list.map(t => <article key={t.id} className="lib-card">
-                    <div className="lib-thumb">{t.thumb ? <img src={src(t.thumb)} alt="" loading="lazy"/> : <span>{t.name.slice(0, 1)}</span>}<b className={`st ${t.status}`}>{STATUS[t.status]}</b></div>
+                    <div className="lib-thumb">{t.thumb ? <img src={src(t.thumb)} alt="" loading="lazy"/> : <span>{t.name.slice(0, 1)}</span>}{t.status==='approved'&&<Play key={t.v} t={t}/>}<b className={`st ${t.status}`}>{STATUS[t.status]}</b></div>
                     <div className="lib-info">
                         <strong title={t.id}>{t.name}</strong>
                         {isAdmin && <span><Avatar name={author(t)}/> {author(t)}</span>}

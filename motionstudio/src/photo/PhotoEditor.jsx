@@ -1,3 +1,4 @@
+import {countSite} from '../hooks/audience';
 import '../fonts.js';
 import Loader from '../components/Loader';
 import { photoLimit } from '../media/formats';
@@ -214,7 +215,7 @@ function Inner({ rec, project, bmp, file, start }) {
         const out = document.createElement('canvas');
         draw(out, bmp, s, photoSize||4096, false, photoSize?Infinity:(s.hd ? 2 : 1), assets);
         if (type === 'jpeg') { const c = out.getContext('2d'); c.globalCompositeOperation = 'destination-over'; c.fillStyle = '#fff'; c.fillRect(0, 0, out.width, out.height); }
-        out.toBlob(b => { out.width = out.height = 0; if (!b) return setBusy("Unable to save the photo. Try a smaller canvas."); downloadBlob(b, `${rec.name}.${type === 'jpeg' ? 'jpg' : 'png'}`); }, `image/${type}`, 0.96);
+        out.toBlob(b => { out.width = out.height = 0; if (!b) return setBusy("Unable to save the photo. Try a smaller canvas."); downloadBlob(b, `${rec.name}.${type === 'jpeg' ? 'jpg' : 'png'}`); countSite('photo'); }, `image/${type}`, 0.96);
     }
     const c = s.crop;
 

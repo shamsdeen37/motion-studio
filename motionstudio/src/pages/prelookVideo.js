@@ -43,7 +43,7 @@ export async function sampleSources(tpl){
  return src;
 }
 
-export async function renderPrelook(body, signal, progress) {
+export async function renderPrelook(body, signal, progress, sound=false) {
  const tpl=structuredClone(body);
  if (!(tpl.width>0 && tpl.height>0 && tpl.duration>0)) throw Error('Missing template size or duration.');
  for (const key of ['textLayers','imageLayers','effects','stickerLayers','beats']) tpl[key]??=[];
@@ -57,5 +57,20 @@ export async function renderPrelook(body, signal, progress) {
  signal.throwIfAborted();
  const sources=await sampleSources(tpl);
  signal.throwIfAborted();
- return exportMp4(tpl,sources,progress,signal);
+ let mix=null;
+ if(sound){
+  const [{loadSong},{decodeFile},{tracksFor,mixTracks}]=await Promise.all([import('../audio/library'),import('../audio/audio'),import('../audio/sounds')]);
+  const buffers=Object.create(null);
+  const songs=new Set((tpl.audioClips||[]).filter(c=>!c.hidden&&!c.muted&&/^lib:[a-z0-9_-]{1,120}$/i.test(c.src)).map(c=>c.src));
+  if(!songs.size)throw Error('No library music on this template. Turn off music to export silently.');
+  if(songs.size>6||tpl.duration>180)throw Error('For large audio projects, use the full editor or turn off music.');
+  for(const src of songs){
+   signal.throwIfAborted();
+   buffers[src]=await decodeFile(await loadSong(src.slice(4)));
+  }
+  signal.throwIfAborted();
+  mix=await mixTracks(tracksFor(tpl,null,buffers),tpl.duration);
+ }
+ signal.throwIfAborted();
+ return exportMp4(tpl,sources,progress,signal,mix);
 }

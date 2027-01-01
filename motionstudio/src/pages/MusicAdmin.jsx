@@ -1,3 +1,11 @@
+import TrackLinks from './TrackLinks';
+import {rights} from './soundtrack';
+function Licence({value,change}){
+ return <select className="in" aria-label="Music licence" value={value||''} onChange={e=>change(e.target.value)}>
+ <option value="" disabled>Choose licence</option>
+ {value&&!rights.includes(value)&&<option value={value}>{value}</option>}
+ {rights.map(x=><option key={x}>{x}</option>)}</select>
+}
 import { useEffect, useState } from 'react';
 import { API, KEY, can } from './adminApi';
 import Sections from './Sections';
@@ -35,7 +43,7 @@ async function render(file, buffer, edit) {
     return { blob: await extractWithFfmpeg(new File([bufferToWav(cut)], 'cut.wav', { type: 'audio/wav' }), { format: 'mp3', bitrate: '128k' }), duration: +cut.duration.toFixed(2) };
 }
 
-export default function MusicAdmin({ user }) {
+export default function MusicAdmin({ user, inline=false, onAdded, items=[], refresh }) {
     // Send privileged requests through the configured API.
     const base = `${API}/music-store`, canManage = can(user, 'music_manage');
     const saveList = (change) => api(base, '/index', { method: 'POST', body: JSON.stringify(change) });
@@ -46,11 +54,11 @@ export default function MusicAdmin({ user }) {
     const [songs, setSongs] = useState([]), [queue, setQueue] = useState([]), [mood, setMood] = useState(''), [license, setLicense] = useState('');
     const [q, setQ] = useState(''), [filter, setFilter] = useState(''), [limit, setLimit] = useState(30);
     const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [open, setOpen] = useState(null), [over, setOver] = useState(false);
-    useEffect(() => { fetch(`${URL_}/index.json`, { cache: 'no-store' }).then(r => r.json()).then(setSongs).catch(() => setMsg('Could not load songs. Check VITE_MUSIC_URL.')); }, []);
+    useEffect(() => { if(inline)return; fetch(`${URL_}/index.json`, { cache: 'no-store' }).then(r => r.json()).then(setSongs).catch(() => setMsg('Could not load songs. Check VITE_MUSIC_URL.')); }, []);
 
     const [pending, setPending] = useState([]);
     const loadPending = () => api(`${API}/music-store`, '/pending').then(d => setPending(d.items)).catch(e => setMsg(e.message));
-    useEffect(() => { loadPending(); }, []);
+    useEffect(() => { if(!inline)loadPending(); }, []);
     const decide = (s, what) => run(async () => {
         const list = await api(`${API}/music-store`, `/pending/${s.id}/${what}`, { method: 'POST' });
         if (Array.isArray(list)) setSongs(list);
@@ -80,13 +88,18 @@ export default function MusicAdmin({ user }) {
             await putFile(x.id, blob);
             add.push({ id: x.id, name: x.name.trim() || 'Song', mood, license, tags: tagsOf(x.tags), duration, size: blob.size, v: Date.now() });
         }
-        setSongs(await saveList({ add })); setQueue([]); await loadPending();
+        const list=await saveList({add});
+        if(!Array.isArray(list))throw Error('Check the music list before retrying.');
+        setSongs(list);setQueue([]);
+        if(!inline)await loadPending();
+        onAdded?.(list,add);
         setMsg(canManage ? `Added ${add.length} song${add.length > 1 ? 's' : ''}.` : 'Sent to admin for approval.');
     });
 
     // ---- editing saved songs
     const edit = (song) => run(async () => {
         setMsg(`Opening ${song.name}…`);
+        const token=sessionStorage.getItem(KEY);
         const r = await fetch(fileUrl(song), { cache: 'no-store' });
         if(sessionStorage.getItem(KEY)!==token)throw Error('Session changed.');
     if (!r.ok) throw new Error('Could not download that song.');
@@ -125,8 +138,8 @@ export default function MusicAdmin({ user }) {
     const used = songs.reduce((n, s) => n + s.size, 0);
 
     return (<div className="mu">
-        <div className="mu-head"><h3>Music</h3><small>{songs.length} songs · {(used / 1e6).toFixed(1)} of 1000 MB</small></div>
-        <div className="mu-meter"><i style={{ width: `${Math.min(100, used / 1e7)}%` }}/></div>
+        {!inline&&<><div className="mu-head"><h3>Music</h3><small>{songs.length} songs · {(used / 1e6).toFixed(1)} MB of audio</small></div>
+        </>}
 
         <label className={'mu-drop' + (over ? ' on' : '')} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
             onDrop={e => { e.preventDefault(); setOver(false); if (!busy) pick([...e.dataTransfer.files]); }}>
@@ -137,7 +150,7 @@ export default function MusicAdmin({ user }) {
         {queue.length > 0 && <>
             <div className="mu-row">
                 <input className="in" placeholder="Mood for these (love, birthday…)" value={mood} onChange={e => setMood(e.target.value)}/>
-                <input className="in" placeholder="Licence and source (required)" value={license} onChange={e => setLicense(e.target.value)}/>
+                <Licence value={license} change={setLicense}/><small>Select only music you have rights to publish. Keep proof of permission.</small>
             </div>
             {queue.map(x => (<div className="mu-card" key={x.id}>
                 <div className="mu-row">
@@ -156,7 +169,7 @@ export default function MusicAdmin({ user }) {
         </>}
         {msg && <p role="status" style={{ margin: 0 }}>{msg}</p>}
 
-        {pending.length > 0 && <>
+        {!inline&&<>{pending.length > 0 && <>
             <h4>Waiting for approval ({pending.length})</h4>
             {pending.map(s => <div className="mu-card" key={s.id}>
                 <b>{s.name}</b><small>{canManage ? `from ${s.by} · ` : 'not live yet · '}{s.tags.join(', ')} · {s.license}</small>
@@ -179,7 +192,11 @@ export default function MusicAdmin({ user }) {
                     <button className="btn ghost sm" disabled={busy} onClick={() => remove(s)}>Delete</button>
                 </>}
             </div>
+            <audio controls preload="none" aria-label={'Listen to '+s.name} src={fileUrl(s)}/>
+            <small>{s.license||'Licence unspecified'}</small>
+            <TrackLinks song={s} items={items} user={user} refresh={refresh}/>
             {open?.id === s.id && <>
+                <Licence value={open.license} change={license=>setOpen(o=>({...o,license}))}/>
                 <div className="mu-row">
                     <input className="in" aria-label="Name" value={open.name} onChange={e => setOpen({ ...open, name: e.target.value })}/>
                     <input className="in" aria-label="Mood" placeholder="Mood" value={open.mood} onChange={e => setOpen({ ...open, mood: e.target.value })}/>
@@ -194,6 +211,6 @@ export default function MusicAdmin({ user }) {
                 </div>
             </>}
         </div>))}
-        {shown.length > limit && <button className="btn ghost sm" onClick={() => setLimit(limit + 30)}>Show more</button>}
+        {shown.length > limit && <button className="btn ghost sm" onClick={() => setLimit(limit + 30)}>Show more</button>}</>}
     </div>);
 }

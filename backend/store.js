@@ -212,9 +212,9 @@ export async function getBody(id) {
 export async function getOne(id, owner) {
     if (owner !== null && !Number.isInteger(owner)) return null;
     if (!ID_RE.test(id)) return null;
-    const { rows } = await pool.query('select t.*, u.display_name as author from templates t left join users u on u.id = t.created_by where t.id = $1 and ($2::int is null or t.created_by = $2)', [id, owner]);
+    const { rows } = await pool.query('select t.*, floor(extract(epoch from t.updated_at)*1000)::float8 as version_ms, u.display_name as author from templates t left join users u on u.id = t.created_by where t.id = $1 and ($2::int is null or t.created_by = $2)', [id, owner]);
     const r = rows[0];
-    return r && { id: r.id, status: r.status, createdBy: r.created_by, createdByName: r.author, body: r.body, meta: { category: r.category, festival: r.festival, lang: r.lang, tags: r.tags, hook: r.hook, thumb: r.thumb, featured: r.featured } };
+    return r && { v:r.version_ms, id: r.id, status: r.status, createdBy: r.created_by, createdByName: r.author, body: r.body, meta: { category: r.category, festival: r.festival, lang: r.lang, tags: r.tags, hook: r.hook, thumb: r.thumb, featured: r.featured } };
 }
 
 export async function storageUsage() {
@@ -232,6 +232,8 @@ export async function listForAdmin(userId = null) {
         coalesce(jsonb_typeof(t.body->'audio') = 'object' and t.body->'audio' <> '{}'::jsonb,false)
           or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(t.body->'audioClips')='array'
             then t.body->'audioClips' else '[]'::jsonb end) c where coalesce(nullif(c->>'src',''),nullif(c->>'lib',''),nullif(c->>'name','')) is not null) as "hasSound",
+        array(select distinct substr(clip->>'src',5) from jsonb_array_elements(case when jsonb_typeof(t.body->'audioClips')='array' then t.body->'audioClips' else '[]'::jsonb end) clip where left(clip->>'src',4)='lib:') as "songIds",
+        (select substr(clip->>'src',5) from jsonb_array_elements(case when jsonb_typeof(t.body->'audioClips')='array' then t.body->'audioClips' else '[]'::jsonb end) clip where left(clip->>'src',4)='lib:' and left(clip->>'id',5)='music' limit 1) as "mainSongId",
         coalesce(v.week,0)::int as week, coalesce(v.prior,0)::int as prior
       from templates t left join users u on u.id = t.created_by
       left join (select template_id, sum(views) filter(where day > current_date-7) as week,
@@ -265,7 +267,12 @@ async function tx(fn) {
 }
 
 /** items: results of build(). status: 'draft' | 'review' (default) | 'approved' (applies to NEW rows). userId = author of new rows. Returns the ids that already existed (i.e. were replaced). */
-export const saveTemplates = (items, status = 'review', userId = null, ownDraftOnly = false) => tx(async (c) => {
+export const saveTemplates = (items, status = 'review', userId = null, ownDraftOnly = false, expectedVersion) => tx(async (c) => {
+    if(expectedVersion!==undefined){
+        if(items.length!==1||!Number.isSafeInteger(expectedVersion))throw Object.assign(Error('Invalid template revision'),{status:400});
+        const locked=await c.query('select id from templates where id=$1 and floor(extract(epoch from updated_at)*1000)=$2::numeric for update',[items[0].row.id,expectedVersion]);
+        if(!locked.rowCount)throw Object.assign(Error('Template changed. Refresh your library.'),{status:409});
+    }
     const { rows } = await c.query('select id from templates where id = any($1)', [items.map(i => i.id)]);
     for (const { row: r, body } of items) {
         const sql=ownDraftOnly ? UPSERT+" where templates.created_by=$17 and templates.status='draft'" : UPSERT;

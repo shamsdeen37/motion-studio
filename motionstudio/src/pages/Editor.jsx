@@ -1,3 +1,6 @@
+import {SongDialog} from './SoundPicker';
+import {setSong} from './soundtrack';
+import {countSite} from '../hooks/audience';
 import {clipVolume,detachClip} from '../editor/clipAudio';
 import '../fonts.js';
 import { classifyMedia, photoAdvice } from '../media/phonePhotos';
@@ -222,6 +225,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
     const [query, setQuery] = useSearchParams();
     const onTemplatePage = !admin && !studio && query.get('edit') !== '1'; // ?edit=1 keeps the editor open after a refresh
     const [help,setHelp]=useState(false);
+    const [showSong,pickSong]=useState(false);
     const { project: tpl, commit, begin, end, undo, redo, reset, canUndo, canRedo, edited } = useProject(base, { saved: saved_?.project });
     const sm = useMemo(() => slotMap(base.requiredImages), [base.requiredImages]); // where every picture lives: photos, cutouts, extras
     const { slots, adding, load, loadInto, loadMany, addExtras, remove } = useSlots(base.requiredImages + Math.max(base.cutouts ?? 0, tpl.cutouts ?? 0), base.requiredImages, { demo: !studio, cutOf:i=>sm.isCut(i)?null:sm.cutOf(i), extra: { base: sm.extraBase, max: EXTRA_MAX } }); // empty slots start with built-in demo images (preview only); extras never do
@@ -877,7 +881,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
             const sounds = tracksFor(tpl, audioBuf, allBuffers), mix = sounds.length ? await mixTracks(sounds, tpl.duration) : null;
             const result = await exportMp4(tpl, exportSources, setProg, abort.current.signal, mix, setMsg, Object.fromEntries(Object.entries(videos.files).map(([k, f]) => [k, f.blob])), out);
             setExtension(result.type === 'video/webm' ? 'webm' : 'mp4');
-            setUrl(URL.createObjectURL(result));
+            setUrl(URL.createObjectURL(result)); countSite('video');
         }
         catch (e) { if(e.name!=='AbortError')report('export');setErr(e.name === 'AbortError' ? 'Export cancelled.' : e.message); }
         setProg(null);
@@ -1322,6 +1326,10 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
         </>}
       </aside>
 
+       {admin&&showSong&&<SongDialog body={tpl} onClose={()=>pickSong(false)} onSelect={song=>{
+          commit(d=>{setSong(d,song)});setSel(null);pickSong(false);
+          setMsg('Soundtrack changed. Save the template to keep it.');
+      }}/>}
       {help && <EditorHelp onClose={()=>setHelp(false)}/> }
       <main className={'ed-stage' + (fs ? ' fs' : '')} onPointerDown={e => { if (e.target === e.currentTarget) { setSel(null); setSheet(null); } }}>
         <div className="ed-tools">
@@ -1341,6 +1349,7 @@ function EditorInner({ base, admin = null, studio = null, saved: saved_ = null }
           <button className={'btn sm ghost'+(layout.safeGuides?' lit':'')} onClick={()=>L({safeGuides:!layout.safeGuides})} title="Social video safe-area guides" aria-label="Social video safe-area guides" aria-pressed={!!layout.safeGuides}><Grid3X3 size={15}/></button>
           <button className="btn sm ghost ed-desk" onClick={()=>setHelp(true)} title="Editor shortcuts and guide" aria-label="Editor shortcuts and guide"><CircleHelp size={15}/></button>
           {edited && <button className="btn sm ghost ed-desk" onClick={() => { if (window.confirm('Discard all your edits and restore the original template?')) { reset(); setSelRaw(null); } }}>Reset</button>}
+           {admin&&admin.mode!=='preview'&&<button className="btn sm ghost" aria-label="Template soundtrack" title="Choose or upload a template song" onClick={()=>{setPlaying(false);pickSong(true)}}><Music size={15}/></button>}
           {admin && admin.mode !== 'preview' && <button className={'btn sm' + (dirty ? '' : ' ghost')} disabled={saving || !dirty} onClick={adminSave} title={admin.mode==='shared'?'Save shared version':admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save your alignment/layout changes (stays unpublished)' : 'Update the live template JSON') : 'Write these changes back to the admin review list'}><Upload size={14}/> {saving ? 'Saving…' : dirty ? (admin.mode==='shared'?'Save shared edits':admin.mode === 'live' ? (admin.state !== 'approved' ? 'Save changes' : 'Save & update live') : 'Save to draft') : 'Saved ✓'}</button>}
           {admin?.mode === 'live' && admin.state === 'review' && !ownOnly(getUser()) && <button className="btn sm" disabled={saving || dirty} title={dirty ? 'Save your changes first' : 'Publish this template to visitors'} onClick={async () => { try { const { results } = await call('/admin/status', { method: 'POST', body: { ids: [admin.id], status: 'approved' } }); if (!results[0]?.ok) throw new Error(results[0].errors.join(' ')); resetCatalog(); setMsg('Approved — this template is now available to visitors. Reopen it from Admin to keep editing the live copy.'); } catch (e) { setMsg(`Could not approve: ${e.message}`); } }}>Approve &amp; publish</button>}
           <button className="btn sm ed-export" aria-label="Export" onClick={() => openTab('export')}><Download size={14}/> Export</button>

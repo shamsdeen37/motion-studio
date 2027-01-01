@@ -1,3 +1,4 @@
+import {previewAdmission} from './admission.mjs';
 import {fork} from 'node:child_process';
 import {throttle,concurrency} from '../policy.js';
 // One isolated renderer. Queue short bursts without starting excess workers.
@@ -110,7 +111,7 @@ export function installPreviews(app,store,archive=null){
  // Only these approved, revision-specific stills are indexable. Share the preview
  // budget and single child process. Never send the contact sheet as a poster.
  const posters=new Map(),posterJobs=new Map();
- const limit=throttle(45,60000),slots=concurrency(5);
+ const limit=throttle(45,60000),slots=previewAdmission();
  app.get('/api/templates/:id/poster/:revision.jpg',limit,slots,throttle(12,60000),concurrency(2),async(req,res)=>{
   const {id,revision}=req.params;
   try{
@@ -155,7 +156,7 @@ export function installPreviews(app,store,archive=null){
    const bytes=await obtain(item,req.query.size==='compact',res);
    if(res.destroyed)return;
    if(bytes===false)return res.set('Retry-After','2').sendStatus(503);
-   if(!bytes)return res.sendStatus(404);
+   if(!bytes||(await lookup(id))?.v!==item.v)return res.sendStatus(404);
    res.set('X-Preview-Revision',String(item.v)).append('Access-Control-Expose-Headers','X-Preview-Revision');
    res.set('Cache-Control','private, max-age=120').type('image/jpeg').send(bytes);
   }catch(e){console.warn('Preview failed',e.code||e.name);if(!res.headersSent)res.sendStatus(503)}

@@ -2,7 +2,10 @@
 const max=900000;
 const reply=status=>new Response(null,{status,headers:{'Cache-Control':'no-store'}});
 function slot(id,size){
- // Direct-mapped cache. On collision the metadata check forces a miss.
+ return 'em2:'+size+':'+id;
+}
+function legacySlot(id,size){
+ // Old data expires naturally. Never write to shared slots again.
  let h=2166136261;
  for(const c of id)h=Math.imul(h^c.charCodeAt(0),16777619);
  return 'em1:'+size+':'+((h>>>0)%110);
@@ -29,12 +32,16 @@ export default {
     return reply(204);
    }
    if(!['GET','DELETE'].includes(request.method))return reply(405);
-   const {value,metadata}=await env.PREVIEWS.getWithMetadata(key,'arrayBuffer');
-   if(!value||metadata?.id!==id)return reply(404);
+   const current=await env.PREVIEWS.getWithMetadata(key,'arrayBuffer');
    if(request.method==='DELETE'){
-    await env.PREVIEWS.delete(key);
+    if(current.value&&current.metadata?.id===id)await env.PREVIEWS.delete(key);
+    const oldKey=legacySlot(id,size);
+    const old=await env.PREVIEWS.getWithMetadata(oldKey,'arrayBuffer');
+    if(old.value&&old.metadata?.id===id)await env.PREVIEWS.delete(oldKey);
     return reply(204);
    }
+   const {value,metadata}=current.value?current:await env.PREVIEWS.getWithMetadata(legacySlot(id,size),'arrayBuffer');
+   if(!value||metadata?.id!==id)return reply(404);
    if(metadata.v!==v)return reply(404);
    return new Response(value,{headers:{'X-Preview-Bytes':String(value.byteLength),'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
   }catch{return reply(503)}

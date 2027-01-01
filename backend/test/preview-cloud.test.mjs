@@ -31,7 +31,7 @@ test('private Worker, dedicated secret, safe URL and JPEG validation',async()=>{
  assert.equal((await put(Buffer.alloc(8))).status,422);
  assert.equal(data.size,0);
 });
-test('version, size and identity checks, bounded slots and deletion',async()=>{
+test('version, size and identity checks, independent template keys and deletion',async()=>{
  const {cache,data}=setup();
  await cache.write(item,false,jpeg);
  assert.deepEqual(await cache.read(item,false),jpeg);
@@ -41,7 +41,8 @@ test('version, size and identity checks, bounded slots and deletion',async()=>{
  await cache.remove(['a']);
  assert.equal(data.size,0);
  for(let n=0;n<250;n++)await cache.write({...item,id:'a'+n},false,jpeg);
- assert.ok(data.size<=110&&data.size>1);
+ assert.equal(data.size,250);
+ for(let n=0;n<250;n++)assert.deepEqual(await cache.read({...item,id:'a'+n},false),jpeg);
  const record=data.values().next().value;
  const id=record.metadata.id;
  record.metadata.id='wrong';

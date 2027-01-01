@@ -512,7 +512,7 @@ function AdminSession() {
         {data&&user?.role==='admin'&&<><Storage usage={data.storage}/>
         <details style={{marginBlock:12}}><summary>Preview storage · Cloudflare KV</summary>
           {data.previewKV ? <p>Render since restart · {data.previewKV.hits} hits · {data.previewKV.misses} misses · {data.previewKV.writes} writes · {data.previewKV.errors} errors</p> : <p>Preview KV counters unavailable</p>}
-          <small>Private preview cache holds up to 198 MB of JPEGs. Check Workers KV metrics for actual storage including music and direct reads.</small>
+          <small>Preview images expire 30 days after storage. Check Cloudflare KV metrics for actual storage across previews and music.</small>
         </details></>}
         <button type="button" className="btn ghost sm" disabled={busy} onClick={()=>guard(load)}>Refresh library</button>
       </div>}

@@ -4,6 +4,9 @@ const indexURL='https://api.editminute.com/api/templates/preview-index';
 const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Expose-Headers':'X-Preview-Revision, X-Preview-Source','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex'};
 const empty=status=>new Response(null,{status,headers:{...cors,'Cache-Control':'no-store'}});
 export function slot(id,size){
+ return 'em2:'+size+':'+id;
+}
+function legacySlot(id,size){
  let h=2166136261;
  for(const c of id)h=Math.imul(h^c.charCodeAt(0),16777619);
  return 'em1:'+size+':'+((h>>>0)%110);
@@ -54,7 +57,8 @@ export default {
    let sheet=await cache.match(url.href);
    const hit=!!sheet;
    if(!sheet){
-    const {value,metadata}=await env.PREVIEWS.getWithMetadata(slot(id,size),'arrayBuffer');
+    const current=await env.PREVIEWS.getWithMetadata(slot(id,size),'arrayBuffer');
+    const {value,metadata}=current.value?current:await env.PREVIEWS.getWithMetadata(legacySlot(id,size),'arrayBuffer');
     if(!value||metadata?.id!==id||metadata.v!==v||value.byteLength>900000)return empty(404);
     const b=new Uint8Array(value);
     if(b.length<4||b[0]!==255||b[1]!==216||b.at(-2)!==255||b.at(-1)!==217)return empty(404);

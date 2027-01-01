@@ -71,3 +71,36 @@ test('1000 simultaneous warm lookups with a mock edge cache',async t=>{
  await Promise.all(Array.from({length:1000},run));
  assert.equal(misses,0);
 });
+test('legacy collision, coexistence, wrong revision, deletion and fallback',async t=>{
+ const legacy=id=>{
+  let h=2166136261;
+  for(const c of id)h=Math.imul(h^c.charCodeAt(0),16777619);
+  return 'em1:small:'+((h>>>0)%110);
+ };
+ const a='one',b=Array.from({length:5000},(_,i)=>'id'+i).find(id=>legacy(id)===legacy(a));
+ assert.ok(b);assert.notEqual(slot(a,'small'),slot(b,'small'));
+ const bytes=n=>new Uint8Array([255,216,n,255,217]);
+ const data=new Map([[legacy(a),{metadata:{id:a,v:'1'},value:bytes(1).buffer}]]);
+ const env={PREVIEW_SERVICE_TOKEN:'q'.repeat(40),PREVIEWS:{
+  put:async(k,value,{metadata})=>data.set(k,{value,metadata}),
+  getWithMetadata:async k=>data.get(k)||{},
+  delete:async k=>data.delete(k)
+ }};
+ const priv=(id,method,v=1)=>privateWorker.fetch(new Request('https://fixture/v1/'+id+'/small/'+v,{
+  method,headers:{Authorization:'Bearer '+env.PREVIEW_SERVICE_TOKEN,'Content-Type':'image/jpeg','Content-Length':'5'},
+  body:method==='PUT'?bytes(2):undefined}),env);
+ t.mock.method(globalThis,'fetch',async()=>Response.json([[a,1],[b,1]]));
+ globalThis.caches={default:{match:async()=>undefined,put:async()=>{}}};
+ t.after(()=>delete globalThis.caches);
+ const pub=id=>worker.fetch(new Request('https://fixture/p/'+id+'/small/1.jpg',{headers:{Origin:'https://editminute.com'}}),env,{waitUntil:()=>{}});
+ assert.equal((await pub(b)).status,404);
+ assert.equal((await priv(a,'GET')).status,200);
+ assert.equal((await priv(b,'PUT')).status,204);
+ assert.deepEqual(new Uint8Array(await (await pub(a)).arrayBuffer()),bytes(1));
+ assert.deepEqual(new Uint8Array(await (await pub(b)).arrayBuffer()),bytes(2));
+ await priv(b,'DELETE');assert.ok(data.has(legacy(a)));
+ await priv(a,'PUT',2);
+ assert.equal((await pub(a)).status,404);
+ assert.equal((await priv(a,'GET')).status,404);
+ await priv(a,'DELETE');assert.equal(data.size,0);
+});

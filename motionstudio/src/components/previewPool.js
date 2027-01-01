@@ -1,3 +1,4 @@
+import {previewResponse} from './edgePreview';
 import {canReuse,readSheet,saveSheet,forgetSheet} from '../cache/previewSheets';
 
 // Local reads can finish even when both transfer slots are occupied.
@@ -71,7 +72,7 @@ export function requestSheet(url,success,failure,priority='high'){
    controller=new AbortController();
    let response;
    try{
-    response=await fetch(url,{credentials:'omit',redirect:'error',signal:controller.signal,priority:img.fetchPriority});
+    response=await previewResponse(url,{credentials:'omit',redirect:'error',signal:controller.signal,priority:img.fetchPriority},undefined,()=>job.interactive);
    }catch{
     // Existing image loading still works on hosts without fetch CORS support.
     if(live())direct();

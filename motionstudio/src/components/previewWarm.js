@@ -17,7 +17,7 @@ function pump(){
  const now=Date.now();
  if(now-started>=60000){started=now;count=0}
  // Leave server capacity for explicit playback. Only one speculative fetch at a time.
- if(count>=18)return schedule(Math.max(500,60000-(now-started)));
+ if(count>=5)return schedule(Math.max(500,60000-(now-started)));
  // Prefer a visible card over neighboring strips and horizontally clipped cards.
  const url=[...queue.keys()].find(key=>[...queue.get(key)].some(({node})=>{
     const r=node.getBoundingClientRect?.();

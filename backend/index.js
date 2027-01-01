@@ -112,12 +112,19 @@ app.patch('/api/admin/users/:id', ...admin, h(async (req, res) => {
 app.get('/api/ready',throttle(30,60000),h(async(_req,res)=>{await S.pool.query('select 1');res.json({ok:true})}));
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
+import {publicCatalog,editorSlots,sharedRead} from './burst.mjs';
+const catalogPayload=publicCatalog();
+app.get('/api/templates/preview-index',throttle(60,60000),h(async(req,res)=>{
+ const m=await S.getManifest();
+ res.type('json').send(catalogPayload(m).index);
+}));
+const editorBody=sharedRead(id=>S.getBody(id));
 // Listing data for every template + taxonomy. The browser sends ?v=<version it has>; if unchanged we answer with a few bytes.
 app.get('/api/templates/manifest', h(async (req, res) => {
     const m = await S.getManifest();
     res.set('Cache-Control', 'no-cache');
     if (String(req.query.v) === String(m.version)) return res.json({ version: m.version, notModified: true });
-    res.json({ version: m.version, taxonomy: m.taxonomy, items: m.items.filter(t => t.status === 'approved') }); // templates in review are never listed publicly
+    res.type('json').send(catalogPayload(m).manifest); // templates in review are never listed publicly
 }));
 
 // Anonymous browser editor needs the approved timeline. No public GET or bulk timeline endpoint.
@@ -125,9 +132,9 @@ const cloudPreviews=cloudArchive();
 const warmPreviews=installPreviews(app,S,cloudPreviews??(process.env.PREVIEW_DB_CACHE==='1'?previewArchive(S.pool):null));
 if(cloudPreviews)console.info('Preview KV configured');
 app.get('/api/templates/:id', (_req,res)=>res.status(410).json({error:'Open this template in the current MotionStudio editor.'}));
-app.post('/api/templates/:id/open', editorRequest(trusted,production), throttle(12,60000), throttle(60,3600000), throttle(240,60000,{keyFor:()=> 'all',capacity:1}), concurrency(5), h(async (req, res) => {
+app.post('/api/templates/:id/open', editorRequest(trusted,production), throttle(12,60000), throttle(60,3600000), throttle(240,60000,{keyFor:()=> 'all',capacity:1}), editorSlots(), h(async (req, res) => {
     if (!S.ID_RE.test(req.params.id)) return res.status(404).json({error:'Not found.'});
-    const body = await S.getBody(req.params.id);
+    const body = await editorBody(req.params.id);
     if (!body) return res.status(404).json({ error: 'Not found.' });
     res.set({'Cache-Control':'private, no-store, max-age=0','Pragma':'no-cache','X-Content-Type-Options':'nosniff'});
     res.json(body);
@@ -213,7 +220,7 @@ const STATUSES = ['draft', 'review', 'approved'];
 app.get('/api/admin/templates', auth, h(async (req, res) => {
     const [m, items] = await Promise.all([S.getManifest(), S.listForAdmin(isAdmin(req.user) ? null : req.user.id)]);
     const storage = req.user.role === 'admin' ? await S.storageUsage().catch(() => null) : undefined;
-    res.set('Cache-Control','private, no-store').json({ version: m.version, taxonomy: m.taxonomy, items, storage });
+    res.set('Cache-Control','private, no-store').json({ version: m.version, taxonomy: m.taxonomy, items, storage, previewKV: req.user.role === "admin" ? (cloudPreviews?.counts ?? null) : undefined });
 }));
 
 app.get('/api/admin/templates/:id', auth, h(async (req, res) => {

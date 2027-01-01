@@ -509,7 +509,11 @@ function AdminSession() {
       </div>}
 
       {tab==='library'&&<div style={{marginTop:12}}>
-        {data&&user?.role==='admin'&&<Storage usage={data.storage}/>}
+        {data&&user?.role==='admin'&&<><Storage usage={data.storage}/>
+        <details style={{marginBlock:12}}><summary>Preview storage · Cloudflare KV</summary>
+          {data.previewKV ? <p>Render since restart · {data.previewKV.hits} hits · {data.previewKV.misses} misses · {data.previewKV.writes} writes · {data.previewKV.errors} errors</p> : <p>Preview KV counters unavailable</p>}
+          <small>Private preview cache holds up to 198 MB of JPEGs. Check Workers KV metrics for actual storage including music and direct reads.</small>
+        </details></>}
         <button type="button" className="btn ghost sm" disabled={busy} onClick={()=>guard(load)}>Refresh library</button>
       </div>}
       {tab === 'library' && (data ? <TemplateLibrary memory={library} taxonomy={data.taxonomy} items={data.items} categories={T?.categories ?? []} isAdmin={!isCreator} actions={actions} creator={creator} key={creator}

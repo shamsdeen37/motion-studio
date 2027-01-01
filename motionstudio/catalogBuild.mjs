@@ -22,7 +22,12 @@ export function writeCatalog({manifest,site,out,shell,api='',images=new Map()}){
  for(const [path,page] of catalog){
   const {item,title,heading,description,list,categories}=page;
   const url=new URL(path,site).href;
-  const image=new URL(item?.image||'/icon-512.png',site).href;
+  let image=new URL(item?.image||'/icon-512.png',site).href;
+  const edge=process.env.VITE_POSTER_EDGE?.trim().replace(/\/$/,'');
+  const match=/^https:\/\/api\.editminute\.com\/api\/templates\/([a-z0-9_-]{1,80})\/poster\/([1-9]\d{0,15})\.jpg$/.exec(image);
+  if(item?.poster&&match&&/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(edge||'')){
+   image=edge+'/poster/'+match[1]+'/'+match[2]+'.jpg';
+  }
   if(item?.poster)images.set(path,image);
   const schema=JSON.stringify(crumbs(page,site)).replaceAll('<','\\u003c');
   const head='<meta name="robots" content="index, follow, max-image-preview:large"><title>'+esc(title)+'</title><link rel="canonical" href="'+esc(url)+'">'+

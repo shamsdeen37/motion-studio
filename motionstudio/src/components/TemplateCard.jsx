@@ -1,5 +1,5 @@
 import {warmCard} from './previewWarm';
-import {memo,useCallback,useEffect,useRef,useState} from 'react';
+import {memo,useId,useCallback,useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {ArrowUpRight,Images,Play,Pause,RotateCw,LoaderCircle} from 'lucide-react';
 import Wishlist from './Wishlist';
@@ -34,13 +34,15 @@ function TemplateCard({t,warm=false,poster=''}){
  const Icon=state==='error'?RotateCw:state==='loading'?LoaderCircle:on&&locked?Pause:Play;
  const label=on&&!locked?'Keep playing':state==='error'?'Retry':state==='loading'?'Cancel':on?'Stop':'Play';
  const hover=e=>{if(!navigator.connection?.saveData&&!on&&e.pointerType==='mouse'&&!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){clearTimeout(timer.current);timer.current=setTimeout(()=>start(false),110)}};
+ const detail=useId();
  const duration=Math.round(t.duration||0);
  return <article className={'template-card pulse-card '+state} ref={root} onPointerEnter={hover} onPointerLeave={e=>{if(e.pointerType==='mouse'&&!pinned.current)stop()}} onKeyDown={e=>{if(e.key==='Escape')stop()}}>
- <Link className="em-open" to={'/editor/'+encodeURIComponent(t.id)} aria-label={'Open '+t.name}>
+ <Link className="em-open" aria-describedby={detail} to={'/editor/'+encodeURIComponent(t.id)} aria-label={'Open '+t.name}>
  <div className="pulse-poster">
  <img src={poster&&!broken?poster:has?t.thumb:import.meta.env.BASE_URL+'brand/sample'+seed+'.jpg'} alt={poster&&!broken?t.name+" reel template preview":""} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>mark(true)}/>
  {!has&&(!poster||broken)&&<strong>{t.hook||t.name}</strong>}
  {on&&<TemplatePreview t={t} ready={ready} fail={fail}/>}
+ <span hidden id={detail}>{duration} seconds, {t.requiredImages} media slots</span>
  <span className="pulse-time">{Math.floor(duration/60)}:{String(duration%60).padStart(2,'0')}</span>
  </div>
  <div className="pulse-use"><div><h3>{t.name}</h3><small><Images size={13}/>{t.requiredImages} media slots {t.lang==='ta'?' · தமிழ்':''}</small></div><ArrowUpRight size={19}/></div>

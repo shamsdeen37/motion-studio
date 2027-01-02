@@ -1,3 +1,4 @@
+import {matcher} from './find';
 import {syncSheets} from '../cache/previewSheets';
 import {NEW_CAT,newRow,selected} from './newlyAdded';
 import { withDefaults } from './taxonomyData';
@@ -94,17 +95,22 @@ const SORTS = {
 export const SORT_OPTIONS = [['trending', 'Trending'], ['new', 'Newest'], ['photos', 'Fewest photos'], ['az', 'A–Z']];
 
 /** Filters + sorts + slices one page. Pure, so it is unit-tested and also usable server-side. */
-export function queryItems(items, { cat, fest, lang, q, dur, sort = 'trending', page = 1, size = 24 } = {}, tax) {
-    const needle = (q ?? '').trim().toLowerCase();
-    const festLabel = (id) => { const f = tax?.festivals.find(x => x.id === id); return f ? `${f.label.en} ${f.label.ta}`.toLowerCase() : ''; };
-    const catLabel = (id) => { const c = tax?.categories?.find(x => x.id === id); return c ? `${c.label?.en ?? ''} ${c.label?.ta ?? ''}` : ''; };
-    const words = needle.split(/\s+/).filter(Boolean);
+export function queryItems(items, { cat, fest, lang, q, dur, slots, sort = 'trending', page = 1, size = 24 } = {}, tax) {
+    const match = matcher(q, tax), scores = new Map();
     const curated = cat === NEW_CAT;
-    const hit = (t) => (curated || !cat || t.category === cat) && (!fest || t.festival === fest) && (!lang || t.lang === lang) && (!dur || t.duration === +dur)
-        && (!words.length || words.every(w => `${t.name} ${t.tags.join(' ')} ${t.category} ${catLabel(t.category)} ${festLabel(t.festival)}`.toLowerCase().includes(w)));
-    const all = (curated ? selected(newRow(tax),items) : items).filter(hit);
-    if (!curated || sort !== 'trending') all.sort(SORTS[sort] ?? SORTS.trending);
-    const pages = Math.max(1, Math.ceil(all.length / size)), p = Math.min(Math.max(1, +page || 1), pages);
+    const all = (curated ? selected(newRow(tax),items) : items).filter(t => {
+        if ((!curated && cat && t.category !== cat) || (fest && t.festival !== fest) ||
+            (lang && t.lang !== lang) || (dur && Math.round(t.duration) !== +dur) ||
+            (slots && t.requiredImages !== +slots)) return false;
+        if (!match) return true;
+        const score = match(t);
+        scores.set(t, score);
+        return score > 0;
+    });
+    const compare = Object.hasOwn(SORTS,sort) ? SORTS[sort] : SORTS.trending;
+    if (!curated || sort !== 'trending') all.sort(compare);
+    if (match && sort === 'relevance') all.sort((a,b) => scores.get(b) - scores.get(a));
+    const pages = Math.max(1, Math.ceil(all.length / size)), p = Math.min(Math.max(1, Math.floor(+page) || 1), pages);
     return { items: all.slice((p - 1) * size, p * size), total: all.length, page: p, pages, size };
 }
 

@@ -1,115 +1,138 @@
-import {NEW_CAT,newRow,selected} from '../templates/newlyAdded';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
-import { SORT_OPTIONS } from '../templates/catalog';
+import { Heart, Search, X } from 'lucide-react';
+import { NEW_CAT, newRow, selected } from '../templates/newlyAdded';
+import { SORT_OPTIONS, queryItems } from '../templates/catalog';
 import { labelOf } from '../templates/meta';
 import { useMeta, usePage } from '../hooks/useCatalog';
-import {useWishlist} from '../components/Wishlist';
+import { useWishlist } from '../components/Wishlist';
 import TemplateCard from '../components/TemplateCard';
 import CatalogState from '../components/CatalogState';
 import { AdSlot } from '../components/Layout';
 import '../styles/explore.css';
+import '../styles/finder.css';
 
 const SIZE = 24;
-const PER_GROUP = 6;
-const KEYS = ['cat', 'fest', 'lang', 'q', 'dur', 'sort', 'page'];
-
-/** 1 … 4 5 [6] 7 8 … 20 */
-function pageList(p, n) {
-    const s = new Set([1, n, p - 2, p - 1, p, p + 1, p + 2].filter(x => x >= 1 && x <= n)), out = [];
-    [...s].sort((a, b) => a - b).forEach((x, i, a) => { if (i && x - a[i - 1] > 1) out.push('…' + x); out.push(x); });
-    return out;
+function choices(items, field, labels) {
+    const names = new Map(labels?.map(row => [row.id, typeof row.label === 'string' ? row.label : labelOf(row)]));
+    return [...new Set(items.map(t => t[field]).filter(Boolean))]
+        .map(id => [id, names.get(id) || id.replaceAll('_',' ')])
+        .sort((a,b) => a[1].localeCompare(b[1]));
 }
-
-function Chips({ title, items, value, onPick, allLabel = 'All' }) {
-    return (<div className="chiprow"><b>{title}</b>
-      <div className="chips"><button className={'cat' + (!value ? ' on' : '')} onClick={() => onPick('')}>{allLabel}</button>
-        {items.map(([id, label, n]) => <button key={id} className={'cat' + (value === id ? ' on' : '')} onClick={() => onPick(id)}>{label}<small>{n}</small></button>)}</div>
-    </div>);
+function numbers(items, get, suffix) {
+    return [...new Set(items.map(get).filter(Number.isFinite))].sort((a,b) => a-b)
+        .map(n => [String(n), n + suffix]);
 }
 
 export default function Explore() {
     const [sp, setSp] = useSearchParams();
-    const p = Object.fromEntries(KEYS.map(k => [k, sp.get(k) ?? '']));
-    const { meta, error:metaError } = useMeta();
-    const [q, setQ] = useState(p.q), top = useRef(null);
-    const set = (patch) => {
+    const [more, setMore] = useState(() => ['dur','lang','fest','sort'].some(k => sp.has(k)));
+    const search = useRef(null), results = useRef(null);
+    const {meta,error:metaError} = useMeta();
+    const {data,error} = usePage({size:10000,page:1});
+    const wishlist = useWishlist();
+    const items = data?.items || [], tax = meta?.taxonomy;
+    const saved = items.filter(t => wishlist.has(t.id));
+    const onlySaved = sp.get('wishlist') === '1';
+    const q = sp.get('q') || '';
+    const categories = choices(items,'category',tax?.categories);
+    if (selected(newRow(tax),items).length) categories.unshift([NEW_CAT,'Newly Added']);
+    const festivals = choices(items,'festival',tax?.festivals);
+    const fields = [
+        ['cat','Category',categories],
+        ['slots','Photos or clips',numbers(items,t => t.requiredImages,' slots')],
+        ['dur','Duration',numbers(items,t => Math.round(t.duration),' sec')],
+        ['lang','Language',choices(items,'lang',tax?.languages)],
+    ];
+    if (festivals.length || sp.has('fest')) fields.push(['fest','Festival',festivals]);
+    const sorts = SORT_OPTIONS.map(([id,name]) => [id,id === 'trending' && sp.get('cat') === NEW_CAT ? 'Selected order' : name]);
+    if (q.trim()) sorts.unshift(['relevance','Best match']);
+    const sort = sorts.find(([v]) => v === sp.get('sort'))?.[0] || sorts[0][0];
+    const filters = Object.fromEntries(fields.map(([key]) => [key,sp.get(key) || '']));
+    const extraCount = [filters.dur,filters.lang,filters.fest,sp.get('sort')].filter(Boolean).length;
+    const page = queryItems(onlySaved ? saved : items, {...filters,q,sort,size:SIZE,page:sp.get('page')},tax);
+    const active = q || Object.values(filters).some(Boolean) || sp.has('sort');
+    function change(key,value) {
         const next = new URLSearchParams(sp);
-        if (!('page' in patch)) next.delete('page');
-        for (const [k, v] of Object.entries(patch)) (v && v !== 'trending' && v !== 1) ? next.set(k, v) : next.delete(k);
-        setSp(next);
-    };
-    useEffect(() => { // debounce the search box into the URL
-        if (q === p.q) return;
-        const h = setTimeout(() => set({ q: q.trim() }), 250);
-        return () => clearTimeout(h);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [q]);
-    useEffect(() => { setQ(p.q); /* back/forward */ // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [p.q]);
-
-    const { data, loading, error } = usePage({ cat: p.cat, fest: p.fest, lang: p.lang, q: p.q, dur: p.dur, sort: p.sort || 'trending', page: +p.page || 1, size: SIZE });
-    const tax = meta?.taxonomy, counts = meta?.counts;
-    const statusError=error||metaError;
-    // nothing searched or filtered: show the library grouped by category
-    const browsing = !KEYS.slice(0, 5).some(k => p[k]) && !p.page;
-    const all = usePage({ sort: p.sort || 'trending', page: 1, size: 10000 }); // cached listing, no extra server request
-    const wishlist=useWishlist();
-    const favorites=all.data?.items.filter(t=>wishlist.has(t.id))??[];
-    if(sp.get('wishlist')==='1')return <div className="wrap sec ms3-explore"><h1>Wishlist</h1>
-    <button className="btn ghost sm" onClick={()=>set({wishlist:null})}>Browse templates</button>
-    <p>Saved in this browser on this device.</p>
-    {all.error?<p role="alert">Could not load the catalog. Try refreshing.</p>:!all.data?<p>Loading…</p>:favorites.length?<div className="grid">{favorites.map((t,i)=><TemplateCard warm={i<5} key={t.id} t={t}/>)}</div>:<p>Tap the heart on a template to save it here.</p>}</div>;
-    const groups = [];
-    if (browsing && tax && all.data) {
-        const known = tax.categories.filter(c => c.id !== 'trending'), ids = new Set(known.map(c => c.id));
-        for (const c of known) groups.push({ id: c.id, title: labelOf(c), items: all.data.items.filter(t => t.category === c.id) });
-        groups.push({ id: '', title: 'More templates', items: all.data.items.filter(t => !ids.has(t.category)) });
+        next.delete('page');
+        if (value) next.set(key,value);
+        else next.delete(key);
+        if (key === 'q' && !value.trim() && sort === 'relevance') next.delete('sort');
+        setSp(next,{replace:key === 'q',preventScrollReset:true});
     }
-    const cats = tax ? tax.categories.filter(c => c.id !== 'trending' && counts.category[c.id]).map(c => [c.id, labelOf(c), counts.category[c.id]]) : [];
-    const newItems=selected(newRow(tax),all.data?.items??[]);
-    if(newItems.length)cats.unshift([NEW_CAT,'Newly Added',newItems.length]);
-    const fests = tax ? tax.festivals.filter(f => counts.festival[f.id]).map(f => [f.id, labelOf(f), counts.festival[f.id]]) : [];
-    const go = (n) => { set({ page: n }); top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-    const active = KEYS.slice(0, 5).some(k => p[k]);
-    const from = data && data.total ? (data.page - 1) * SIZE + 1 : 0;
-
-    return (<div className="wrap sec ms3-explore" ref={top}>
-    <Link className="btn ghost sm" to="/reels/">Browse by category →</Link><h1>{p.cat===NEW_CAT?'Newly Added':'Explore templates'}</h1><button className="btn ghost sm" onClick={()=>set({wishlist:'1'})}>♡ Wishlist ({favorites.length})</button>
-    <label className="bigsearch"><Search size={18}/><input className="in" type="search" aria-label="Search templates" placeholder="Search by name, occasion or festival" value={q} onChange={e => setQ(e.target.value)}/></label>
-    <Chips title="Category" items={cats} value={p.cat} onPick={v => set({ cat: v })}/>
-    {fests.length > 0 && <Chips title="Festival" items={fests} value={p.fest} onPick={v => set({ fest: v })} allLabel="Any"/>}
-    <div className="filters">
-      <div className="seg">{[['', 'All'], ...(tax?.languages ?? []).map(l => [l.id, l.label])].map(([id, n]) => <button key={id} className={p.lang === id ? 'on' : ''} onClick={() => set({ lang: id })}>{n}{id && counts ? <small>{counts.lang[id] ?? 0}</small> : null}</button>)}</div>
-      <select className="in" aria-label="Duration" value={p.dur} onChange={e => set({ dur: e.target.value })}><option value="">Any duration</option>{[15, 20, 30, 45, 60].map(d => <option key={d} value={d}>{d}s</option>)}</select>
-      <select className="in" aria-label="Sort templates" value={p.sort || 'trending'} onChange={e => set({ sort: e.target.value })}>{SORT_OPTIONS.map(([v, n]) => <option key={v} value={v}>{p.cat===NEW_CAT&&v==='trending'?'Selected order':n}</option>)}</select>
-    </div>
-
-    {(statusError||all.error)&&browsing&&<CatalogState error={statusError||all.error}/>}
-    {browsing&&all.data?.stale&&<CatalogState stale/>}
-    {browsing&&all.data?.total===0&&!statusError&&!all.error&&<CatalogState empty/>}
-    {browsing&&!all.data&&!statusError&&!all.error&&<div className="ms3-skeletons" role="status" aria-label="Loading templates">{Array.from({length:5},(_,i)=><div key={i} className="card skel"/>)}</div>}
-    {browsing ? groups.filter(g => g.items.length).map(g => <section key={g.id || 'more'} className="group">
-      <header><h3>{g.title}</h3>{g.id && g.items.length > PER_GROUP && <button className="btn ghost sm" onClick={() => set({ cat: g.id })}>View all {g.items.length}</button>}</header>
-      <div className="grid">{g.items.slice(0, PER_GROUP).map((t,i) => <TemplateCard warm={i<5} key={t.id} t={t} tax={tax}/>)}</div>
-    </section>) : <>
-    <div className="resbar">
-      <span>{error ? '' : data ? (data.total ? `Showing ${from}–${from + data.items.length - 1} of ${data.total}` : '0 templates') : 'Loading…'}</span>
-      {active && <button className="btn ghost sm" onClick={() => { setQ(''); setSp({}); }}><X size={13}/> Clear filters</button>}
-    </div>
-    {statusError&&<CatalogState error={statusError}/>}
-    {!statusError&&data?.stale&&<CatalogState stale/>}
-    <div className={'grid' + (loading && data ? ' busy' : '')}>
-      {data ? data.items.map((t,i) => <TemplateCard warm={i<5} key={t.id} t={t} tax={tax}/>) : !statusError&&Array.from({ length: 12 }, (_, i) => <div key={i} className="card skel"/>)}
-    </div>
-    {data && data.total === 0 && <p style={{ color: 'var(--m)' }}>No templates match. Try another category, festival or language.</p>}
-    {data && data.pages > 1 && <nav className="pager" aria-label="Pages">
-      <button className="btn ghost sm" disabled={data.page <= 1} onClick={() => go(data.page - 1)}><ChevronLeft size={14}/> Prev</button>
-      {pageList(data.page, data.pages).map(x => typeof x === 'string' ? <span key={x}>…</span> : <button key={x} className={'pg' + (x === data.page ? ' on' : '')} onClick={() => go(x)}>{x}</button>)}
-      <button className="btn ghost sm" disabled={data.page >= data.pages} onClick={() => go(data.page + 1)}>Next <ChevronRight size={14}/></button>
-    </nav>}
-    </>}
-    <AdSlot label="Template gallery"/>
-  </div>);
+    function reset() {
+        setSp(onlySaved ? {wishlist:'1'} : {});
+        search.current?.focus();
+    }
+    function jump() {
+        results.current?.focus({preventScroll:true});
+        results.current?.scrollIntoView?.({block:'start'});
+    }
+    function go(n) {
+        change('page',String(n));
+        jump();
+    }
+    const failed = error || metaError;
+    const start = (page.page-1)*SIZE+1;
+    const renderField = ([key,label,options]) => <label key={key}>{label}
+                    <select value={filters[key]} onChange={e => change(key,e.target.value)}>
+                        <option value="">All</option>
+                        {filters[key] && !options.some(([v]) => v === filters[key]) && <option value={filters[key]}>{filters[key]}</option>}
+                        {options.map(([id,name]) => <option key={id} value={id}>{name}</option>)}
+                    </select>
+                </label>;
+    return <div className="wrap sec ms3-explore finder">
+        <div className="find-head">
+            <h1>{onlySaved ? 'Wishlist' : filters.cat === NEW_CAT ? 'Newly Added' : 'Explore templates'}</h1>
+            <Link to="/reels/">Browse by category →</Link>
+            <Link className="find-saved" to={onlySaved ? '/explore' : '/explore?wishlist=1'}>
+                <Heart size={17} aria-hidden="true"/>{onlySaved ? 'Browse templates' : 'Wishlist ('+saved.length+')'}
+            </Link>
+        </div>
+        {onlySaved && <p>Saved in this browser on this device.</p>}
+        <form role="search" onSubmit={e => {e.preventDefault(); jump()}}>
+            <div className="find-input">
+                <Search size={20} aria-hidden="true"/>
+                <input ref={search} type="search" aria-label="Search templates" placeholder="Search by name, tag or occasion"
+                    value={q} onChange={e => change('q',e.target.value)}/>
+                {q && <button type="button" aria-label="Clear search" onClick={() => {change('q',''); search.current.focus()}}><X size={20}/></button>}
+                <button type="submit" className="find-submit">Results</button>
+            </div>
+            <div className="find-filters">
+                {fields.slice(0,2).map(renderField)}
+                <button type="button" className="find-more" aria-expanded={more} aria-controls="find-extra" onClick={() => setMore(!more)}>
+                    {more ? 'Fewer filters −' : 'More filters & sort' + (extraCount ? ' ('+extraCount+')' : '') + ' +'}
+                </button>
+                <div id="find-extra" className={more ? 'expanded' : ''}>
+                {fields.slice(2).map(renderField)}
+                <label>Sort by<select aria-label="Sort templates" value={sort} onChange={e => change('sort',e.target.value)}>
+                    {sorts.map(([v,name]) => <option key={v} value={v}>{name}</option>)}
+                </select></label>
+                </div>
+            </div>
+        </form>
+        <div className="find-count">
+            <h2 tabIndex={-1} ref={results} aria-live="polite" aria-atomic="true">
+                {failed ? 'Catalog unavailable' : !data ? 'Loading templates…' : page.pages > 1 ?
+                    `Showing ${start}–${start+page.items.length-1} of ${page.total} templates` :
+                    page.total === 1 ? '1 template' : page.total+' templates'}
+            </h2>
+            {active && <button onClick={reset}>Clear filters</button>}
+        </div>
+        {failed ? <CatalogState error={failed}/> : !data ? <div className="ms3-skeletons" aria-hidden="true">
+            {Array.from({length:5},(_,i) => <div key={i} className="card skel"/>)}
+        </div> : <>
+            {data.stale && <CatalogState stale/>}
+            {!items.length ? <CatalogState empty/> : onlySaved && !saved.length ?
+                <p>Tap the heart on a template to save it here.</p> : !page.total ?
+                <p>No matches. Try a shorter name or clear the filters.</p> :
+                <div className="grid">{page.items.map((t,i) => <TemplateCard key={t.id} t={t} warm={i<5}/>)}</div>}
+            {page.pages > 1 && <nav className="pager" aria-label="Template pages">
+                <button disabled={page.page === 1} onClick={() => go(page.page-1)}>Previous</button>
+                <span>Page {page.page} of {page.pages}</span>
+                <button disabled={page.page === page.pages} onClick={() => go(page.page+1)}>Next</button>
+            </nav>}
+        </>}
+        <AdSlot label="Template gallery"/>
+    </div>;
 }

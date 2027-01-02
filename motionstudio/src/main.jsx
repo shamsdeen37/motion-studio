@@ -12,3 +12,6 @@ import './styles/nova.css';
 // Share the first catalog request with useMeta/usePage while React mounts.
 if(['/', '/explore', '/explore/','/reels'].includes(location.pathname)||location.pathname.startsWith('/reels/'))void loadManifest().catch(()=>{});
 createRoot(document.getElementById('root')).render(<ErrorBoundary><App /></ErrorBoundary>);
+
+import {startWebAnalytics} from './cloudflareWeb';
+if(import.meta.env.PROD)startWebAnalytics();
